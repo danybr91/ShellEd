@@ -1,5 +1,6 @@
 using Microsoft.Win32;
 using System;
+using System.Diagnostics;
 using System.Security.Principal;
 using System.Windows.Forms;
 
@@ -21,6 +22,11 @@ namespace ShellEd
 
     static class Program
     {
+        private const string HKCU_PREFIX = @"Software\Classes";
+        private const string DIRECTORY_KEY = @"Directory";
+        private const string BACKGROUND_DIRECTORY_KEY = @"Directory\Background";
+        private static readonly string REGEDIT_PATH = Environment.GetEnvironmentVariable("windir") + @"\regedit.exe";
+
         /// <summary>
         ///  The main entry point for the application.
         /// </summary>
@@ -101,10 +107,10 @@ namespace ShellEd
             itemKey.SetValue("", item.Name);
             if (item.Icon != null && item.Icon.Trim().Length > 0)
             {
-                itemKey.SetValue("Icon", '"' + item.Icon + '"', RegistryValueKind.String);
+                itemKey.SetValue("Icon", SanitizeString(item.Icon), RegistryValueKind.String);
             }
             RegistryKey cmdKey = itemKey.CreateSubKey("command");
-            cmdKey.SetValue("", '"' + item.Command.ExePath + '"' + ' ' + '"' + item.Command.Params + '"');
+            cmdKey.SetValue("", SanitizeString(item.Command.ExePath) + ' ' + item.Command.Params);
             cmdKey.Close();
             itemKey.Close();
             return true;
@@ -135,16 +141,48 @@ namespace ShellEd
             return deleted;
         }
 
+        internal static void OpenRegedit()
+        {
+            RegistryKey lastEditedKey = null;
+            try
+            {
+                lastEditedKey = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Applets\Regedit", true);
+                lastEditedKey.SetValue("LastKey", @"HKEY_CURRENT_USER\" + HKCU_PREFIX + @"\" + DIRECTORY_KEY);
+                lastEditedKey.Close();
+                if (IsAdministrator())
+                {
+                    Process.Start(REGEDIT_PATH);
+                }
+                else
+                {
+                    ExecuteAsAdmin(REGEDIT_PATH);
+                }
+            }
+            catch (Exception)
+            {
+                lastEditedKey.Dispose();
+            }
+        }
+
+        private static void ExecuteAsAdmin(string file)
+        {
+            Process proc = new Process();
+            proc.StartInfo.FileName = file;
+            proc.StartInfo.UseShellExecute = true;
+            proc.StartInfo.Verb = "runas";
+            proc.Start();
+        }
+
         private static void GetRegistryRoots(out RegistryKey directoryRoot, out RegistryKey backgroundDirectoryRoot)
         {
             if (IsAdministrator()) {
-                directoryRoot = Registry.ClassesRoot.OpenSubKey(@"Directory", true);
-                backgroundDirectoryRoot = Registry.ClassesRoot.OpenSubKey(@"Directory\Background", true);
+                directoryRoot = Registry.ClassesRoot.OpenSubKey(DIRECTORY_KEY, true);
+                backgroundDirectoryRoot = Registry.ClassesRoot.OpenSubKey(BACKGROUND_DIRECTORY_KEY, true);
             }
             else
             {
-                directoryRoot = Registry.CurrentUser.OpenSubKey(@"Software\Classes\Directory", true);
-                backgroundDirectoryRoot = Registry.CurrentUser.OpenSubKey(@"Software\Classes\Directory\Background", true);
+                directoryRoot = Registry.CurrentUser.OpenSubKey(HKCU_PREFIX + @"\" + DIRECTORY_KEY, true);
+                backgroundDirectoryRoot = Registry.CurrentUser.OpenSubKey(HKCU_PREFIX + @"\" + BACKGROUND_DIRECTORY_KEY, true);
             }
         }
 
@@ -184,6 +222,19 @@ namespace ShellEd
                     user.Dispose();
             }
             return isAdmin;
+        }
+
+        private static string SanitizeString(string s)
+        {
+            // Si tiene espacios en blanco, añadimos comillas
+            if (s.Trim().Contains(" "))
+            {
+                return $"\"{s}\"";
+            }
+            else
+            {
+                return s;
+            }
         }
     }
 }

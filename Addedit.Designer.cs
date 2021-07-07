@@ -40,7 +40,7 @@ namespace ShellEd
             this.accept_button = new System.Windows.Forms.Button();
             this.cancel_button = new System.Windows.Forms.Button();
             this.openIconDialog = new System.Windows.Forms.OpenFileDialog();
-            this.delete_button = new System.Windows.Forms.Button();
+            this.show_button = new System.Windows.Forms.Button();
             this.cmd_params_textBox = new System.Windows.Forms.TextBox();
             this.label5 = new System.Windows.Forms.Label();
             this.SuspendLayout();
@@ -149,17 +149,16 @@ namespace ShellEd
             this.openIconDialog.FileName = "openIconDialog";
             this.openIconDialog.Filter = "Archivos  de iconos |*.ico;*.icl;*.exe;*.dll";
             // 
-            // delete_button
+            // show_button
             // 
-            this.delete_button.DialogResult = System.Windows.Forms.DialogResult.OK;
-            this.delete_button.Enabled = false;
-            this.delete_button.Location = new System.Drawing.Point(13, 240);
-            this.delete_button.Name = "delete_button";
-            this.delete_button.Size = new System.Drawing.Size(75, 23);
-            this.delete_button.TabIndex = 8;
-            this.delete_button.Text = "Borrar";
-            this.delete_button.UseVisualStyleBackColor = true;
-            this.delete_button.Click += new System.EventHandler(this.delete_button_Click);
+            this.show_button.DialogResult = System.Windows.Forms.DialogResult.OK;
+            this.show_button.Location = new System.Drawing.Point(13, 240);
+            this.show_button.Name = "show_button";
+            this.show_button.Size = new System.Drawing.Size(75, 23);
+            this.show_button.TabIndex = 8;
+            this.show_button.Text = "Ver registro";
+            this.show_button.UseVisualStyleBackColor = true;
+            this.show_button.Click += new System.EventHandler(this.show_registry_button_Click);
             // 
             // cmd_params_textBox
             // 
@@ -188,7 +187,7 @@ namespace ShellEd
             this.ClientSize = new System.Drawing.Size(318, 275);
             this.Controls.Add(this.label5);
             this.Controls.Add(this.cmd_params_textBox);
-            this.Controls.Add(this.delete_button);
+            this.Controls.Add(this.show_button);
             this.Controls.Add(this.cancel_button);
             this.Controls.Add(this.accept_button);
             this.Controls.Add(this.icon_button);
@@ -219,7 +218,7 @@ namespace ShellEd
         private System.Windows.Forms.Button accept_button;
         private System.Windows.Forms.Button cancel_button;
         private System.Windows.Forms.OpenFileDialog openIconDialog;
-        private System.Windows.Forms.Button delete_button;
+        private System.Windows.Forms.Button show_button;
         private System.Windows.Forms.TextBox cmd_params_textBox;
         private System.Windows.Forms.Label label5;
     }

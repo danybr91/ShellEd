@@ -19,7 +19,7 @@ namespace ShellEd
                 nombre_textBox.Text.Trim().Length > 0 &&
                 cmd_textBox.Text.Trim().Length > 0;
 
-            delete_button.Enabled = id_textBox.Text.Trim().Length > 0;
+            //show_button.Enabled = id_textBox.Text.Trim().Length > 0;
         }
         private void icon_button_Click(object sender, System.EventArgs e)
         {
@@ -49,7 +49,6 @@ namespace ShellEd
                 {
                     MessageBox.Show("Entrada agregada.", "Info", MessageBoxButtons.OK, MessageBoxIcon.Information);
                     DialogResult = DialogResult.OK;
-                    Close();
                 }
                 else
                 {
@@ -66,9 +65,14 @@ namespace ShellEd
             Close();
         }
 
-        private void delete_button_Click(object sender, EventArgs e)
+        private void show_registry_button_Click(object sender, EventArgs e)
         {
-            if (Program.RemoveItem(id_textBox.Text))
+            Program.OpenRegedit();
+        }
+
+        private void delete_entry(string id)
+        {
+            if (Program.RemoveItem(id))
             {
                 MessageBox.Show("Entrada eliminada.", "Info", MessageBoxButtons.OK, MessageBoxIcon.Information);
             }
