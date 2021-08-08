@@ -116,11 +116,6 @@ namespace ShellEd
             return true;
         }
 
-        internal static Item[] ListItems()
-        {
-            return null;
-        }
-
         internal static bool RemoveItem(string key)
         {
             GetRegistryRoots(out RegistryKey directory, out RegistryKey backgroundDirectory);
@@ -212,7 +207,7 @@ namespace ShellEd
                 WindowsPrincipal principal = new WindowsPrincipal(user);
                 isAdmin = principal.IsInRole(WindowsBuiltInRole.Administrator);
             }
-            catch (Exception ex)
+            catch (Exception)
             {
                 isAdmin = false;
             }
