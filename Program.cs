@@ -2,7 +2,8 @@ using Microsoft.Win32;
 using System;
 using System.Diagnostics;
 using System.Security.Principal;
-using System.Windows.Forms;
+using System.Windows;
+
 
 namespace ShellEd
 {
@@ -33,16 +34,8 @@ namespace ShellEd
         [STAThread]
         static void Main()
         {
-            /*if (Thread.CurrentPrincipal.IsInRole(WindowsBuiltInRole.Administrator.ToString()))
-            {*/
-            Application.SetHighDpiMode(HighDpiMode.SystemAware);
-            Application.EnableVisualStyles();
-            Application.SetCompatibleTextRenderingDefault(false);
-            Application.Run(new Addedit());
-            /*}
-            else {
-                throw new Exception("Administrator required");
-            }*/
+            Application app = new Application();
+            app.Run(new MainWindow());
         }
 
 

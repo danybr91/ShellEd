@@ -1,0 +1,25 @@
+using Microsoft.Win32;
+
+namespace ShellEd
+{
+    internal static class AppSettingsStore
+    {
+        private const string SettingsPath = @"Software\ShellEd\Settings";
+
+        public static bool LoadShowPreviewIcons()
+        {
+            using (RegistryKey key = Registry.CurrentUser.OpenSubKey(SettingsPath))
+            {
+                return key == null || System.Convert.ToInt32(key.GetValue("ShowPreviewIcons", 1)) != 0;
+            }
+        }
+
+        public static void SaveShowPreviewIcons(bool showPreviewIcons)
+        {
+            using (RegistryKey key = Registry.CurrentUser.CreateSubKey(SettingsPath))
+            {
+                key.SetValue("ShowPreviewIcons", showPreviewIcons ? 1 : 0, RegistryValueKind.DWord);
+            }
+        }
+    }
+}
