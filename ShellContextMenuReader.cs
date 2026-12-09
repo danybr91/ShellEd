@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
@@ -20,6 +22,7 @@ namespace ShellEd
         private const uint MenuItemString = 0x00000040;
         private const uint MenuSeparator = 0x00000800;
         private const uint MenuDisabled = 0x00000003;
+        private const uint WmInitMenuPopup = 0x0117;
         private const uint ContextMenuNormal = 0x00000000;
         private const uint ContextMenuExtendedVerbs = 0x00000100;
 
@@ -29,6 +32,10 @@ namespace ShellEd
 
         [DllImport("shell32.dll")]
         private static extern int SHGetDesktopFolder(out IShellFolderNative folder);
+
+        [DllImport("shell32.dll")]
+        private static extern int SHBindToParent(IntPtr itemPidl, ref Guid interfaceId,
+            [MarshalAs(UnmanagedType.Interface)] out IShellFolderNative parent, out IntPtr childPidl);
 
         [DllImport("user32.dll", SetLastError = true)]
         private static extern IntPtr CreatePopupMenu();
@@ -76,6 +83,180 @@ namespace ShellEd
             return completion.Task;
         }
 
+        public static Task<IList<MenuEntry>> ReadFolderAsync(string folderPath, IntPtr owner, bool includeExtended)
+        {
+            return ReadItemAsync(folderPath, owner, includeExtended);
+        }
+
+        public static Task<IList<MenuEntry>> ReadFileAsync(string filePath, IntPtr owner, bool includeExtended)
+        {
+            return ReadItemAsync(filePath, owner, includeExtended);
+        }
+
+        public static Task<IList<MenuEntry>> ReadFileByExtensionAsync(string extension,
+            string sampleFilePath, IntPtr owner, bool includeExtended)
+        {
+            TaskCompletionSource<IList<MenuEntry>> completion =
+                new TaskCompletionSource<IList<MenuEntry>>(TaskCreationOptions.RunContinuationsAsynchronously);
+
+            Thread thread = new Thread(() =>
+            {
+                try
+                {
+                    completion.SetResult(ReadFileByExtension(extension, sampleFilePath, owner, includeExtended));
+                }
+                catch (Exception error)
+                {
+                    completion.SetException(error);
+                }
+            });
+            thread.SetApartmentState(ApartmentState.STA);
+            thread.IsBackground = true;
+            thread.Start();
+            return completion.Task;
+        }
+
+        private static IList<MenuEntry> ReadFileByExtension(string extension,
+            string sampleFilePath, IntPtr owner, bool includeExtended)
+        {
+            if (!IsSafeExtension(extension))
+            {
+                throw new ArgumentException("La extensión no es válida.", nameof(extension));
+            }
+
+            if (!String.IsNullOrWhiteSpace(sampleFilePath) && File.Exists(sampleFilePath)
+                && String.Equals(Path.GetExtension(sampleFilePath), extension, StringComparison.OrdinalIgnoreCase))
+            {
+                return ReadItem(sampleFilePath, owner, includeExtended);
+            }
+
+            string temporaryDirectory = Path.Combine(Path.GetTempPath(), "ShellEd-" + Guid.NewGuid().ToString("N"));
+            string temporaryFile = Path.Combine(temporaryDirectory, "preview" + extension);
+            try
+            {
+                Directory.CreateDirectory(temporaryDirectory);
+                using (new FileStream(temporaryFile, FileMode.CreateNew, FileAccess.Write, FileShare.Read))
+                {
+                }
+
+                return ReadItem(temporaryFile, owner, includeExtended);
+            }
+            finally
+            {
+                try
+                {
+                    if (File.Exists(temporaryFile))
+                    {
+                        File.Delete(temporaryFile);
+                    }
+                    if (Directory.Exists(temporaryDirectory))
+                    {
+                        Directory.Delete(temporaryDirectory);
+                    }
+                }
+                catch
+                {
+                }
+            }
+        }
+
+        private static bool IsSafeExtension(string extension)
+        {
+            return !String.IsNullOrWhiteSpace(extension) && extension[0] == '.'
+                && extension.Length <= 33 && extension.Length > 1
+                && !extension.Contains("..") && !extension.EndsWith(".", StringComparison.Ordinal)
+                && extension.Substring(1).All(character => Char.IsLetterOrDigit(character)
+                    || character == '.' || character == '_' || character == '-');
+        }
+
+        private static Task<IList<MenuEntry>> ReadItemAsync(string itemPath, IntPtr owner, bool includeExtended)
+        {
+            TaskCompletionSource<IList<MenuEntry>> completion =
+                new TaskCompletionSource<IList<MenuEntry>>(TaskCreationOptions.RunContinuationsAsynchronously);
+
+            Thread thread = new Thread(() =>
+            {
+                try
+                {
+                    completion.SetResult(ReadItem(itemPath, owner, includeExtended));
+                }
+                catch (Exception error)
+                {
+                    completion.SetException(error);
+                }
+            });
+            thread.SetApartmentState(ApartmentState.STA);
+            thread.IsBackground = true;
+            thread.Start();
+            return completion.Task;
+        }
+
+        private static IList<MenuEntry> ReadItem(string itemPath, IntPtr owner, bool includeExtended)
+        {
+            bool initializedCom = CoInitializeEx(IntPtr.Zero, 0x2) >= 0;
+            IntPtr itemPidl = IntPtr.Zero;
+            IntPtr menu = IntPtr.Zero;
+            IShellFolderNative desktop = null;
+            IShellFolderNative parent = null;
+            IContextMenuNative contextMenu = null;
+
+            try
+            {
+                Marshal.ThrowExceptionForHR(SHGetDesktopFolder(out desktop));
+                uint attributes = 0;
+                uint eaten;
+                Marshal.ThrowExceptionForHR(desktop.ParseDisplayName(owner, IntPtr.Zero, itemPath,
+                    out eaten, out itemPidl, ref attributes));
+
+                Guid shellFolderId = ShellFolderId;
+                IntPtr childPidl;
+                Marshal.ThrowExceptionForHR(SHBindToParent(itemPidl, ref shellFolderId,
+                    out parent, out childPidl));
+
+                Guid contextMenuId = ContextMenuId;
+                IntPtr[] childPidls = { childPidl };
+                Marshal.ThrowExceptionForHR(parent.GetUIObjectOf(owner, 1, childPidls,
+                    ref contextMenuId, IntPtr.Zero, out contextMenu));
+
+                menu = CreatePopupMenu();
+                if (menu == IntPtr.Zero)
+                {
+                    throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
+                }
+
+                uint flags = includeExtended ? ContextMenuExtendedVerbs : ContextMenuNormal;
+                Marshal.ThrowExceptionForHR(contextMenu.QueryContextMenu(menu, 0, 1, 0x7FFF, flags));
+                return ReadItems(menu, contextMenu);
+            }
+            finally
+            {
+                if (menu != IntPtr.Zero)
+                {
+                    DestroyMenu(menu);
+                }
+                if (contextMenu != null && Marshal.IsComObject(contextMenu))
+                {
+                    Marshal.ReleaseComObject(contextMenu);
+                }
+                if (parent != null && Marshal.IsComObject(parent))
+                {
+                    Marshal.ReleaseComObject(parent);
+                }
+                if (desktop != null && Marshal.IsComObject(desktop))
+                {
+                    Marshal.ReleaseComObject(desktop);
+                }
+                if (itemPidl != IntPtr.Zero)
+                {
+                    CoTaskMemFree(itemPidl);
+                }
+                if (initializedCom)
+                {
+                    CoUninitialize();
+                }
+            }
+        }
+
         private static IList<MenuEntry> ReadFolderBackground(string folderPath, IntPtr owner, bool includeExtended)
         {
             bool initializedCom = CoInitializeEx(IntPtr.Zero, 0x2) >= 0;
@@ -112,7 +293,7 @@ namespace ShellEd
 
                 uint flags = includeExtended ? ContextMenuExtendedVerbs : ContextMenuNormal;
                 Marshal.ThrowExceptionForHR(contextMenu.QueryContextMenu(menu, 0, 1, 0x7FFF, flags));
-                return ReadItems(menu);
+                return ReadItems(menu, contextMenu);
             }
             finally
             {
@@ -147,7 +328,7 @@ namespace ShellEd
             }
         }
 
-        private static IList<MenuEntry> ReadItems(IntPtr menu)
+        private static IList<MenuEntry> ReadItems(IntPtr menu, IContextMenuNative contextMenu)
         {
             List<MenuEntry> entries = new List<MenuEntry>();
             int count = GetMenuItemCount(menu);
@@ -197,7 +378,8 @@ namespace ShellEd
 
                     if (info.Submenu != IntPtr.Zero)
                     {
-                        foreach (MenuEntry child in ReadItems(info.Submenu))
+                        InitializeSubmenu(contextMenu, info.Submenu, index);
+                        foreach (MenuEntry child in ReadItems(info.Submenu, contextMenu))
                         {
                             entry.Children.Add(child);
                         }
@@ -211,7 +393,57 @@ namespace ShellEd
                 }
             }
 
-            return entries;
+            return NormalizeSeparators(entries);
+        }
+
+        private static void InitializeSubmenu(IContextMenuNative contextMenu, IntPtr submenu, uint index)
+        {
+            IntPtr parameter = new IntPtr((int)(index & 0xFFFF));
+            try
+            {
+                ((IContextMenu3Native)contextMenu).HandleMenuMsg2(WmInitMenuPopup,
+                    submenu, parameter, out _);
+            }
+            catch (InvalidCastException)
+            {
+                try
+                {
+                    ((IContextMenu2Native)contextMenu).HandleMenuMsg(WmInitMenuPopup,
+                        submenu, parameter);
+                }
+                catch (InvalidCastException)
+                {
+                }
+            }
+        }
+
+        public static IList<MenuEntry> NormalizeSeparators(IEnumerable<MenuEntry> entries)
+        {
+            List<MenuEntry> normalized = new List<MenuEntry>();
+            foreach (MenuEntry entry in entries)
+            {
+                if (entry == null)
+                {
+                    continue;
+                }
+
+                if (entry.IsSeparator)
+                {
+                    if (normalized.Count == 0 || normalized[normalized.Count - 1].IsSeparator)
+                    {
+                        continue;
+                    }
+                }
+
+                normalized.Add(entry);
+            }
+
+            if (normalized.Count > 0 && normalized[normalized.Count - 1].IsSeparator)
+            {
+                normalized.RemoveAt(normalized.Count - 1);
+            }
+
+            return normalized;
         }
 
         private static ImageSource ReadBitmap(IntPtr bitmap)
@@ -262,6 +494,16 @@ namespace ShellEd
             [PreserveSig]
             int CreateViewObject(IntPtr hwnd, ref Guid interfaceId,
                 [MarshalAs(UnmanagedType.Interface)] out IShellViewNative view);
+
+            [PreserveSig]
+            int GetAttributesOf(uint count, [MarshalAs(UnmanagedType.LPArray, SizeParamIndex = 0)] IntPtr[] pidls,
+                ref uint attributes);
+
+            [PreserveSig]
+            int GetUIObjectOf(IntPtr owner, uint count,
+                [MarshalAs(UnmanagedType.LPArray, SizeParamIndex = 1)] IntPtr[] pidls,
+                ref Guid interfaceId, IntPtr reserved,
+                [MarshalAs(UnmanagedType.Interface)] out IContextMenuNative contextMenu);
         }
 
         [ComImport]
@@ -294,6 +536,42 @@ namespace ShellEd
             [PreserveSig]
             int QueryContextMenu(IntPtr menu, uint indexMenu, uint firstCommand,
                 uint lastCommand, uint flags);
+        }
+
+        [ComImport]
+        [Guid("000214F4-0000-0000-C000-000000000046")]
+        [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        private interface IContextMenu2Native
+        {
+            [PreserveSig]
+            int QueryContextMenu(IntPtr menu, uint indexMenu, uint firstCommand,
+                uint lastCommand, uint flags);
+            [PreserveSig]
+            int InvokeCommand(IntPtr commandInfo);
+            [PreserveSig]
+            int GetCommandString(UIntPtr command, uint type, IntPtr reserved,
+                IntPtr name, uint length);
+            [PreserveSig]
+            int HandleMenuMsg(uint message, IntPtr wParam, IntPtr lParam);
+        }
+
+        [ComImport]
+        [Guid("BCFCE0A0-EC17-11D0-8D10-00A0C90F2719")]
+        [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        private interface IContextMenu3Native
+        {
+            [PreserveSig]
+            int QueryContextMenu(IntPtr menu, uint indexMenu, uint firstCommand,
+                uint lastCommand, uint flags);
+            [PreserveSig]
+            int InvokeCommand(IntPtr commandInfo);
+            [PreserveSig]
+            int GetCommandString(UIntPtr command, uint type, IntPtr reserved,
+                IntPtr name, uint length);
+            [PreserveSig]
+            int HandleMenuMsg(uint message, IntPtr wParam, IntPtr lParam);
+            [PreserveSig]
+            int HandleMenuMsg2(uint message, IntPtr wParam, IntPtr lParam, out IntPtr result);
         }
 
         [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]

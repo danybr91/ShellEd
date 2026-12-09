@@ -38,14 +38,15 @@ namespace ShellEd
             new Dictionary<MenuEditorMode, ObservableCollection<MenuEntry>>();
         private readonly List<MenuEntry> navigationPath = new List<MenuEntry>();
         private readonly ObservableCollection<MenuEntry> previewMenuEntries = new ObservableCollection<MenuEntry>();
-        private readonly HashSet<string> backgroundRegistryNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         private readonly UndoRedoService undoRedoService = new UndoRedoService();
         private readonly Dictionary<string, object> selectedEntryValues = new Dictionary<string, object>();
         private MenuEditorMode currentMode;
         private MenuEditorMode extendedBaseMode = MenuEditorMode.Folder;
-        private bool isShiftEnabled;
         private int previewRequestId;
-        private string previewFolderPath = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
+        private string previewFolderPath = GetInitialPreviewFolder();
+        private string previewFilePath;
+        private string previewExtension = ".txt";
+        private bool previewFileByExtension;
         private bool showPreviewIcons;
         private Point dragStartPoint;
         private MenuEntry dragCandidate;
@@ -56,6 +57,11 @@ namespace ShellEd
 
         public MainWindow()
         {
+            previewFilePath = GetInitialPreviewFile(previewFolderPath);
+            if (!String.IsNullOrWhiteSpace(previewFilePath))
+            {
+                previewExtension = System.IO.Path.GetExtension(previewFilePath);
+            }
             InitializeComponent();
             undoRedoService.StateChanged += UndoRedoService_StateChanged;
             showPreviewIcons = AppSettingsStore.LoadShowPreviewIcons();
@@ -74,8 +80,7 @@ namespace ShellEd
                 }
             }
 
-            RefreshBackgroundRegistryNames();
-            SetMode(MenuEditorMode.File);
+            SetContextTarget(MenuEditorMode.File);
             if (String.IsNullOrWhiteSpace(StatusText))
             {
                 StatusText = "Selecciona una entrada para editarla; arrástrala para cambiar su orden.";
@@ -604,22 +609,43 @@ namespace ShellEd
             get { return currentMode == MenuEditorMode.Extended; }
         }
 
+        public bool IsFilePreviewTarget
+        {
+            get { return navigationPath.Count == 0 && extendedBaseMode == MenuEditorMode.File; }
+        }
+
+        public string PreviewFilePath
+        {
+            get { return previewFilePath; }
+        }
+
+        public string PreviewExtension
+        {
+            get { return previewExtension; }
+            set
+            {
+                if (previewExtension == value)
+                {
+                    return;
+                }
+
+                previewExtension = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(PreviewHeading));
+            }
+        }
+
+        public bool IsExtensionFilePreview
+        {
+            get { return previewFileByExtension; }
+        }
+
         public bool ShowPreviewIcons
         {
             get { return showPreviewIcons; }
             private set
             {
                 showPreviewIcons = value;
-                OnPropertyChanged();
-            }
-        }
-
-        public bool IsShiftEnabled
-        {
-            get { return isShiftEnabled; }
-            private set
-            {
-                isShiftEnabled = value;
                 OnPropertyChanged();
             }
         }
@@ -641,7 +667,7 @@ namespace ShellEd
 
                 return currentMode == MenuEditorMode.Folder
                     ? "Entradas del elemento carpeta; la vista previa muestra el menú resultante."
-                    : "Menú real generado por Windows Shell para el fondo de la carpeta Escritorio.";
+                    : "Menú real de Windows Shell para el fondo de la carpeta seleccionada.";
             }
         }
 
@@ -649,6 +675,12 @@ namespace ShellEd
         {
             get
             {
+                if (currentMode == MenuEditorMode.Extended && extendedBaseMode == MenuEditorMode.File)
+                {
+                    return "Menú de archivo · "
+                        + (previewFileByExtension ? "Extensión " + previewExtension : "General");
+                }
+
                 return currentMode == MenuEditorMode.Extended
                     ? "Menú de " + ContextName(extendedBaseMode).ToLowerInvariant() + " · Mayús"
                     : "Menú de " + ContextName(currentMode).ToLowerInvariant();
@@ -684,23 +716,27 @@ namespace ShellEd
             string value = (sender as RadioButton)?.Tag as string;
             if (Enum.TryParse(value, out MenuEditorMode mode) && mode != MenuEditorMode.Extended)
             {
-                SetContextTarget(mode, IsShiftEnabled);
+                SetContextTarget(mode);
             }
         }
 
-        private void ShiftMode_Click(object sender, RoutedEventArgs e)
+        private void MainWindow_Loaded(object sender, RoutedEventArgs e)
         {
-            SetContextTarget(extendedBaseMode, ShiftToggle.IsChecked == true);
+            RefreshPreviewMenu();
         }
 
-        private void SetContextTarget(MenuEditorMode target, bool showExtended)
+        private void MainWindow_Closed(object sender, EventArgs e)
+        {
+            ++previewRequestId;
+        }
+
+        private void SetContextTarget(MenuEditorMode target)
         {
             extendedBaseMode = target;
-            IsShiftEnabled = showExtended;
             FileContextRadio.IsChecked = target == MenuEditorMode.File;
             FolderContextRadio.IsChecked = target == MenuEditorMode.Folder;
             BackgroundContextRadio.IsChecked = target == MenuEditorMode.Background;
-            SetMode(showExtended ? MenuEditorMode.Extended : target);
+            SetMode(MenuEditorMode.Extended);
         }
 
         private void SetMode(MenuEditorMode mode)
@@ -712,11 +748,11 @@ namespace ShellEd
             OnPropertyChanged(nameof(ContextDescription));
             OnPropertyChanged(nameof(IsExtendedMode));
             OnPropertyChanged(nameof(PreviewHeading));
+            OnPropertyChanged(nameof(IsFilePreviewTarget));
             OnPropertyChanged(nameof(Breadcrumb));
             OnPropertyChanged(nameof(CanGoBack));
-            StatusText = mode == MenuEditorMode.Extended
-                ? "Mayús muestra el menú normal junto con las entradas extendidas."
-                : "Mostrando las entradas estáticas de " + ContextName(mode).ToLowerInvariant() + ".";
+            StatusText = "Mostrando las entradas normales y extendidas de "
+                + ContextName(extendedBaseMode).ToLowerInvariant() + ".";
         }
 
         private ObservableCollection<MenuEntry> CreateModeEntries(MenuEditorMode mode)
@@ -777,22 +813,57 @@ namespace ShellEd
         {
             MenuEntry previousSelection = SelectedEntry;
             previewMenuEntries.Clear();
-            if (CurrentEntries == null)
+            if (CurrentEntries == null || !IsLoaded)
             {
+                ++previewRequestId;
                 return;
             }
 
             MenuEditorMode target = currentMode == MenuEditorMode.Extended ? extendedBaseMode : currentMode;
-            if (navigationPath.Count == 0 && target == MenuEditorMode.Background)
+            if (navigationPath.Count == 0)
             {
                 int requestId = ++previewRequestId;
+                bool includeExtended = currentMode == MenuEditorMode.Extended;
                 try
                 {
-                    IList<MenuEntry> shellEntries = await ShellContextMenuReader.ReadFolderBackgroundAsync(
-                        previewFolderPath, new WindowInteropHelper(this).EnsureHandle(), currentMode == MenuEditorMode.Extended);
-                    if (requestId == previewRequestId)
+                    IntPtr owner = new WindowInteropHelper(this).EnsureHandle();
+                    IList<MenuEntry> shellEntries;
+                    if (target == MenuEditorMode.Background)
                     {
-                        foreach (MenuEntry entry in MergeShellEntries(shellEntries, CurrentEntries, backgroundRegistryNames))
+                        shellEntries = await ShellContextMenuReader.ReadFolderBackgroundAsync(
+                            previewFolderPath, owner, includeExtended);
+                    }
+                    else if (target == MenuEditorMode.Folder)
+                    {
+                        shellEntries = await ShellContextMenuReader.ReadFolderAsync(
+                            previewFolderPath, owner, includeExtended);
+                    }
+                    else if (previewFileByExtension)
+                    {
+                        if (!TryNormalizePreviewExtension(PreviewExtension, out string extension))
+                        {
+                            throw new InvalidOperationException("Escribe una extensión válida, por ejemplo .txt.");
+                        }
+
+                        string sampleFilePath = FindPreviewFileForExtension(extension);
+                        shellEntries = await ShellContextMenuReader.ReadFileByExtensionAsync(
+                            extension, sampleFilePath, owner, includeExtended);
+                    }
+                    else
+                    {
+                        string filePath = GetGeneralPreviewFile();
+                        if (String.IsNullOrWhiteSpace(filePath) || !System.IO.File.Exists(filePath))
+                        {
+                            throw new InvalidOperationException("No se encontró el archivo genérico para consultar el menú.");
+                        }
+
+                        shellEntries = await ShellContextMenuReader.ReadFileAsync(
+                            filePath, owner, includeExtended);
+                    }
+
+                    if (requestId == previewRequestId && IsLoaded)
+                    {
+                        foreach (MenuEntry entry in MergeShellEntries(shellEntries, CurrentEntries))
                         {
                             previewMenuEntries.Add(entry);
                         }
@@ -801,9 +872,9 @@ namespace ShellEd
                 }
                 catch (Exception error)
                 {
-                    if (requestId == previewRequestId)
+                    if (requestId == previewRequestId && IsLoaded)
                     {
-                        StatusText = "No se pudo leer el menú de Windows para el Escritorio: " + error.Message;
+                        StatusText = "No se pudo leer el menú de Windows: " + error.Message;
                     }
                 }
                 return;
@@ -874,49 +945,134 @@ namespace ShellEd
         }
 
         private static IList<MenuEntry> MergeShellEntries(IList<MenuEntry> shellEntries,
-            ObservableCollection<MenuEntry> editableEntries, ISet<string> knownRegistryNames)
+            ObservableCollection<MenuEntry> editableEntries)
         {
-            List<MenuEntry> result = new List<MenuEntry>();
-            bool insertedEditableEntries = false;
+            List<List<MenuEntry>> shellGroups = new List<List<MenuEntry>>();
+            List<MenuEntry> shellGroup = new List<MenuEntry>();
+            bool keptPowerRenameShellEntry = false;
 
             foreach (MenuEntry shellEntry in shellEntries)
             {
-                MenuEntry match = editableEntries.FirstOrDefault(entry =>
-                    NamesMatch(shellEntry.Name, entry.Name, entry.RegistryMetadata));
-                if (match == null)
+                if (IsPowerRenameShellEntry(shellEntry))
                 {
-                    if (!knownRegistryNames.Contains(NormalizeMenuName(shellEntry.Name)))
+                    if (keptPowerRenameShellEntry)
                     {
-                        result.Add(shellEntry);
+                        continue;
+                    }
+
+                    keptPowerRenameShellEntry = true;
+                }
+
+                if (shellEntry.IsSeparator)
+                {
+                    if (shellGroup.Count > 0)
+                    {
+                        shellGroups.Add(shellGroup);
+                        shellGroup = new List<MenuEntry>();
                     }
                     continue;
                 }
 
-                if (!insertedEditableEntries)
-                {
-                    foreach (MenuEntry entry in editableEntries)
-                    {
-                        MenuEntry actual = shellEntries.FirstOrDefault(candidate =>
-                            NamesMatch(candidate.Name, entry.Name, entry.RegistryMetadata));
-                        if (actual != null)
-                        {
-                            entry.DisplayIcon = actual.DisplayIcon ?? entry.DisplayIcon;
-                            entry.IsEnabled = actual.IsEnabled;
-                            entry.ShortcutText = actual.ShortcutText;
-                        }
+                shellGroup.Add(shellEntry);
+            }
 
-                        result.Add(entry);
+            if (shellGroup.Count > 0)
+            {
+                shellGroups.Add(shellGroup);
+            }
+
+            Dictionary<MenuEntry, MenuEntry> matchedEntries = new Dictionary<MenuEntry, MenuEntry>();
+            HashSet<MenuEntry> matchedEditableEntries = new HashSet<MenuEntry>();
+            for (int groupIndex = 0; groupIndex < shellGroups.Count; groupIndex++)
+            {
+                foreach (MenuEntry shellEntry in shellGroups[groupIndex])
+                {
+                    string shellName = NormalizeMenuName(shellEntry.Name);
+                    MenuEntry match = editableEntries.FirstOrDefault(entry =>
+                        !entry.IsSeparator && !matchedEditableEntries.Contains(entry)
+                        && ResolvedNamesMatch(shellName, entry.RegistryMetadata))
+                        ?? editableEntries.FirstOrDefault(entry =>
+                            !entry.IsSeparator && !matchedEditableEntries.Contains(entry)
+                            && NamesMatch(shellName, entry.Name, entry.RegistryMetadata));
+                    if (match != null)
+                    {
+                        match.DisplayIcon = shellEntry.DisplayIcon ?? match.DisplayIcon;
+                        match.IsEnabled = shellEntry.IsEnabled;
+                        match.ShortcutText = shellEntry.ShortcutText;
+                        matchedEntries.Add(shellEntry, match);
+                        matchedEditableEntries.Add(match);
                     }
-                    insertedEditableEntries = true;
                 }
             }
 
-            if (!insertedEditableEntries)
+            int insertionGroup = shellGroups.FindIndex(group => group.Any(shellEntry =>
+                !shellEntry.IsSeparator && matchedEntries.ContainsKey(shellEntry)));
+            if (insertionGroup < 0 && editableEntries.Any(entry => !entry.IsSeparator))
             {
-                result.AddRange(editableEntries);
+                shellGroups.Add(new List<MenuEntry>());
+                insertionGroup = shellGroups.Count - 1;
             }
 
-            return result;
+            List<List<MenuEntry>> mergedGroups = new List<List<MenuEntry>>();
+            for (int groupIndex = 0; groupIndex < shellGroups.Count; groupIndex++)
+            {
+                List<MenuEntry> group = shellGroups[groupIndex];
+                List<MenuEntry> mergedGroup = new List<MenuEntry>();
+
+                foreach (MenuEntry shellEntry in group)
+                {
+                    if (matchedEntries.ContainsKey(shellEntry))
+                    {
+                        mergedGroup.Add(matchedEntries[shellEntry]);
+                        continue;
+                    }
+
+                    mergedGroup.Add(shellEntry);
+                }
+
+                if (groupIndex == insertionGroup)
+                {
+                    mergedGroup.AddRange(editableEntries.Where(entry =>
+                        !entry.IsSeparator && !matchedEditableEntries.Contains(entry)));
+                }
+
+                if (mergedGroup.Count > 0)
+                {
+                    mergedGroups.Add(mergedGroup);
+                }
+            }
+
+            List<MenuEntry> result = new List<MenuEntry>();
+            foreach (List<MenuEntry> group in mergedGroups)
+            {
+                if (result.Count > 0)
+                {
+                    result.Add(new MenuEntry { IsSeparator = true, IsReadOnly = true });
+                }
+                result.AddRange(group);
+            }
+
+            return ShellContextMenuReader.NormalizeSeparators(result);
+        }
+
+        private static bool IsPowerRenameShellEntry(MenuEntry entry)
+        {
+            if (entry == null || !entry.IsReadOnly || String.IsNullOrWhiteSpace(entry.Name))
+            {
+                return false;
+            }
+
+            string normalizedName = String.Join(" ", NormalizeMenuName(entry.Name)
+                .Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries));
+            return normalizedName.Equals("Cambiar nombre con PowerRename", StringComparison.OrdinalIgnoreCase)
+                || normalizedName.Equals("Cambiar el nombre con PowerRename", StringComparison.OrdinalIgnoreCase)
+                || normalizedName.Equals("Rename with PowerRename", StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static bool ResolvedNamesMatch(string shellName, MenuEntryRegistryMetadata metadata)
+        {
+            return metadata?.Locations.Any(location =>
+                String.Equals(shellName, NormalizeMenuName(location.ResolvedOriginalName), StringComparison.OrdinalIgnoreCase)) == true;
         }
 
         private static bool NamesMatch(string shellName, string entryName, MenuEntryRegistryMetadata metadata)
@@ -936,19 +1092,168 @@ namespace ShellEd
             return (name ?? String.Empty).Replace("&", String.Empty).Trim();
         }
 
-        private void RefreshBackgroundRegistryNames()
+        private static string GetInitialPreviewFolder()
         {
-            backgroundRegistryNames.Clear();
-            foreach (MenuEditorMode mode in new[] { MenuEditorMode.Background, MenuEditorMode.Extended })
+            string documents = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
+            return System.IO.Directory.Exists(documents)
+                ? documents
+                : Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
+        }
+
+        private static string GetInitialPreviewFile(string folderPath)
+        {
+            try
             {
-                foreach (MenuEntry entry in entriesByMode[mode])
-                {
-                    string originalName = entry.RegistryMetadata?.Locations
-                        .FirstOrDefault(location => location.ScopePath.Equals(
-                            @"Directory\Background\shell", StringComparison.OrdinalIgnoreCase))?.ResolvedOriginalName;
-                    backgroundRegistryNames.Add(NormalizeMenuName(originalName ?? entry.Name));
-                }
+                return System.IO.Directory.EnumerateFiles(folderPath)
+                    .FirstOrDefault(path => !String.IsNullOrWhiteSpace(System.IO.Path.GetExtension(path)));
             }
+            catch
+            {
+                return null;
+            }
+        }
+
+        private string FindPreviewFileForExtension(string extension)
+        {
+            if (!String.IsNullOrWhiteSpace(previewFilePath)
+                && System.IO.File.Exists(previewFilePath)
+                && String.Equals(System.IO.Path.GetExtension(previewFilePath), extension,
+                    StringComparison.OrdinalIgnoreCase))
+            {
+                return previewFilePath;
+            }
+
+            try
+            {
+                return System.IO.Directory.EnumerateFiles(previewFolderPath, "*" + extension)
+                    .FirstOrDefault();
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        private static string GetGeneralPreviewFile()
+        {
+            string windowsFolder = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
+            string hostsFile = System.IO.Path.Combine(windowsFolder, "System32", "drivers", "etc", "hosts");
+            return System.IO.File.Exists(hostsFile) ? hostsFile : null;
+        }
+
+        private void FilePreviewKind_Click(object sender, RoutedEventArgs e)
+        {
+            previewFileByExtension = ReferenceEquals(sender, ExtensionFileContextRadio);
+            OnPropertyChanged(nameof(IsExtensionFilePreview));
+            OnPropertyChanged(nameof(PreviewHeading));
+            RefreshPreviewMenu();
+        }
+
+        private void PreviewExtension_KeyDown(object sender, KeyEventArgs e)
+        {
+            if (e.Key == Key.Enter)
+            {
+                ApplyPreviewExtension();
+                e.Handled = true;
+            }
+        }
+
+        private void PreviewExtension_LostKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e)
+        {
+            ApplyPreviewExtension();
+        }
+
+        private void ApplyPreviewExtension()
+        {
+            if (!TryNormalizePreviewExtension(PreviewExtension, out string extension))
+            {
+                StatusText = "Escribe una extensión válida, por ejemplo .txt.";
+                return;
+            }
+
+            PreviewExtension = extension;
+            previewFileByExtension = true;
+            ExtensionFileContextRadio.IsChecked = true;
+            OnPropertyChanged(nameof(IsExtensionFilePreview));
+            OnPropertyChanged(nameof(PreviewHeading));
+            RefreshPreviewMenu();
+        }
+
+        private static bool TryNormalizePreviewExtension(string value, out string extension)
+        {
+            extension = (value ?? String.Empty).Trim();
+            if (extension.StartsWith("*.", StringComparison.Ordinal))
+            {
+                extension = extension.Substring(1);
+            }
+            else if (!extension.StartsWith(".", StringComparison.Ordinal))
+            {
+                extension = "." + extension;
+            }
+
+            string suffix = extension.Length > 1 ? extension.Substring(1) : String.Empty;
+            return suffix.Length > 0 && suffix.Length <= 32
+                && !suffix.Contains("..") && !suffix.EndsWith(".", StringComparison.Ordinal)
+                && suffix.All(character => Char.IsLetterOrDigit(character)
+                    || character == '.' || character == '_' || character == '-');
+        }
+
+        private void ChoosePreviewFile_Click(object sender, RoutedEventArgs e)
+        {
+            OpenFileDialog dialog = new OpenFileDialog
+            {
+                Title = "Selecciona un archivo de muestra para la vista por extensión",
+                InitialDirectory = System.IO.Directory.Exists(previewFolderPath) ? previewFolderPath : null,
+                Filter = "Todos los archivos (*.*)|*.*",
+                CheckFileExists = true,
+                Multiselect = false
+            };
+
+            if (dialog.ShowDialog(this) != true || String.IsNullOrWhiteSpace(dialog.FileName))
+            {
+                return;
+            }
+
+            string extension = System.IO.Path.GetExtension(dialog.FileName);
+            if (!TryNormalizePreviewExtension(extension, out extension))
+            {
+                StatusText = "El archivo de muestra debe tener una extensión.";
+                return;
+            }
+
+            previewFilePath = dialog.FileName;
+            PreviewExtension = extension;
+            previewFileByExtension = true;
+            ExtensionFileContextRadio.IsChecked = true;
+            OnPropertyChanged(nameof(PreviewFilePath));
+            OnPropertyChanged(nameof(IsExtensionFilePreview));
+            OnPropertyChanged(nameof(PreviewHeading));
+            RefreshPreviewMenu();
+        }
+
+        private void ChoosePreviewFolder_Click(object sender, RoutedEventArgs e)
+        {
+            OpenFolderDialog dialog = new OpenFolderDialog
+            {
+                Title = "Selecciona la carpeta que se usará para la vista previa",
+                InitialDirectory = previewFolderPath,
+                Multiselect = false
+            };
+
+            if (dialog.ShowDialog(this) != true || String.IsNullOrWhiteSpace(dialog.FolderName))
+            {
+                return;
+            }
+
+            previewFolderPath = dialog.FolderName;
+            OnPropertyChanged(nameof(PreviewFolderPath));
+            RefreshPreviewMenu();
+            StatusText = "Vista previa del fondo de " + previewFolderPath + ".";
+        }
+
+        public string PreviewFolderPath
+        {
+            get { return previewFolderPath; }
         }
 
         private void RestorePreviewSelection(MenuEntry previousSelection)
@@ -1127,7 +1432,7 @@ namespace ShellEd
         {
             if (currentMode == MenuEditorMode.Extended)
             {
-                entry.IsExtended = true;
+                entry.IsExtended = navigationPath.Count > 0 && navigationPath[navigationPath.Count - 1].IsExtended;
                 if (navigationPath.Count == 0)
                 {
                     entry.NewEntryScope = GetDefaultScope(extendedBaseMode);
@@ -1300,6 +1605,7 @@ namespace ShellEd
             navigationPath.Add(SelectedEntry);
             CurrentEntries = SelectedEntry.Children;
             SelectedEntry = null;
+            OnPropertyChanged(nameof(IsFilePreviewTarget));
             OnPropertyChanged(nameof(Breadcrumb));
             OnPropertyChanged(nameof(CanGoBack));
         }
@@ -1316,6 +1622,7 @@ namespace ShellEd
                 ? CreateModeEntries(currentMode)
                 : navigationPath[navigationPath.Count - 1].Children;
             SelectedEntry = null;
+            OnPropertyChanged(nameof(IsFilePreviewTarget));
             OnPropertyChanged(nameof(Breadcrumb));
             OnPropertyChanged(nameof(CanGoBack));
         }
@@ -1477,7 +1784,6 @@ namespace ShellEd
             {
                 MenuRegistryStore.SaveAll(entriesByMode);
 
-                RefreshBackgroundRegistryNames();
                 RefreshPreviewMenu();
                 undoRedoService.Clear();
                 StatusText = "Cambios guardados en el registro del usuario. Explorer puede mantener su propio orden para entradas estáticas.";
