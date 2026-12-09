@@ -3,15 +3,9 @@ using System.Collections.Generic;
 
 namespace ShellEd
 {
+    /// <summary>Gestiona el historial de cambios y sus operaciones de deshacer y rehacer.</summary>
     public sealed class UndoRedoService
     {
-        private sealed class HistoryAction
-        {
-            public string MergeKey { get; set; }
-            public Action Undo { get; set; }
-            public Action Redo { get; set; }
-        }
-
         private const int MaxHistorySize = 100;
         private readonly List<HistoryAction> undoStack = new List<HistoryAction>();
         private readonly List<HistoryAction> redoStack = new List<HistoryAction>();

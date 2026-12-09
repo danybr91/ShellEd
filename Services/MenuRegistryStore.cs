@@ -6,6 +6,7 @@ using System.Linq;
 
 namespace ShellEd
 {
+    /// <summary>Lee y guarda las entradas de menú configuradas en el Registro de Windows.</summary>
     internal static class MenuRegistryStore
     {
         private const string ClassesPath = @"Software\Classes\";

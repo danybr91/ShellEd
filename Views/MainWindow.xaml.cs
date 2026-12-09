@@ -13,27 +13,9 @@ using System.Windows.Interop;
 
 namespace ShellEd
 {
+    /// <summary>Coordina la edición, navegación y vista previa del menú contextual.</summary>
     public partial class MainWindow : Window, INotifyPropertyChanged
     {
-        private sealed class EntryPlacement
-        {
-            public ObservableCollection<MenuEntry> Collection { get; set; }
-            public MenuEntry Entry { get; set; }
-            public int Index { get; set; }
-        }
-
-        private sealed class EntryPlacementSnapshot
-        {
-            public bool IsExtended { get; set; }
-            public List<EntryPlacement> Placements { get; set; } = new List<EntryPlacement>();
-        }
-
-        private sealed class OriginalChildrenSnapshot
-        {
-            public MenuEntryRegistryLocation Location { get; set; }
-            public List<string> Children { get; set; }
-        }
-
         private readonly Dictionary<MenuEditorMode, ObservableCollection<MenuEntry>> entriesByMode =
             new Dictionary<MenuEditorMode, ObservableCollection<MenuEntry>>();
         private readonly List<MenuEntry> navigationPath = new List<MenuEntry>();
@@ -48,9 +30,6 @@ namespace ShellEd
         private string previewExtension = ".txt";
         private bool previewFileByExtension;
         private bool showPreviewIcons;
-        private Point dragStartPoint;
-        private MenuEntry dragCandidate;
-        private MenuEntry dropIndicatorEntry;
         private ObservableCollection<MenuEntry> currentEntries;
         private MenuEntry selectedEntry;
         private string statusText;
@@ -614,6 +593,15 @@ namespace ShellEd
             get { return navigationPath.Count == 0 && extendedBaseMode == MenuEditorMode.File; }
         }
 
+        public bool IsFolderPreviewTarget
+        {
+            get
+            {
+                return navigationPath.Count == 0
+                    && (extendedBaseMode == MenuEditorMode.Folder || extendedBaseMode == MenuEditorMode.Background);
+            }
+        }
+
         public string PreviewFilePath
         {
             get { return previewFilePath; }
@@ -734,7 +722,8 @@ namespace ShellEd
         {
             extendedBaseMode = target;
             FileContextRadio.IsChecked = target == MenuEditorMode.File;
-            FolderContextRadio.IsChecked = target == MenuEditorMode.Folder;
+            FolderContextRadio.IsChecked = target == MenuEditorMode.Folder || target == MenuEditorMode.Background;
+            FolderItemContextRadio.IsChecked = target == MenuEditorMode.Folder;
             BackgroundContextRadio.IsChecked = target == MenuEditorMode.Background;
             SetMode(MenuEditorMode.Extended);
         }
@@ -749,6 +738,7 @@ namespace ShellEd
             OnPropertyChanged(nameof(IsExtendedMode));
             OnPropertyChanged(nameof(PreviewHeading));
             OnPropertyChanged(nameof(IsFilePreviewTarget));
+            OnPropertyChanged(nameof(IsFolderPreviewTarget));
             OnPropertyChanged(nameof(Breadcrumb));
             OnPropertyChanged(nameof(CanGoBack));
             StatusText = "Mostrando las entradas normales y extendidas de "
@@ -863,7 +853,7 @@ namespace ShellEd
 
                     if (requestId == previewRequestId && IsLoaded)
                     {
-                        foreach (MenuEntry entry in MergeShellEntries(shellEntries, CurrentEntries))
+                        foreach (MenuEntry entry in MenuPreviewComposer.Compose(shellEntries, CurrentEntries))
                         {
                             previewMenuEntries.Add(entry);
                         }
@@ -942,154 +932,6 @@ namespace ShellEd
 
             RefreshModeEntries();
             RefreshPreviewMenu();
-        }
-
-        private static IList<MenuEntry> MergeShellEntries(IList<MenuEntry> shellEntries,
-            ObservableCollection<MenuEntry> editableEntries)
-        {
-            List<List<MenuEntry>> shellGroups = new List<List<MenuEntry>>();
-            List<MenuEntry> shellGroup = new List<MenuEntry>();
-            bool keptPowerRenameShellEntry = false;
-
-            foreach (MenuEntry shellEntry in shellEntries)
-            {
-                if (IsPowerRenameShellEntry(shellEntry))
-                {
-                    if (keptPowerRenameShellEntry)
-                    {
-                        continue;
-                    }
-
-                    keptPowerRenameShellEntry = true;
-                }
-
-                if (shellEntry.IsSeparator)
-                {
-                    if (shellGroup.Count > 0)
-                    {
-                        shellGroups.Add(shellGroup);
-                        shellGroup = new List<MenuEntry>();
-                    }
-                    continue;
-                }
-
-                shellGroup.Add(shellEntry);
-            }
-
-            if (shellGroup.Count > 0)
-            {
-                shellGroups.Add(shellGroup);
-            }
-
-            Dictionary<MenuEntry, MenuEntry> matchedEntries = new Dictionary<MenuEntry, MenuEntry>();
-            HashSet<MenuEntry> matchedEditableEntries = new HashSet<MenuEntry>();
-            for (int groupIndex = 0; groupIndex < shellGroups.Count; groupIndex++)
-            {
-                foreach (MenuEntry shellEntry in shellGroups[groupIndex])
-                {
-                    string shellName = NormalizeMenuName(shellEntry.Name);
-                    MenuEntry match = editableEntries.FirstOrDefault(entry =>
-                        !entry.IsSeparator && !matchedEditableEntries.Contains(entry)
-                        && ResolvedNamesMatch(shellName, entry.RegistryMetadata))
-                        ?? editableEntries.FirstOrDefault(entry =>
-                            !entry.IsSeparator && !matchedEditableEntries.Contains(entry)
-                            && NamesMatch(shellName, entry.Name, entry.RegistryMetadata));
-                    if (match != null)
-                    {
-                        match.DisplayIcon = shellEntry.DisplayIcon ?? match.DisplayIcon;
-                        match.IsEnabled = shellEntry.IsEnabled;
-                        match.ShortcutText = shellEntry.ShortcutText;
-                        matchedEntries.Add(shellEntry, match);
-                        matchedEditableEntries.Add(match);
-                    }
-                }
-            }
-
-            int insertionGroup = shellGroups.FindIndex(group => group.Any(shellEntry =>
-                !shellEntry.IsSeparator && matchedEntries.ContainsKey(shellEntry)));
-            if (insertionGroup < 0 && editableEntries.Any(entry => !entry.IsSeparator))
-            {
-                shellGroups.Add(new List<MenuEntry>());
-                insertionGroup = shellGroups.Count - 1;
-            }
-
-            List<List<MenuEntry>> mergedGroups = new List<List<MenuEntry>>();
-            for (int groupIndex = 0; groupIndex < shellGroups.Count; groupIndex++)
-            {
-                List<MenuEntry> group = shellGroups[groupIndex];
-                List<MenuEntry> mergedGroup = new List<MenuEntry>();
-
-                foreach (MenuEntry shellEntry in group)
-                {
-                    if (matchedEntries.ContainsKey(shellEntry))
-                    {
-                        mergedGroup.Add(matchedEntries[shellEntry]);
-                        continue;
-                    }
-
-                    mergedGroup.Add(shellEntry);
-                }
-
-                if (groupIndex == insertionGroup)
-                {
-                    mergedGroup.AddRange(editableEntries.Where(entry =>
-                        !entry.IsSeparator && !matchedEditableEntries.Contains(entry)));
-                }
-
-                if (mergedGroup.Count > 0)
-                {
-                    mergedGroups.Add(mergedGroup);
-                }
-            }
-
-            List<MenuEntry> result = new List<MenuEntry>();
-            foreach (List<MenuEntry> group in mergedGroups)
-            {
-                if (result.Count > 0)
-                {
-                    result.Add(new MenuEntry { IsSeparator = true, IsReadOnly = true });
-                }
-                result.AddRange(group);
-            }
-
-            return ShellContextMenuReader.NormalizeSeparators(result);
-        }
-
-        private static bool IsPowerRenameShellEntry(MenuEntry entry)
-        {
-            if (entry == null || !entry.IsReadOnly || String.IsNullOrWhiteSpace(entry.Name))
-            {
-                return false;
-            }
-
-            string normalizedName = String.Join(" ", NormalizeMenuName(entry.Name)
-                .Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries));
-            return normalizedName.Equals("Cambiar nombre con PowerRename", StringComparison.OrdinalIgnoreCase)
-                || normalizedName.Equals("Cambiar el nombre con PowerRename", StringComparison.OrdinalIgnoreCase)
-                || normalizedName.Equals("Rename with PowerRename", StringComparison.OrdinalIgnoreCase);
-        }
-
-        private static bool ResolvedNamesMatch(string shellName, MenuEntryRegistryMetadata metadata)
-        {
-            return metadata?.Locations.Any(location =>
-                String.Equals(shellName, NormalizeMenuName(location.ResolvedOriginalName), StringComparison.OrdinalIgnoreCase)) == true;
-        }
-
-        private static bool NamesMatch(string shellName, string entryName, MenuEntryRegistryMetadata metadata)
-        {
-            string normalizedShellName = NormalizeMenuName(shellName);
-            if (normalizedShellName.Equals(NormalizeMenuName(entryName), StringComparison.OrdinalIgnoreCase))
-            {
-                return true;
-            }
-
-            return metadata?.Locations.Any(location =>
-                normalizedShellName.Equals(NormalizeMenuName(location.ResolvedOriginalName), StringComparison.OrdinalIgnoreCase)) == true;
-        }
-
-        private static string NormalizeMenuName(string name)
-        {
-            return (name ?? String.Empty).Replace("&", String.Empty).Trim();
         }
 
         private static string GetInitialPreviewFolder()
@@ -1264,7 +1106,7 @@ namespace ShellEd
             }
         }
 
-        private void PreviewMenuList_MouseDoubleClick(object sender, MouseButtonEventArgs e)
+        private void PreviewMenuControl_EntryActivated(object sender, EventArgs e)
         {
             OpenSelectedPreviewEntry();
         }
@@ -1277,98 +1119,32 @@ namespace ShellEd
             }
         }
 
-        private void PreviewMenuList_KeyDown(object sender, KeyEventArgs e)
+        private void PreviewMenuControl_MoveRequested(object sender, MenuEntryMoveRequestedEventArgs e)
         {
-            if (e.Key != Key.Enter || SelectedEntry == null)
+            if (!CanDropEntry(e.Source, e.Target))
             {
                 return;
             }
 
-            OpenSelectedPreviewEntry();
-            e.Handled = true;
-        }
-
-        private void PreviewMenuList_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
-        {
-            ClearDropIndicator();
-            dragStartPoint = e.GetPosition(PreviewMenuList);
-            ListBoxItem item = ItemsControl.ContainerFromElement(PreviewMenuList, e.OriginalSource as DependencyObject) as ListBoxItem;
-            dragCandidate = item?.DataContext as MenuEntry;
-            if (dragCandidate == null || !CanEditEntry(dragCandidate))
-            {
-                dragCandidate = null;
-            }
-        }
-
-        private void PreviewMenuList_PreviewMouseMove(object sender, MouseEventArgs e)
-        {
-            if (e.LeftButton != MouseButtonState.Pressed || dragCandidate == null)
-            {
-                return;
-            }
-
-            Point position = e.GetPosition(PreviewMenuList);
-            if (Math.Abs(position.X - dragStartPoint.X) < SystemParameters.MinimumHorizontalDragDistance
-                && Math.Abs(position.Y - dragStartPoint.Y) < SystemParameters.MinimumVerticalDragDistance)
-            {
-                return;
-            }
-
-            DragDrop.DoDragDrop(PreviewMenuList, dragCandidate, DragDropEffects.Move);
-            dragCandidate = null;
-        }
-
-        private void PreviewMenuList_DragOver(object sender, DragEventArgs e)
-        {
-            MenuEntry source = e.Data.GetData(typeof(MenuEntry)) as MenuEntry;
-            ListBoxItem item = ItemsControl.ContainerFromElement(PreviewMenuList, e.OriginalSource as DependencyObject) as ListBoxItem;
-            MenuEntry target = item?.DataContext as MenuEntry;
-            if (CanDropEntry(source, target))
-            {
-                bool below = e.GetPosition(item).Y >= item.ActualHeight / 2;
-                SetDropIndicator(target, below);
-                e.Effects = DragDropEffects.Move;
-            }
-            else
-            {
-                ClearDropIndicator();
-                e.Effects = DragDropEffects.None;
-            }
-            e.Handled = true;
-        }
-
-        private void PreviewMenuList_Drop(object sender, DragEventArgs e)
-        {
-            MenuEntry source = e.Data.GetData(typeof(MenuEntry)) as MenuEntry;
-            ListBoxItem item = ItemsControl.ContainerFromElement(PreviewMenuList, e.OriginalSource as DependencyObject) as ListBoxItem;
-            MenuEntry target = item?.DataContext as MenuEntry;
-            if (!CanDropEntry(source, target))
-            {
-                ClearDropIndicator();
-                return;
-            }
-
-            ObservableCollection<MenuEntry> sourceCollection = GetEditableEntries(source);
-            ObservableCollection<MenuEntry> targetCollection = GetEditableEntries(target);
+            ObservableCollection<MenuEntry> sourceCollection = GetEditableEntries(e.Source);
+            ObservableCollection<MenuEntry> targetCollection = GetEditableEntries(e.Target);
             if (!ReferenceEquals(sourceCollection, targetCollection))
             {
-                ClearDropIndicator();
                 return;
             }
 
             IList<MenuEntry> visibleEntries = sourceCollection.Where(IsPreviewEntryVisible).ToList();
-            int sourceIndex = visibleEntries.IndexOf(source);
-            int targetIndex = visibleEntries.IndexOf(target);
+            int sourceIndex = visibleEntries.IndexOf(e.Source);
+            int targetIndex = visibleEntries.IndexOf(e.Target);
             if (sourceIndex >= 0 && targetIndex >= 0 && sourceIndex != targetIndex)
             {
                 List<MenuEntry> before = CaptureCollectionOrder(sourceCollection);
-                bool below = e.GetPosition(item).Y >= item.ActualHeight / 2;
-                int destinationIndex = below ? targetIndex + 1 : targetIndex;
+                int destinationIndex = e.IsBelow ? targetIndex + 1 : targetIndex;
                 if (sourceIndex < destinationIndex)
                 {
                     destinationIndex--;
                 }
-                MoveVisibleEntry(sourceCollection, source, destinationIndex, visibleEntries);
+                MoveVisibleEntry(sourceCollection, e.Source, destinationIndex, visibleEntries);
                 List<MenuEntry> after = CaptureCollectionOrder(sourceCollection);
                 if (!before.SequenceEqual(after))
                 {
@@ -1376,46 +1152,15 @@ namespace ShellEd
                         () => RestoreCollectionOrder(sourceCollection, before),
                         () => RestoreCollectionOrder(sourceCollection, after));
                 }
-                SelectedEntry = source;
-            }
-            ClearDropIndicator();
-            e.Handled = true;
-        }
-
-        private void SetDropIndicator(MenuEntry entry, bool below)
-        {
-            if (!ReferenceEquals(dropIndicatorEntry, entry) && dropIndicatorEntry != null)
-            {
-                dropIndicatorEntry.IsDropTarget = false;
-            }
-
-            dropIndicatorEntry = entry;
-            if (dropIndicatorEntry != null)
-            {
-                dropIndicatorEntry.DropIndicatorIsBelow = below;
-                dropIndicatorEntry.IsDropTarget = true;
-            }
-        }
-
-        private void ClearDropIndicator()
-        {
-            if (dropIndicatorEntry != null)
-            {
-                dropIndicatorEntry.IsDropTarget = false;
-                dropIndicatorEntry.DropIndicatorIsBelow = false;
-                dropIndicatorEntry = null;
+                SelectedEntry = e.Source;
             }
         }
 
         private bool CanDropEntry(MenuEntry source, MenuEntry target)
         {
             return source != null && target != null && !ReferenceEquals(source, target)
-                && CanEditEntry(source) && CanEditEntry(target);
-        }
-
-        private static bool CanEditEntry(MenuEntry entry)
-        {
-            return entry != null && !entry.IsReadOnly && !entry.IsSeparator;
+                && !source.IsReadOnly && !source.IsSeparator
+                && !target.IsReadOnly && !target.IsSeparator;
         }
 
         private void AddCommand_Click(object sender, RoutedEventArgs e)
@@ -1606,6 +1351,7 @@ namespace ShellEd
             CurrentEntries = SelectedEntry.Children;
             SelectedEntry = null;
             OnPropertyChanged(nameof(IsFilePreviewTarget));
+            OnPropertyChanged(nameof(IsFolderPreviewTarget));
             OnPropertyChanged(nameof(Breadcrumb));
             OnPropertyChanged(nameof(CanGoBack));
         }
@@ -1623,6 +1369,7 @@ namespace ShellEd
                 : navigationPath[navigationPath.Count - 1].Children;
             SelectedEntry = null;
             OnPropertyChanged(nameof(IsFilePreviewTarget));
+            OnPropertyChanged(nameof(IsFolderPreviewTarget));
             OnPropertyChanged(nameof(Breadcrumb));
             OnPropertyChanged(nameof(CanGoBack));
         }
@@ -1773,8 +1520,7 @@ namespace ShellEd
 
         private void Save_Click(object sender, RoutedEventArgs e)
         {
-            string validationError = ValidateEntries(entriesByMode.Values.SelectMany(entries => entries));
-            if (validationError != null)
+            if (!MenuEntryValidator.TryValidate(entriesByMode.Values, out string validationError))
             {
                 MessageBox.Show(this, validationError, "Revisa los menús", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
@@ -1842,41 +1588,6 @@ namespace ShellEd
                 default:
                     return "menú extendido";
             }
-        }
-
-        private string ValidateEntries(IEnumerable<MenuEntry> entries)
-        {
-            foreach (MenuEntry entry in entries)
-            {
-                if (String.IsNullOrWhiteSpace(entry.Name))
-                {
-                    return "Cada elemento necesita un nombre visible.";
-                }
-
-                if (entry.Kind == MenuEntryKind.Menu && entry.Children.Count == 0)
-                {
-                    return "Añade al menos una entrada dentro de cada menú.";
-                }
-
-                if (entry.Kind == MenuEntryKind.Command && entry.Children.Count > 0)
-                {
-                    return "Elimina los subelementos antes de cambiar un menú a entrada de comando.";
-                }
-
-                if (entry.Kind == MenuEntryKind.Command && String.IsNullOrWhiteSpace(entry.Executable)
-                    && entry.RegistryMetadata == null)
-                {
-                    return "Selecciona el programa de cada entrada de comando.";
-                }
-
-                string childError = ValidateEntries(entry.Children);
-                if (childError != null)
-                {
-                    return childError;
-                }
-            }
-
-            return null;
         }
 
         private void CurrentEntries_CollectionChanged(object sender, NotifyCollectionChangedEventArgs e)

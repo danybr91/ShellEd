@@ -6,6 +6,7 @@ using System.Windows.Controls;
 
 namespace ShellEd
 {
+    /// <summary>Recoge los datos necesarios para crear o editar una entrada.</summary>
     public partial class EntryDialog : Window
     {
         private bool updatingKind;

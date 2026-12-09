@@ -12,6 +12,7 @@ using System.Windows.Threading;
 
 namespace ShellEd
 {
+    /// <summary>Resuelve nombres e iconos que Windows muestra para elementos del Shell.</summary>
     internal static class ShellDisplayResolver
     {
         private const uint ShgfiIcon = 0x000000100;

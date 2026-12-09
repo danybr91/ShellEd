@@ -7,6 +7,7 @@ using System.Windows;
 
 namespace ShellEd
 {
+    /// <summary>Describe una entrada de Registro para utilidades heredadas.</summary>
     public struct Item
     {
         public string Key { get; set; }
@@ -15,12 +16,14 @@ namespace ShellEd
         public CMD Command { get; set; }
     }
 
+    /// <summary>Describe el ejecutable y los parametros de un comando.</summary>
     public struct CMD
     {
         public string ExePath { get; set; }
         public string Params { get; set; }
     }
 
+    /// <summary>Inicia ShellEd y contiene las operaciones de Registro usadas por la interfaz.</summary>
     static class Program
     {
         private const string HKCU_PREFIX = @"Software\Classes";

@@ -109,50 +109,37 @@
                     <RowDefinition Height="*" />
                 </Grid.RowDefinitions>
                 <Grid>
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
                     <TextBlock Text="Vista previa de menú" FontSize="15" FontWeight="SemiBold" Foreground="{StaticResource Ink}" VerticalAlignment="Center" />
-                    <Button Grid.Column="1" Width="32" Height="28" Padding="6" Margin="4,0,0,0"
-                            Click="ChoosePreviewFolder_Click" ToolTip="{Binding PreviewFolderPath}"
-                            AutomationProperties.Name="Elegir carpeta para la vista previa">
-                        <Viewbox Width="17" Height="17">
-                            <Path Data="M2,5 H7 L9,7 H18 V18 H2 Z M2,5 V3 H7 L9,5"
-                                  Stroke="#505761" StrokeThickness="1.5" />
-                        </Viewbox>
-                    </Button>
                 </Grid>
                 <TextBlock Grid.Row="1" Text="{Binding PreviewHeading}" FontSize="12" Foreground="{StaticResource Muted}" Margin="0,3,0,12" />
 
-                <UniformGrid Grid.Row="2" Columns="3" Width="{Binding ActualWidth, ElementName=PreviewMenuBorder}"
+                <UniformGrid Grid.Row="2" Columns="2" Width="{Binding ActualWidth, ElementName=PreviewMenuControl}"
                              HorizontalAlignment="Left" Margin="0,0,0,10">
                     <RadioButton x:Name="FileContextRadio" Tag="File" GroupName="ContextMode" IsChecked="True" Click="ContextMode_Click" Style="{StaticResource ModeSelectorRadio}"
-                                 ToolTip="Archivo" AutomationProperties.Name="Archivo">
-                        <Viewbox Width="18" Height="18">
-                            <Path Data="M4,1 H11 L16,6 V19 H4 Z M11,1 V6 H16 M7,10 H13 M7,13 H13 M7,16 H11"
-                                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" StrokeThickness="1.5" />
-                        </Viewbox>
+                                 AutomationProperties.Name="Archivo">
+                        <StackPanel Orientation="Horizontal">
+                            <Viewbox Width="16" Height="16" Margin="0,0,7,0">
+                                <Path Data="M4,1 H11 L16,6 V19 H4 Z M11,1 V6 H16 M7,10 H13 M7,13 H13 M7,16 H11"
+                                      Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" StrokeThickness="1.5" />
+                            </Viewbox>
+                            <TextBlock Text="Archivo" VerticalAlignment="Center" />
+                        </StackPanel>
                     </RadioButton>
                     <RadioButton x:Name="FolderContextRadio" Tag="Folder" GroupName="ContextMode" Click="ContextMode_Click" Style="{StaticResource ModeSelectorRadio}"
-                                 ToolTip="Carpeta" AutomationProperties.Name="Carpeta">
-                        <Viewbox Width="18" Height="18">
-                            <Path Data="M2,5 H7 L9,7 H18 V18 H2 Z M2,5 V3 H7 L9,5"
-                                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" StrokeThickness="1.5" />
-                        </Viewbox>
-                    </RadioButton>
-                    <RadioButton x:Name="BackgroundContextRadio" Tag="Background" GroupName="ContextMode" Click="ContextMode_Click" Style="{StaticResource ModeSelectorRadio}"
-                                 ToolTip="Fondo" AutomationProperties.Name="Fondo">
-                        <Viewbox Width="18" Height="18">
-                            <Path Data="M2,3 H18 V15 H2 Z M8,19 H12 M10,15 V19 M5,7 H15"
-                                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" StrokeThickness="1.5" />
-                        </Viewbox>
+                                 AutomationProperties.Name="Carpeta">
+                        <StackPanel Orientation="Horizontal">
+                            <Viewbox Width="16" Height="16" Margin="0,0,7,0">
+                                <Path Data="M2,5 H7 L9,7 H18 V18 H2 Z M2,5 V3 H7 L9,5"
+                                      Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" StrokeThickness="1.5" />
+                            </Viewbox>
+                            <TextBlock Text="Carpeta" VerticalAlignment="Center" />
+                        </StackPanel>
                     </RadioButton>
                 </UniformGrid>
 
-                <Grid x:Name="FilePreviewSelector" Grid.Row="3" Width="392"
-                      HorizontalAlignment="Left" Margin="0,0,0,10"
-                      Visibility="{Binding IsFilePreviewTarget, Converter={StaticResource BooleanToVisibilityConverter}}">
+                <Grid Grid.Row="3" Width="392" HorizontalAlignment="Left" Margin="0,0,0,10">
+                    <Grid x:Name="FilePreviewSelector"
+                          Visibility="{Binding IsFilePreviewTarget, Converter={StaticResource BooleanToVisibilityConverter}}">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="1.1*" />
                         <ColumnDefinition Width="1.1*" />
@@ -178,122 +165,39 @@
                                   Stroke="#505761" StrokeThickness="1.5" />
                         </Viewbox>
                     </Button>
+                    </Grid>
+
+                    <Grid x:Name="FolderPreviewSelector"
+                          Visibility="{Binding IsFolderPreviewTarget, Converter={StaticResource BooleanToVisibilityConverter}}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="38" />
+                        </Grid.ColumnDefinitions>
+                        <UniformGrid Columns="2">
+                            <RadioButton x:Name="FolderItemContextRadio" Tag="Folder" GroupName="FolderPreviewKind"
+                                         Click="ContextMode_Click" Style="{StaticResource ModeSelectorRadio}"
+                                         AutomationProperties.Name="Menú del elemento carpeta" Content="Carpeta" />
+                            <RadioButton x:Name="BackgroundContextRadio" Tag="Background" GroupName="FolderPreviewKind"
+                                         Click="ContextMode_Click" Style="{StaticResource ModeSelectorRadio}"
+                                         AutomationProperties.Name="Menú del fondo de carpeta" Content="Fondo" />
+                        </UniformGrid>
+                        <Button Grid.Column="1" Click="ChoosePreviewFolder_Click" Padding="6" Margin="0"
+                                ToolTip="{Binding PreviewFolderPath}" AutomationProperties.Name="Elegir carpeta para la vista previa">
+                            <Viewbox Width="16" Height="16">
+                                <Path Data="M2,5 H7 L9,7 H18 V18 H2 Z M2,5 V3 H7 L9,5"
+                                      Stroke="#505761" StrokeThickness="1.5" />
+                            </Viewbox>
+                        </Button>
+                    </Grid>
                 </Grid>
 
-                <Border x:Name="PreviewMenuBorder" Grid.Row="4" Width="392"
-                        Background="White" BorderBrush="#C8CCD2" BorderThickness="1" Padding="4"
-                        HorizontalAlignment="Left" VerticalAlignment="Stretch"
-                        Effect="{DynamicResource MenuShadow}">
-                    <ListBox x:Name="PreviewMenuList" ItemsSource="{Binding PreviewMenuEntries}"
-                             SelectedItem="{Binding SelectedEntry, Mode=TwoWay}"
-                             BorderThickness="0" Background="Transparent" Padding="0"
-                             ScrollViewer.VerticalScrollBarVisibility="Auto"
-                             AllowDrop="True"
-                             PreviewMouseLeftButtonDown="PreviewMenuList_PreviewMouseLeftButtonDown"
-                             PreviewMouseMove="PreviewMenuList_PreviewMouseMove"
-                             DragOver="PreviewMenuList_DragOver" Drop="PreviewMenuList_Drop"
-                             MouseDoubleClick="PreviewMenuList_MouseDoubleClick" KeyDown="PreviewMenuList_KeyDown">
-                        <ListBox.ItemContainerStyle>
-                            <Style TargetType="ListBoxItem">
-                                <Setter Property="Padding" Value="0" />
-                                <Setter Property="Margin" Value="0" />
-                                <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-                                <Setter Property="Background" Value="Transparent" />
-                                <Setter Property="BorderThickness" Value="0" />
-                                <Setter Property="Cursor" Value="Arrow" />
-                                <Style.Triggers>
-                                    <Trigger Property="IsSelected" Value="True">
-                                        <Setter Property="Background" Value="#EAF2FF" />
-                                    </Trigger>
-                                    <DataTrigger Binding="{Binding IsReadOnly}" Value="False">
-                                        <Setter Property="Cursor" Value="Hand" />
-                                    </DataTrigger>
-                                    <DataTrigger Binding="{Binding IsReadOnly}" Value="True">
-                                        <Setter Property="IsHitTestVisible" Value="False" />
-                                    </DataTrigger>
-                                    <DataTrigger Binding="{Binding IsSeparator}" Value="True">
-                                        <Setter Property="IsHitTestVisible" Value="False" />
-                                    </DataTrigger>
-                                </Style.Triggers>
-                            </Style>
-                        </ListBox.ItemContainerStyle>
-                        <ListBox.ItemTemplate>
-                                <DataTemplate DataType="{x:Type local:MenuEntry}">
-                                    <Grid>
-                                        <Grid.Style>
-                                            <Style TargetType="Grid">
-                                                <Setter Property="Height" Value="30" />
-                                                <Style.Triggers>
-                                                    <DataTrigger Binding="{Binding IsSeparator}" Value="True">
-                                                        <Setter Property="Height" Value="9" />
-                                                    </DataTrigger>
-                                                </Style.Triggers>
-                                            </Style>
-                                        </Grid.Style>
-                                        <Border x:Name="SeparatorLine" Height="1" Background="#C8CCD2" Margin="7,0" VerticalAlignment="Center" Visibility="Collapsed" />
-                                        <Border x:Name="DropLineTop" Height="2" Background="#1F4F82" Margin="4,0" VerticalAlignment="Top" Visibility="Collapsed" />
-                                        <Border x:Name="DropLineBottom" Height="2" Background="#1F4F82" Margin="4,0" VerticalAlignment="Bottom" Visibility="Collapsed" />
-                                        <DockPanel x:Name="MenuRow" LastChildFill="True" Margin="2,0">
-                                            <Image Source="{Binding DisplayIcon}" Width="16" Height="16" Stretch="Uniform" Margin="5,0,9,0" VerticalAlignment="Center"
-                                                   Visibility="{Binding DataContext.ShowPreviewIcons, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BooleanToVisibilityConverter}}" />
-                                            <TextBlock x:Name="ExtendedTag" DockPanel.Dock="Right" Text="Mayús" FontSize="9" Foreground="#4F7093" Margin="4,0,3,0" VerticalAlignment="Center" Visibility="Collapsed" />
-                                            <TextBlock DockPanel.Dock="Right" Text="{Binding ShortcutText}" Margin="12,0,7,0" Foreground="#666B73" VerticalAlignment="Center" />
-                                            <TextBlock DockPanel.Dock="Right" Text="›" Margin="12,0,7,0" Foreground="#666B73" FontSize="16" VerticalAlignment="Center">
-                                                <TextBlock.Style>
-                                                    <Style TargetType="TextBlock">
-                                                        <Setter Property="Visibility" Value="Collapsed" />
-                                                        <Style.Triggers>
-                                                            <DataTrigger Binding="{Binding IsMenu}" Value="True">
-                                                                <Setter Property="Visibility" Value="Visible" />
-                                                            </DataTrigger>
-                                                        </Style.Triggers>
-                                                    </Style>
-                                                </TextBlock.Style>
-                                            </TextBlock>
-                                            <TextBlock x:Name="EntryName" Text="{Binding Name}" Padding="2,5" VerticalAlignment="Center" TextTrimming="CharacterEllipsis">
-                                                <TextBlock.Style>
-                                                    <Style TargetType="TextBlock">
-                                                        <Setter Property="Foreground" Value="#202124" />
-                                                    </Style>
-                                                </TextBlock.Style>
-                                            </TextBlock>
-                                        </DockPanel>
-                                    </Grid>
-                                    <DataTemplate.Triggers>
-                                        <DataTrigger Binding="{Binding IsExtended}" Value="True">
-                                            <Setter TargetName="ExtendedTag" Property="Visibility" Value="Visible" />
-                                            <Setter TargetName="EntryName" Property="Foreground" Value="#1F4F82" />
-                                            <Setter TargetName="EntryName" Property="FontStyle" Value="Italic" />
-                                        </DataTrigger>
-                                        <DataTrigger Binding="{Binding IsEnabled}" Value="False">
-                                            <Setter TargetName="MenuRow" Property="Opacity" Value="0.45" />
-                                        </DataTrigger>
-                                        <DataTrigger Binding="{Binding IsReadOnly}" Value="True">
-                                            <Setter TargetName="MenuRow" Property="Opacity" Value="0.45" />
-                                        </DataTrigger>
-                                        <DataTrigger Binding="{Binding IsSeparator}" Value="True">
-                                            <Setter TargetName="SeparatorLine" Property="Visibility" Value="Visible" />
-                                            <Setter TargetName="MenuRow" Property="Visibility" Value="Collapsed" />
-                                        </DataTrigger>
-                                        <MultiDataTrigger>
-                                            <MultiDataTrigger.Conditions>
-                                                <Condition Binding="{Binding IsDropTarget}" Value="True" />
-                                                <Condition Binding="{Binding DropIndicatorIsBelow}" Value="False" />
-                                            </MultiDataTrigger.Conditions>
-                                            <Setter TargetName="DropLineTop" Property="Visibility" Value="Visible" />
-                                        </MultiDataTrigger>
-                                        <MultiDataTrigger>
-                                            <MultiDataTrigger.Conditions>
-                                                <Condition Binding="{Binding IsDropTarget}" Value="True" />
-                                                <Condition Binding="{Binding DropIndicatorIsBelow}" Value="True" />
-                                            </MultiDataTrigger.Conditions>
-                                            <Setter TargetName="DropLineBottom" Property="Visibility" Value="Visible" />
-                                        </MultiDataTrigger>
-                                    </DataTemplate.Triggers>
-                                </DataTemplate>
-                        </ListBox.ItemTemplate>
-                    </ListBox>
-                </Border>
+                <local:MenuPreviewControl x:Name="PreviewMenuControl" Grid.Row="4" Width="392"
+                                          ItemsSource="{Binding PreviewMenuEntries}"
+                                          SelectedItem="{Binding SelectedEntry, Mode=TwoWay}"
+                                          ShowIcons="{Binding ShowPreviewIcons}"
+                                          HorizontalAlignment="Left" VerticalAlignment="Stretch"
+                                          EntryActivated="PreviewMenuControl_EntryActivated"
+                                          MoveRequested="PreviewMenuControl_MoveRequested" />
             </Grid>
 
             <Grid Grid.Column="2">

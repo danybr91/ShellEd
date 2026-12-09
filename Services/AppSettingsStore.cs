@@ -2,6 +2,7 @@ using Microsoft.Win32;
 
 namespace ShellEd
 {
+    /// <summary>Carga y guarda las opciones de la aplicación.</summary>
     internal static class AppSettingsStore
     {
         private const string SettingsPath = @"Software\ShellEd\Settings";

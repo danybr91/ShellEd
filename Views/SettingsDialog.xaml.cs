@@ -2,6 +2,7 @@ using System.Windows;
 
 namespace ShellEd
 {
+    /// <summary>Permite modificar las opciones generales de ShellEd.</summary>
     public partial class SettingsDialog : Window
     {
         public SettingsDialog(bool showPreviewIcons)

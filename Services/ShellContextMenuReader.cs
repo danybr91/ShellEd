@@ -13,6 +13,7 @@ using System.Windows.Media.Imaging;
 
 namespace ShellEd
 {
+    /// <summary>Lee y compone las entradas del menú contextual que proporciona Windows Shell.</summary>
     internal static class ShellContextMenuReader
     {
         private const uint MenuItemType = 0x00000100;
