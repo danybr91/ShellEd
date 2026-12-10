@@ -60,10 +60,6 @@ namespace ShellEd
             }
 
             SetContextTarget(MenuEditorMode.File);
-            if (String.IsNullOrWhiteSpace(StatusText))
-            {
-                StatusText = "Selecciona una entrada para editarla; arrástrala para cambiar su orden.";
-            }
         }
 
         public event PropertyChangedEventHandler PropertyChanged;
@@ -248,21 +244,41 @@ namespace ShellEd
 
             if (e.Key == Key.Z)
             {
-                undoRedoService.BreakMerge();
-                if (undoRedoService.Undo())
-                {
-                    StatusText = "Se deshizo el último cambio.";
-                }
+                UndoLastChange();
                 e.Handled = true;
             }
             else if (e.Key == Key.Y)
             {
-                undoRedoService.BreakMerge();
-                if (undoRedoService.Redo())
-                {
-                    StatusText = "Se rehizo el último cambio.";
-                }
+                RedoLastChange();
                 e.Handled = true;
+            }
+        }
+
+        private void Undo_Click(object sender, RoutedEventArgs e)
+        {
+            UndoLastChange();
+        }
+
+        private void Redo_Click(object sender, RoutedEventArgs e)
+        {
+            RedoLastChange();
+        }
+
+        private void UndoLastChange()
+        {
+            undoRedoService.BreakMerge();
+            if (undoRedoService.Undo())
+            {
+                StatusText = "Se deshizo el último cambio.";
+            }
+        }
+
+        private void RedoLastChange()
+        {
+            undoRedoService.BreakMerge();
+            if (undoRedoService.Redo())
+            {
+                StatusText = "Se rehizo el último cambio.";
             }
         }
 
@@ -578,11 +594,6 @@ namespace ShellEd
             }
         }
 
-        public bool CanGoBack
-        {
-            get { return navigationPath.Count > 0; }
-        }
-
         public bool IsExtendedMode
         {
             get { return currentMode == MenuEditorMode.Extended; }
@@ -713,6 +724,11 @@ namespace ShellEd
             RefreshPreviewMenu();
         }
 
+        private void RefreshPreview_Click(object sender, RoutedEventArgs e)
+        {
+            RefreshPreviewMenu();
+        }
+
         private void MainWindow_Closed(object sender, EventArgs e)
         {
             ++previewRequestId;
@@ -740,9 +756,7 @@ namespace ShellEd
             OnPropertyChanged(nameof(IsFilePreviewTarget));
             OnPropertyChanged(nameof(IsFolderPreviewTarget));
             OnPropertyChanged(nameof(Breadcrumb));
-            OnPropertyChanged(nameof(CanGoBack));
-            StatusText = "Mostrando las entradas normales y extendidas de "
-                + ContextName(extendedBaseMode).ToLowerInvariant() + ".";
+            StatusText = String.Empty;
         }
 
         private ObservableCollection<MenuEntry> CreateModeEntries(MenuEditorMode mode)
@@ -1151,6 +1165,7 @@ namespace ShellEd
                     undoRedoService.Record(
                         () => RestoreCollectionOrder(sourceCollection, before),
                         () => RestoreCollectionOrder(sourceCollection, after));
+                    StatusText = "Orden actualizado en la simulación. Explorer puede conservar su propio orden para entradas estáticas.";
                 }
                 SelectedEntry = e.Source;
             }
@@ -1161,6 +1176,12 @@ namespace ShellEd
             return source != null && target != null && !ReferenceEquals(source, target)
                 && !source.IsReadOnly && !source.IsSeparator
                 && !target.IsReadOnly && !target.IsSeparator;
+        }
+
+        private void AddEntryButton_Click(object sender, RoutedEventArgs e)
+        {
+            AddEntryButton.ContextMenu.PlacementTarget = AddEntryButton;
+            AddEntryButton.ContextMenu.IsOpen = true;
         }
 
         private void AddCommand_Click(object sender, RoutedEventArgs e)
@@ -1353,25 +1374,6 @@ namespace ShellEd
             OnPropertyChanged(nameof(IsFilePreviewTarget));
             OnPropertyChanged(nameof(IsFolderPreviewTarget));
             OnPropertyChanged(nameof(Breadcrumb));
-            OnPropertyChanged(nameof(CanGoBack));
-        }
-
-        private void GoBack_Click(object sender, RoutedEventArgs e)
-        {
-            if (!CanGoBack)
-            {
-                return;
-            }
-
-            navigationPath.RemoveAt(navigationPath.Count - 1);
-            CurrentEntries = navigationPath.Count == 0
-                ? CreateModeEntries(currentMode)
-                : navigationPath[navigationPath.Count - 1].Children;
-            SelectedEntry = null;
-            OnPropertyChanged(nameof(IsFilePreviewTarget));
-            OnPropertyChanged(nameof(IsFolderPreviewTarget));
-            OnPropertyChanged(nameof(Breadcrumb));
-            OnPropertyChanged(nameof(CanGoBack));
         }
 
         private void Remove_Click(object sender, RoutedEventArgs e)
@@ -1428,20 +1430,6 @@ namespace ShellEd
             StatusText = "Elemento quitado de la simulación. Guarda para aplicar el cambio.";
         }
 
-        private static void RemoveOriginalChild(MenuEntry parent, MenuEntry child)
-        {
-            foreach (MenuEntryRegistryLocation childLocation in child.RegistryMetadata?.Locations
-                ?? Enumerable.Empty<MenuEntryRegistryLocation>())
-            {
-                foreach (MenuEntryRegistryLocation parentLocation in parent.RegistryMetadata?.Locations
-                    ?? Enumerable.Empty<MenuEntryRegistryLocation>())
-                {
-                    parentLocation.OriginalChildren?.RemoveAll(keyName =>
-                        String.Equals(keyName, childLocation.KeyName, StringComparison.OrdinalIgnoreCase));
-                }
-            }
-        }
-
         private void MoveUp_Click(object sender, RoutedEventArgs e)
         {
             MoveSelected(-1);
@@ -1454,7 +1442,7 @@ namespace ShellEd
 
         private void MoveSelected(int offset)
         {
-            if (SelectedEntry == null)
+            if (!CanEditSelection)
             {
                 return;
             }
@@ -1468,14 +1456,36 @@ namespace ShellEd
                 return;
             }
 
+            if (!CanDropEntry(SelectedEntry, visibleEntries[newIndex]))
+            {
+                return;
+            }
+
             List<MenuEntry> before = CaptureCollectionOrder(target);
             MoveVisibleEntry(target, SelectedEntry, newIndex, visibleEntries);
             List<MenuEntry> after = CaptureCollectionOrder(target);
-            undoRedoService.Record(
-                () => RestoreCollectionOrder(target, before),
-                () => RestoreCollectionOrder(target, after));
-            RefreshModeEntries();
-            StatusText = "Orden actualizado en la simulación. Explorer puede conservar su propio orden para entradas estáticas.";
+            if (!before.SequenceEqual(after))
+            {
+                undoRedoService.Record(
+                    () => RestoreCollectionOrder(target, before),
+                    () => RestoreCollectionOrder(target, after));
+                RefreshModeEntries();
+                StatusText = "Orden actualizado en la simulación. Explorer puede conservar su propio orden para entradas estáticas.";
+            }
+        }
+
+        private static void RemoveOriginalChild(MenuEntry parent, MenuEntry child)
+        {
+            foreach (MenuEntryRegistryLocation childLocation in child.RegistryMetadata?.Locations
+                ?? Enumerable.Empty<MenuEntryRegistryLocation>())
+            {
+                foreach (MenuEntryRegistryLocation parentLocation in parent.RegistryMetadata?.Locations
+                    ?? Enumerable.Empty<MenuEntryRegistryLocation>())
+                {
+                    parentLocation.OriginalChildren?.RemoveAll(keyName =>
+                        String.Equals(keyName, childLocation.KeyName, StringComparison.OrdinalIgnoreCase));
+                }
+            }
         }
 
         private void SynchronizeSharedEntry(MenuEntry previous, MenuEntry replacement)
