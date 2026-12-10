@@ -858,6 +858,18 @@ namespace ShellEd
 
         private void SetContextTarget(MenuEditorMode target, bool desktopContext = false)
         {
+            if (target == extendedBaseMode && desktopContext == isDesktopContext)
+            {
+                UpdateContextSelectorState(extendedBaseMode, isDesktopContext);
+                return;
+            }
+
+            if (!ConfirmMenuChange(target, desktopContext))
+            {
+                UpdateContextSelectorState(extendedBaseMode, isDesktopContext);
+                return;
+            }
+
             if (isDesktopContext && !desktopContext)
             {
                 previewFolderPath = folderPreviewPath;
@@ -870,13 +882,43 @@ namespace ShellEd
 
             isDesktopContext = desktopContext;
             extendedBaseMode = target;
+            UpdateContextSelectorState(target, desktopContext);
+            SetMode(MenuEditorMode.Extended);
+        }
+
+        private bool ConfirmMenuChange(MenuEditorMode target, bool desktopContext)
+        {
+            if (!IsLoaded || !undoRedoService.CanUndo)
+            {
+                return true;
+            }
+
+            string currentMenu = CurrentContextName(extendedBaseMode);
+            string targetMenu = desktopContext && target == MenuEditorMode.Background
+                ? "Escritorio"
+                : ContextName(target);
+            MessageBoxResult result = MessageBox.Show(this,
+                "Hay cambios sin guardar en «" + currentMenu +
+                "». ¿Quieres guardarlos antes de cambiar a «" + targetMenu +
+                "»? Si eliges No, continuarás sin escribirlos todavía; puedes guardarlos después.",
+                "Cambios sin guardar", MessageBoxButton.YesNoCancel, MessageBoxImage.Warning);
+
+            if (result == MessageBoxResult.Yes)
+            {
+                return SaveChanges();
+            }
+
+            return result == MessageBoxResult.No;
+        }
+
+        private void UpdateContextSelectorState(MenuEditorMode target, bool desktopContext)
+        {
             FileContextRadio.IsChecked = target == MenuEditorMode.File;
             FolderContextRadio.IsChecked = !desktopContext
                 && (target == MenuEditorMode.Folder || target == MenuEditorMode.Background);
             DesktopContextRadio.IsChecked = desktopContext;
             FolderItemContextRadio.IsChecked = !desktopContext && target == MenuEditorMode.Folder;
             BackgroundContextRadio.IsChecked = !desktopContext && target == MenuEditorMode.Background;
-            SetMode(MenuEditorMode.Extended);
         }
 
         private void SetMode(MenuEditorMode mode)
@@ -1054,22 +1096,20 @@ namespace ShellEd
             }
 
             MenuEntry previousSelection = SelectedEntry;
+            List<MenuEntry> editableEntries = GetPreviewEditableEntries();
             if (navigationPath.Count > 0)
             {
                 IsPreviewLoading = false;
                 previewMenuEntries.Clear();
-                foreach (MenuEntry entry in CurrentEntries)
+                foreach (MenuEntry entry in editableEntries)
                 {
-                    if (IsPreviewEntryVisible(entry))
-                    {
-                        previewMenuEntries.Add(entry);
-                    }
+                    previewMenuEntries.Add(entry);
                 }
                 RestorePreviewSelection(previousSelection);
                 return;
             }
 
-            HashSet<MenuEntry> currentEntries = new HashSet<MenuEntry>(CurrentEntries);
+            HashSet<MenuEntry> currentEntries = new HashSet<MenuEntry>(editableEntries);
             for (int index = previewMenuEntries.Count - 1; index >= 0; index--)
             {
                 MenuEntry entry = previewMenuEntries[index];
@@ -1080,50 +1120,46 @@ namespace ShellEd
                 }
             }
 
-            foreach (MenuEntry entry in CurrentEntries)
+            foreach (MenuEntry entry in editableEntries)
             {
-                if (!IsPreviewEntryVisible(entry) || previewMenuEntries.Contains(entry))
+                if (previewMenuEntries.Contains(entry))
                 {
                     continue;
                 }
 
-                previewMenuEntries.Insert(FindEditablePreviewInsertionIndex(entry), entry);
-            }
-
-            List<MenuEntry> orderedEditableEntries = CurrentEntries
-                .Where(entry => IsPreviewEntryVisible(entry) && previewMenuEntries.Contains(entry))
-                .ToList();
-            List<int> editableSlots = previewMenuEntries.Select((entry, index) => new { entry, index })
-                .Where(item => orderedEditableEntries.Contains(item.entry))
-                .Select(item => item.index)
-                .ToList();
-            for (int index = 0; index < editableSlots.Count; index++)
-            {
-                if (!ReferenceEquals(previewMenuEntries[editableSlots[index]], orderedEditableEntries[index]))
-                {
-                    previewMenuEntries[editableSlots[index]] = orderedEditableEntries[index];
-                }
+                previewMenuEntries.Insert(FindEditablePreviewInsertionIndex(entry, editableEntries), entry);
             }
 
             NormalizePreviewSeparators();
             RestorePreviewSelection(previousSelection);
         }
 
-        private int FindEditablePreviewInsertionIndex(MenuEntry entry)
+        private List<MenuEntry> GetPreviewEditableEntries()
         {
-            int entryIndex = CurrentEntries.IndexOf(entry);
+            IEnumerable<MenuEntry> entries = CurrentEntries;
+            if (navigationPath.Count == 0 && currentMode == MenuEditorMode.Extended)
+            {
+                entries = CreateModeEntries(currentMode);
+            }
+
+            return entries.Where(IsPreviewEntryVisible).ToList();
+        }
+
+        private int FindEditablePreviewInsertionIndex(MenuEntry entry, IList<MenuEntry> editableEntries)
+        {
+            int entryIndex = editableEntries.IndexOf(entry);
             for (int index = entryIndex - 1; index >= 0; index--)
             {
-                int previewIndex = previewMenuEntries.IndexOf(CurrentEntries[index]);
+                int previewIndex = previewMenuEntries.IndexOf(editableEntries[index]);
                 if (previewIndex >= 0)
                 {
                     return previewIndex + 1;
                 }
             }
 
-            for (int index = entryIndex + 1; index < CurrentEntries.Count; index++)
+            for (int index = entryIndex + 1; index < editableEntries.Count; index++)
             {
-                int previewIndex = previewMenuEntries.IndexOf(CurrentEntries[index]);
+                int previewIndex = previewMenuEntries.IndexOf(editableEntries[index]);
                 if (previewIndex >= 0)
                 {
                     return previewIndex;
@@ -1131,6 +1167,33 @@ namespace ShellEd
             }
 
             return previewMenuEntries.Count;
+        }
+
+        private void RefreshPreviewOrderLocally(ObservableCollection<MenuEntry> collection)
+        {
+            if (CurrentEntries == null || !IsLoaded)
+            {
+                return;
+            }
+
+            List<MenuEntry> orderedEntries = collection
+                .Where(entry => IsPreviewEntryVisible(entry) && previewMenuEntries.Contains(entry))
+                .ToList();
+            HashSet<MenuEntry> reorderedEntries = new HashSet<MenuEntry>(orderedEntries);
+            List<int> editableSlots = previewMenuEntries.Select((entry, index) => new { entry, index })
+                .Where(item => reorderedEntries.Contains(item.entry))
+                .Select(item => item.index)
+                .ToList();
+            for (int index = 0; index < editableSlots.Count; index++)
+            {
+                if (!ReferenceEquals(previewMenuEntries[editableSlots[index]], orderedEntries[index]))
+                {
+                    previewMenuEntries[editableSlots[index]] = orderedEntries[index];
+                }
+            }
+
+            NormalizePreviewSeparators();
+            RestorePreviewSelection(SelectedEntry);
         }
 
         private void NormalizePreviewSeparators()
@@ -1199,7 +1262,7 @@ namespace ShellEd
             }
 
             RefreshModeEntries();
-            RefreshPreviewLocally();
+            RefreshPreviewOrderLocally(collection);
         }
 
         private static string GetInitialPreviewFolder()
@@ -1436,22 +1499,15 @@ namespace ShellEd
             int targetIndex = visibleEntries.IndexOf(e.Target);
             if (sourceIndex >= 0 && targetIndex >= 0 && sourceIndex != targetIndex)
             {
-                List<MenuEntry> before = CaptureCollectionOrder(sourceCollection);
                 int destinationIndex = e.IsBelow ? targetIndex + 1 : targetIndex;
                 if (sourceIndex < destinationIndex)
                 {
                     destinationIndex--;
                 }
-                MoveVisibleEntry(sourceCollection, e.Source, destinationIndex, visibleEntries);
-                List<MenuEntry> after = CaptureCollectionOrder(sourceCollection);
-                if (!before.SequenceEqual(after))
+                if (ReorderEntry(sourceCollection, e.Source, destinationIndex, visibleEntries))
                 {
-                    undoRedoService.Record(
-                        () => RestoreCollectionOrder(sourceCollection, before),
-                        () => RestoreCollectionOrder(sourceCollection, after));
-                    StatusText = "Orden actualizado en la simulación. Explorer puede conservar su propio orden para entradas estáticas.";
+                    SelectedEntry = e.Source;
                 }
-                SelectedEntry = e.Source;
             }
         }
 
@@ -1822,17 +1878,27 @@ namespace ShellEd
                 return;
             }
 
-            List<MenuEntry> before = CaptureCollectionOrder(target);
-            MoveVisibleEntry(target, SelectedEntry, newIndex, visibleEntries);
-            List<MenuEntry> after = CaptureCollectionOrder(target);
-            if (!before.SequenceEqual(after))
+            ReorderEntry(target, SelectedEntry, newIndex, visibleEntries);
+        }
+
+        private bool ReorderEntry(ObservableCollection<MenuEntry> collection, MenuEntry entry,
+            int destinationIndex, IList<MenuEntry> visibleEntries)
+        {
+            List<MenuEntry> before = CaptureCollectionOrder(collection);
+            MoveVisibleEntry(collection, entry, destinationIndex, visibleEntries);
+            List<MenuEntry> after = CaptureCollectionOrder(collection);
+            if (before.SequenceEqual(after))
             {
-                undoRedoService.Record(
-                    () => RestoreCollectionOrder(target, before),
-                    () => RestoreCollectionOrder(target, after));
-                RefreshModeEntries();
-                StatusText = "Orden actualizado en la simulación. Explorer puede conservar su propio orden para entradas estáticas.";
+                return false;
             }
+
+            undoRedoService.Record(
+                () => RestoreCollectionOrder(collection, before),
+                () => RestoreCollectionOrder(collection, after));
+            RefreshModeEntries();
+            RefreshPreviewOrderLocally(collection);
+            StatusText = "Orden actualizado en la simulación. Explorer puede conservar su propio orden para entradas estáticas.";
+            return true;
         }
 
         private static void RemoveOriginalChild(MenuEntry parent, MenuEntry child)
@@ -1889,12 +1955,61 @@ namespace ShellEd
             }
         }
 
+        private void ResetChanges_Click(object sender, RoutedEventArgs e)
+        {
+            if (!undoRedoService.CanUndo)
+            {
+                return;
+            }
+
+            MessageBoxResult result = MessageBox.Show(this,
+                "Se descartarán todos los cambios sin guardar y se volverán a cargar los menús guardados. "
+                + "El Registro no se modificará. ¿Quieres continuar?",
+                "Restablecer cambios", MessageBoxButton.YesNo, MessageBoxImage.Warning);
+            if (result != MessageBoxResult.Yes)
+            {
+                return;
+            }
+
+            Dictionary<MenuEditorMode, ObservableCollection<MenuEntry>> reloadedEntries =
+                new Dictionary<MenuEditorMode, ObservableCollection<MenuEntry>>();
+            try
+            {
+                foreach (MenuEditorMode mode in Enum.GetValues(typeof(MenuEditorMode)))
+                {
+                    reloadedEntries[mode] = new ObservableCollection<MenuEntry>(MenuRegistryStore.Load(mode));
+                }
+            }
+            catch (Exception error)
+            {
+                MessageBox.Show(this, "No se pudieron volver a cargar los menús.\n\n" + error.Message,
+                    "Error al restablecer", MessageBoxButton.OK, MessageBoxImage.Error);
+                StatusText = "No se pudieron restablecer los cambios.";
+                return;
+            }
+
+            foreach (KeyValuePair<MenuEditorMode, ObservableCollection<MenuEntry>> pair in reloadedEntries)
+            {
+                entriesByMode[pair.Key] = pair.Value;
+            }
+
+            undoRedoService.Clear();
+            SelectedEntry = null;
+            SetMode(MenuEditorMode.Extended);
+            StatusText = "Cambios restablecidos desde el Registro. No se modificó el Registro.";
+        }
+
         private void Save_Click(object sender, RoutedEventArgs e)
+        {
+            SaveChanges();
+        }
+
+        private bool SaveChanges()
         {
             if (!MenuEntryValidator.TryValidate(entriesByMode.Values, out string validationError))
             {
                 MessageBox.Show(this, validationError, "Revisa los menús", MessageBoxButton.OK, MessageBoxImage.Warning);
-                return;
+                return false;
             }
 
             try
@@ -1904,13 +2019,14 @@ namespace ShellEd
                 RefreshPreviewLocally();
                 undoRedoService.Clear();
                 StatusText = "Cambios guardados en el registro del usuario. Explorer puede mantener su propio orden para entradas estáticas.";
+                return true;
             }
             catch (Exception error)
             {
-                undoRedoService.Clear();
                 MessageBox.Show(this, "No se pudieron guardar los cambios en el registro.\n\n" + error.Message,
                     "Error al guardar", MessageBoxButton.OK, MessageBoxImage.Error);
                 StatusText = "No se pudieron guardar todos los cambios.";
+                return false;
             }
         }
 

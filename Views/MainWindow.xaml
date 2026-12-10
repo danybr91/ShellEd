@@ -327,6 +327,16 @@
                                     <TextBlock Text="Guardar cambios" />
                                 </StackPanel>
                             </Button>
+                            <Button DockPanel.Dock="Right" Click="ResetChanges_Click" VerticalAlignment="Center"
+                                    Height="34" Margin="0,0,6,0" Padding="12,0"
+                                    IsEnabled="{Binding CanUndo}"
+                                    ToolTip="Descartar cambios sin guardar y volver a cargar el estado del Registro"
+                                    AutomationProperties.Name="Restablecer todos los cambios">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="&#xE72C;" FontFamily="Segoe MDL2 Assets" FontSize="14" Margin="0,0,6,0" />
+                                    <TextBlock Text="Restablecer" />
+                                </StackPanel>
+                            </Button>
                             <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Center"
                                         Visibility="{Binding CanEditSelection, Converter={StaticResource BooleanToVisibilityConverter}}">
                                 <Button Click="Remove_Click" Background="#B42318" Foreground="White" BorderBrush="#B42318"
