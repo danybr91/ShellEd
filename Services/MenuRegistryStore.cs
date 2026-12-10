@@ -465,7 +465,7 @@ namespace ShellEd
                 int closingQuote = FindUnescapedQuote(value, 1);
                 if (closingQuote > 0)
                 {
-                    entry.Executable = value.Substring(1, closingQuote - 1);
+                    entry.Executable = value.Substring(0, closingQuote + 1);
                     entry.Parameters = value.Substring(closingQuote + 1).Trim();
                     return;
                 }

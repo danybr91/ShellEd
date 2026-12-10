@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 
 namespace ShellEd
@@ -32,6 +33,13 @@ namespace ShellEd
             int closingQuote = text.StartsWith("\"", System.StringComparison.Ordinal)
                 ? FindUnescapedQuote(text, 1)
                 : -1;
+            if (text.StartsWith("\"", System.StringComparison.Ordinal) && closingQuote < 0)
+            {
+                AddSegment(segments, "\"", CommandPreviewSegmentKind.UnclosedQuote);
+                AddSegment(segments, text.Substring(1), CommandPreviewSegmentKind.Executable);
+                return segments;
+            }
+
             if (closingQuote > 0
                 && (closingQuote == text.Length - 1 || char.IsWhiteSpace(text[closingQuote + 1])))
             {
@@ -99,19 +107,56 @@ namespace ShellEd
             int position = 0;
             while (position < parameters.Length)
             {
+                if (Char.IsWhiteSpace(parameters[position]))
+                {
+                    int delimiterEnd = position + 1;
+                    while (delimiterEnd < parameters.Length && Char.IsWhiteSpace(parameters[delimiterEnd]))
+                    {
+                        delimiterEnd++;
+                    }
+
+                    AddSegment(segments, parameters.Substring(position, delimiterEnd - position),
+                        CommandPreviewSegmentKind.ParameterDelimiter);
+                    position = delimiterEnd;
+                    continue;
+                }
+
                 int wildcard = FindNextWildcard(parameters, position);
-                if (wildcard < 0)
+                int delimiter = FindNextWhitespace(parameters, position);
+                if (wildcard < 0 && delimiter < 0)
                 {
                     AddSegment(segments, parameters.Substring(position), CommandPreviewSegmentKind.Parameter);
                     return;
                 }
 
-                AddSegment(segments, parameters.Substring(position, wildcard - position),
-                    CommandPreviewSegmentKind.Parameter);
-                AddSegment(segments, parameters.Substring(wildcard, 2),
-                    CommandPreviewSegmentKind.UnquotedWildcard);
-                position = wildcard + 2;
+                if (wildcard >= 0 && (delimiter < 0 || wildcard < delimiter))
+                {
+                    AddSegment(segments, parameters.Substring(position, wildcard - position),
+                        CommandPreviewSegmentKind.Parameter);
+                    AddSegment(segments, parameters.Substring(wildcard, 2),
+                        CommandPreviewSegmentKind.UnquotedWildcard);
+                    position = wildcard + 2;
+                }
+                else
+                {
+                    AddSegment(segments, parameters.Substring(position, delimiter - position),
+                        CommandPreviewSegmentKind.Parameter);
+                    position = delimiter;
+                }
             }
+        }
+
+        private static int FindNextWhitespace(string text, int startIndex)
+        {
+            for (int index = startIndex; index < text.Length; index++)
+            {
+                if (Char.IsWhiteSpace(text[index]))
+                {
+                    return index;
+                }
+            }
+
+            return -1;
         }
 
         private static int FindNextWildcard(string parameters, int startIndex)

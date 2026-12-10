@@ -11,13 +11,6 @@ namespace ShellEd
         public CommandPreviewDialog(MenuEntry entry)
         {
             InitializeComponent();
-            string warning = CommandValidationService.GetWarning(entry);
-            if (!string.IsNullOrEmpty(warning))
-            {
-                WarningText.Text = warning + " El aviso no bloquea el guardado.";
-                WarningPanel.Visibility = Visibility.Visible;
-            }
-
             AddExamples(CommandPreviewService.BuildExamples(entry));
         }
 
@@ -53,16 +46,6 @@ namespace ShellEd
                         Child = command
                     };
                     content.Children.Add(commandBorder);
-                    if (line.HasUnclosedQuote)
-                    {
-                        content.Children.Add(new TextBlock
-                        {
-                            Text = "Hay una comilla doble sin pareja en estos parámetros.",
-                            Foreground = new SolidColorBrush(Color.FromRgb(198, 40, 40)),
-                            FontSize = 11,
-                            Margin = new Thickness(0, 0, 0, 5)
-                        });
-                    }
                 }
 
                 card.Child = content;
@@ -79,34 +62,17 @@ namespace ShellEd
                 TextWrapping = TextWrapping.Wrap,
                 ToolTip = line.Text
             };
-            foreach (CommandPreviewSegment segment in line.Segments)
+            for (int index = 0; index < line.Segments.Count; index++)
             {
+                CommandPreviewSegment segment = line.Segments[index];
                 text.Inlines.Add(new Run(segment.Text)
                 {
-                    Foreground = GetSegmentBrush(segment.Kind)
+                    Foreground = new SolidColorBrush(Color.FromRgb(52, 58, 64)),
+                    Background = CommandSyntaxTextBox.GetSegmentBackground(line, index)
                 });
             }
 
             return text;
-        }
-
-        private static Brush GetSegmentBrush(CommandPreviewSegmentKind kind)
-        {
-            switch (kind)
-            {
-                case CommandPreviewSegmentKind.Executable:
-                    return new SolidColorBrush(Color.FromRgb(31, 79, 130));
-                case CommandPreviewSegmentKind.QuotedParameter:
-                    return new SolidColorBrush(Color.FromRgb(23, 128, 91));
-                case CommandPreviewSegmentKind.UnquotedWildcard:
-                    return new SolidColorBrush(Color.FromRgb(180, 35, 24));
-                case CommandPreviewSegmentKind.Quote:
-                    return new SolidColorBrush(Color.FromRgb(166, 94, 0));
-                case CommandPreviewSegmentKind.UnclosedQuote:
-                    return new SolidColorBrush(Color.FromRgb(198, 40, 40));
-                default:
-                    return new SolidColorBrush(Color.FromRgb(52, 58, 64));
-            }
         }
     }
 }

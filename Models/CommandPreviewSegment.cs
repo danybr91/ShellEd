@@ -18,6 +18,7 @@ namespace ShellEd
     {
         Executable,
         Parameter,
+        ParameterDelimiter,
         QuotedParameter,
         UnquotedWildcard,
         Quote,

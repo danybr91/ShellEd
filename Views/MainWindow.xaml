@@ -109,10 +109,32 @@
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
                     <TextBlock Text="Vista previa de menú" FontSize="15" FontWeight="SemiBold" Foreground="{StaticResource Ink}"
                                VerticalAlignment="Center" ToolTip="{Binding PreviewHeading}" />
-                    <Button Grid.Column="1" Click="RefreshPreview_Click" Height="28" Padding="8,0" Margin="0"
+                    <ToggleButton Grid.Column="1" IsChecked="{Binding ShowExtendedEntries, Mode=OneWay}"
+                                  Click="ExtendedPreview_Click" Height="28" Padding="8,0" Margin="0,0,6,0"
+                                  Content="Extendidas" ToolTip="Mostrar u ocultar las entradas del menú extendido"
+                                  AutomationProperties.Name="Mostrar entradas extendidas">
+                        <ToggleButton.Style>
+                            <Style TargetType="ToggleButton">
+                                <Setter Property="Background" Value="White" />
+                                <Setter Property="BorderBrush" Value="{StaticResource Line}" />
+                                <Setter Property="BorderThickness" Value="1" />
+                                <Setter Property="Foreground" Value="{StaticResource Ink}" />
+                                <Setter Property="Cursor" Value="Hand" />
+                                <Style.Triggers>
+                                    <Trigger Property="IsChecked" Value="True">
+                                        <Setter Property="Background" Value="#1F4F82" />
+                                        <Setter Property="BorderBrush" Value="#1F4F82" />
+                                        <Setter Property="Foreground" Value="White" />
+                                    </Trigger>
+                                </Style.Triggers>
+                            </Style>
+                        </ToggleButton.Style>
+                    </ToggleButton>
+                    <Button Grid.Column="2" Click="RefreshPreview_Click" Height="28" Padding="8,0" Margin="0"
                             ToolTip="Actualizar la vista previa del menú actual" AutomationProperties.Name="Refrescar vista previa">
                         <StackPanel Orientation="Horizontal">
                             <TextBlock Text="&#xE72C;" FontFamily="Segoe MDL2 Assets" FontSize="14" Margin="0,0,6,0" />
@@ -186,7 +208,7 @@
 
                 <DockPanel Grid.Row="1" LastChildFill="True">
                     <StackPanel DockPanel.Dock="Top">
-                <UniformGrid Columns="2" HorizontalAlignment="Stretch" Margin="0,0,0,8">
+                <UniformGrid Columns="3" HorizontalAlignment="Stretch" Margin="0,0,0,8">
                     <RadioButton x:Name="FileContextRadio" Tag="File" GroupName="ContextMode" IsChecked="True" Click="ContextMode_Click" Style="{StaticResource ModeSelectorRadio}"
                                  AutomationProperties.Name="Archivo">
                         <StackPanel Orientation="Horizontal">
@@ -207,16 +229,27 @@
                             <TextBlock Text="Carpeta" VerticalAlignment="Center" />
                         </StackPanel>
                     </RadioButton>
+                    <RadioButton x:Name="DesktopContextRadio" GroupName="ContextMode" Click="DesktopContext_Click"
+                                 Style="{StaticResource ModeSelectorRadio}" ToolTip="Menú contextual del Escritorio"
+                                 AutomationProperties.Name="Escritorio">
+                        <StackPanel Orientation="Horizontal">
+                            <Viewbox Width="16" Height="16" Margin="0,0,7,0">
+                                <Path Data="M2,2 H18 V13 H2 Z M10,13 V17 M6,17 H14"
+                                      Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}"
+                                      StrokeThickness="1.5" />
+                            </Viewbox>
+                            <TextBlock Text="Escritorio" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </RadioButton>
                 </UniformGrid>
 
                 <Grid HorizontalAlignment="Stretch" Margin="0,0,0,10">
                     <Grid x:Name="FilePreviewSelector"
                           Visibility="{Binding IsFilePreviewTarget, Converter={StaticResource BooleanToVisibilityConverter}}">
                         <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="1.1*" />
-                            <ColumnDefinition Width="1.1*" />
-                            <ColumnDefinition Width="1.2*" />
-                            <ColumnDefinition Width="38" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
                         </Grid.ColumnDefinitions>
                         <RadioButton x:Name="GeneralFileContextRadio" Content="General" GroupName="FilePreviewKind"
                                      IsChecked="True" Click="FilePreviewKind_Click" Style="{StaticResource ModeSelectorRadio}"
@@ -224,42 +257,56 @@
                         <RadioButton x:Name="ExtensionFileContextRadio" Grid.Column="1" Content="Extensión" GroupName="FilePreviewKind"
                                      Click="FilePreviewKind_Click" Style="{StaticResource ModeSelectorRadio}"
                                      AutomationProperties.Name="Menú de una extensión de archivo" />
-                        <TextBox x:Name="PreviewExtensionBox" Grid.Column="2" Text="{Binding PreviewExtension, UpdateSourceTrigger=PropertyChanged}"
-                                 IsEnabled="{Binding IsExtensionFilePreview}" VerticalContentAlignment="Center"
-                                 Padding="6,3" Margin="4,0" FontSize="12"
-                                 ToolTip="Escribe una extensión y pulsa Intro"
-                                 AutomationProperties.Name="Extensión del archivo de muestra"
-                                 KeyDown="PreviewExtension_KeyDown" LostKeyboardFocus="PreviewExtension_LostKeyboardFocus" />
-                        <Button Grid.Column="3" Click="ChoosePreviewFile_Click" Padding="6" Margin="0"
-                                ToolTip="{Binding PreviewFilePath}" AutomationProperties.Name="Elegir archivo de muestra">
-                            <Viewbox Width="16" Height="16">
-                                <Path Data="M2,5 H7 L9,7 H18 V18 H2 Z M2,5 V3 H7 L9,5"
-                                      Stroke="#505761" StrokeThickness="1.5" />
-                            </Viewbox>
-                        </Button>
+                        <Border Grid.Column="2" BorderBrush="#CDD2D9" BorderThickness="1" Background="White">
+                            <DockPanel LastChildFill="True">
+                                <Button DockPanel.Dock="Right" Click="ChoosePreviewFile_Click" Width="34" Padding="6,0"
+                                        Margin="0" Background="Transparent" BorderThickness="0"
+                                        ToolTip="{Binding PreviewFilePath}" AutomationProperties.Name="Elegir archivo de muestra">
+                                    <Viewbox Width="16" Height="16">
+                                        <Path Data="M2,5 H7 L9,7 H18 V18 H2 Z M2,5 V3 H7 L9,5"
+                                              Stroke="#505761" StrokeThickness="1.5" />
+                                    </Viewbox>
+                                </Button>
+                                <TextBox x:Name="PreviewExtensionBox" Text="{Binding PreviewExtension, UpdateSourceTrigger=PropertyChanged}"
+                                         IsEnabled="{Binding IsExtensionFilePreview}" VerticalContentAlignment="Center"
+                                         Padding="6,3" Margin="0" FontSize="12" BorderThickness="0" Background="Transparent"
+                                         ToolTip="Escribe una extensión y pulsa Intro"
+                                         AutomationProperties.Name="Extensión del archivo de muestra"
+                                         KeyDown="PreviewExtension_KeyDown" LostKeyboardFocus="PreviewExtension_LostKeyboardFocus" />
+                            </DockPanel>
+                        </Border>
                     </Grid>
 
                     <Grid x:Name="FolderPreviewSelector"
-                          Visibility="{Binding IsFolderPreviewTarget, Converter={StaticResource BooleanToVisibilityConverter}}">
+                          Visibility="{Binding IsFolderContextPreviewTarget, Converter={StaticResource BooleanToVisibilityConverter}}">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="38" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
                         </Grid.ColumnDefinitions>
-                        <UniformGrid Columns="2">
-                            <RadioButton x:Name="FolderItemContextRadio" Tag="Folder" GroupName="FolderPreviewKind"
-                                         Click="ContextMode_Click" Style="{StaticResource ModeSelectorRadio}"
-                                         AutomationProperties.Name="Menú del elemento carpeta" Content="Carpeta" />
-                            <RadioButton x:Name="BackgroundContextRadio" Tag="Background" GroupName="FolderPreviewKind"
-                                         Click="ContextMode_Click" Style="{StaticResource ModeSelectorRadio}"
-                                         AutomationProperties.Name="Menú del fondo de carpeta" Content="Fondo" />
-                        </UniformGrid>
-                        <Button Grid.Column="1" Click="ChoosePreviewFolder_Click" Padding="6" Margin="0"
-                                ToolTip="{Binding PreviewFolderPath}" AutomationProperties.Name="Elegir carpeta para la vista previa">
-                            <Viewbox Width="16" Height="16">
-                                <Path Data="M2,5 H7 L9,7 H18 V18 H2 Z M2,5 V3 H7 L9,5"
-                                      Stroke="#505761" StrokeThickness="1.5" />
-                            </Viewbox>
-                        </Button>
+                        <RadioButton x:Name="FolderItemContextRadio" Tag="Folder" GroupName="FolderPreviewKind"
+                                     Click="ContextMode_Click" Style="{StaticResource ModeSelectorRadio}"
+                                     AutomationProperties.Name="Menú del elemento carpeta" Content="Carpeta" />
+                        <RadioButton x:Name="BackgroundContextRadio" Grid.Column="1" Tag="Background" GroupName="FolderPreviewKind"
+                                     Click="ContextMode_Click" Style="{StaticResource ModeSelectorRadio}"
+                                     AutomationProperties.Name="Menú del fondo de carpeta" Content="Fondo" />
+                        <Border Grid.Column="2" BorderBrush="#CDD2D9" BorderThickness="1" Background="White">
+                            <DockPanel LastChildFill="True">
+                                <Button DockPanel.Dock="Right" Click="ChoosePreviewFolder_Click" Width="34" Padding="6,0"
+                                        Margin="0" Background="Transparent" BorderThickness="0"
+                                        ToolTip="{Binding PreviewFolderPath}" AutomationProperties.Name="Elegir carpeta para la vista previa">
+                                    <Viewbox Width="16" Height="16">
+                                        <Path Data="M2,5 H7 L9,7 H18 V18 H2 Z M2,5 V3 H7 L9,5"
+                                              Stroke="#505761" StrokeThickness="1.5" />
+                                    </Viewbox>
+                                </Button>
+                                <TextBox Text="{Binding PreviewFolderName, Mode=OneWay}" IsReadOnly="True"
+                                         VerticalContentAlignment="Center" Padding="6,3" Margin="0" FontSize="12"
+                                         BorderThickness="0" Background="Transparent"
+                                         ToolTip="{Binding PreviewFolderPath}"
+                                         AutomationProperties.Name="Carpeta de muestra" />
+                            </DockPanel>
+                        </Border>
                     </Grid>
                 </Grid>
 
@@ -354,7 +401,7 @@
                                          ToolTip="Mostrar solo al mantener Mayús" AutomationProperties.Name="Visible en menú extendido" />
                         </UniformGrid>
 
-                        <StackPanel>
+                        <StackPanel Margin="0,8,0,12">
                             <StackPanel.Style>
                                 <Style TargetType="StackPanel">
                                     <Setter Property="Visibility" Value="Collapsed" />
@@ -369,24 +416,49 @@
                                        VerticalAlignment="Center" />
                             <DockPanel LastChildFill="True" Margin="0,4,0,10">
                                 <Button DockPanel.Dock="Right" Content="Examinar…" Click="BrowseExecutable_Click" Margin="8,0,0,0" Padding="10,6" />
-                                <TextBox Text="{Binding SelectedEntry.Executable, UpdateSourceTrigger=PropertyChanged}" Padding="8,6"
-                                         LostFocus="ExecutablePath_LostFocus" LostKeyboardFocus="EditorTextBox_LostKeyboardFocus" />
+                                <local:CommandSyntaxTextBox Text="{Binding SelectedEntry.Executable, UpdateSourceTrigger=PropertyChanged}"
+                                                            ExecutableText="{Binding SelectedEntry.Executable}"
+                                                            ParametersText="{Binding SelectedEntry.Parameters}"
+                                                            Field="Executable" Padding="8,6" BorderBrush="{StaticResource Line}"
+                                                            LostFocus="ExecutablePath_LostFocus"
+                                                            LostKeyboardFocus="EditorTextBox_LostKeyboardFocus" />
                             </DockPanel>
                             <TextBlock Text="Parámetros" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource Ink}" />
                             <DockPanel LastChildFill="True" Margin="0,4,0,3">
                                 <Button DockPanel.Dock="Right" Content="Ver ejemplo" Click="PreviewCommand_Click" Margin="8,0,0,0" Padding="10,6"
                                         ToolTip="Mostrar el comando generado sin ejecutarlo"
                                         AutomationProperties.Name="Ver ejemplo del comando" />
-                                <TextBox Text="{Binding SelectedEntry.Parameters, UpdateSourceTrigger=PropertyChanged}" Padding="8,6"
-                                         LostKeyboardFocus="EditorTextBox_LostKeyboardFocus" />
+                                <local:CommandSyntaxTextBox Text="{Binding SelectedEntry.Parameters, UpdateSourceTrigger=PropertyChanged}"
+                                                            ExecutableText="{Binding SelectedEntry.Executable}"
+                                                            ParametersText="{Binding SelectedEntry.Parameters}"
+                                                            Field="Parameters" Padding="8,6" BorderBrush="{StaticResource Line}"
+                                                            LostKeyboardFocus="EditorTextBox_LostKeyboardFocus" />
                             </DockPanel>
+                            <WrapPanel Margin="0,4,0,10">
+                                <StackPanel Orientation="Horizontal" Margin="0,0,12,3">
+                                    <Border Width="11" Height="11" Background="#FFE8C2" BorderBrush="#E5C78F" BorderThickness="1" Margin="0,0,5,0" />
+                                    <TextBlock Text="Ejecutable" FontSize="10" Foreground="{StaticResource Muted}" />
+                                </StackPanel>
+                                <StackPanel Orientation="Horizontal" Margin="0,0,12,3">
+                                    <Border Width="11" Height="11" Background="#DCEBFA" BorderBrush="#B7CEE5" BorderThickness="1" Margin="0,0,5,0" />
+                                    <TextBlock Text="Parámetro sin comillas" FontSize="10" Foreground="{StaticResource Muted}" />
+                                </StackPanel>
+                                <StackPanel Orientation="Horizontal" Margin="0,0,12,3">
+                                    <Border Width="11" Height="11" Background="#DDF3E8" BorderBrush="#B9DCC9" BorderThickness="1" Margin="0,0,5,0" />
+                                    <TextBlock Text="Parámetro entre comillas" FontSize="10" Foreground="{StaticResource Muted}" />
+                                </StackPanel>
+                                <StackPanel Orientation="Horizontal" Margin="0,0,12,3">
+                                    <Border Width="11" Height="11" Background="#F4CCCC" BorderBrush="#E1AAAA" BorderThickness="1" Margin="0,0,5,0" />
+                                    <TextBlock Text="Comilla sin cierre" FontSize="10" Foreground="{StaticResource Muted}" />
+                                </StackPanel>
+                            </WrapPanel>
                             <Border x:Name="CommandValidationPanel" Background="#FFF7E6" BorderBrush="#F0B55A"
                                     BorderThickness="1" CornerRadius="5" Padding="7" Margin="0,6,0,4"
                                     Visibility="Collapsed">
                                 <DockPanel LastChildFill="True">
                                     <Border DockPanel.Dock="Left" Width="18" Height="18" CornerRadius="9"
-                                            Background="#B54708" Margin="0,0,7,0">
-                                        <TextBlock Text="!" Foreground="White" FontWeight="Bold"
+                                            x:Name="CommandValidationIcon" Background="#B54708" Margin="0,0,7,0">
+                                        <TextBlock x:Name="CommandValidationSymbol" Text="!" Foreground="White" FontWeight="Bold"
                                                    HorizontalAlignment="Center" VerticalAlignment="Center" />
                                     </Border>
                                     <TextBlock x:Name="CommandValidationText" FontSize="11" Foreground="#7A2E0E"
@@ -398,6 +470,8 @@
 
                         <TextBlock Text="Icono (opcional)" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource Ink}" />
                         <DockPanel LastChildFill="True" Margin="0,4,0,12">
+                            <Button DockPanel.Dock="Right" Content="Limpiar" Click="ClearIcon_Click" Margin="8,0,0,0" Padding="10,6"
+                                    ToolTip="Quitar la ruta del icono" AutomationProperties.Name="Limpiar icono" />
                             <Button DockPanel.Dock="Right" Content="Examinar…" Click="BrowseIcon_Click" Margin="8,0,0,0" Padding="10,6" />
                             <Border DockPanel.Dock="Left" Width="32" Height="32" Margin="0,0,8,0" Padding="3"
                                     Background="White" BorderBrush="{StaticResource Line}" BorderThickness="1" VerticalAlignment="Center"

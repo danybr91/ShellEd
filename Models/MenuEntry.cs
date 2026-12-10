@@ -51,6 +51,8 @@ namespace ShellEd
             set { SetField(ref icon, value); }
         }
 
+        public bool IsIconExplicitlyCleared { get; set; }
+
         public ImageSource DisplayIcon
         {
             get { return displayIcon; }

@@ -1,9 +1,10 @@
 <Window x:Class="ShellEd.EntryDialog"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:ShellEd"
         Title="Editar elemento" Height="500" Width="510"
         MinHeight="440" MinWidth="480" ResizeMode="NoResize"
-        WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False" PreviewKeyDown="EntryDialog_PreviewKeyDown"
         FontFamily="Segoe UI" Background="#F3F4F6">
     <Grid Margin="24">
         <Grid.RowDefinitions>
@@ -24,15 +25,19 @@
                     <TextBox x:Name="NameBox" Text="{Binding Draft.Name, UpdateSourceTrigger=PropertyChanged}"
                              Margin="0,5,0,16" Padding="9,7" BorderBrush="#CDD2D9" />
 
-                    <StackPanel x:Name="CommandFields">
+                    <StackPanel x:Name="CommandFields" Margin="0,8,0,12">
                         <TextBlock Text="Ejecutable" FontSize="12" FontWeight="SemiBold" Foreground="#343A40"
                                    VerticalAlignment="Center" />
                         <DockPanel LastChildFill="True" Margin="0,5,0,14">
                             <Button DockPanel.Dock="Right" Content="Examinar…" Click="BrowseExecutable_Click"
                                     Margin="8,0,0,0" Padding="12,7" />
-                            <TextBox x:Name="ExecutableBox" Text="{Binding Draft.Executable, UpdateSourceTrigger=PropertyChanged}"
-                                     Margin="0" Padding="9,7" BorderBrush="#CDD2D9"
-                                     TextChanged="CommandField_TextChanged" />
+                            <local:CommandSyntaxTextBox x:Name="ExecutableBox"
+                                                        Text="{Binding Draft.Executable, UpdateSourceTrigger=PropertyChanged}"
+                                                        ExecutableText="{Binding Draft.Executable}"
+                                                        ParametersText="{Binding Draft.Parameters}"
+                                                        Field="Executable"
+                                                        Margin="0" Padding="9,7" BorderBrush="#CDD2D9"
+                                                        TextChanged="CommandField_TextChanged" />
                         </DockPanel>
 
                         <TextBlock Text="Parámetros" FontSize="12" FontWeight="SemiBold" Foreground="#343A40" />
@@ -40,17 +45,39 @@
                             <Button DockPanel.Dock="Right" Content="Ver ejemplo" Click="PreviewCommand_Click"
                                     Margin="8,0,0,0" Padding="12,7" ToolTip="Mostrar el comando generado sin ejecutarlo"
                                     AutomationProperties.Name="Ver ejemplo del comando" />
-                            <TextBox x:Name="ParametersBox" Text="{Binding Draft.Parameters, UpdateSourceTrigger=PropertyChanged}"
-                                     Margin="0" Padding="9,7" BorderBrush="#CDD2D9"
-                                     TextChanged="CommandField_TextChanged" />
+                            <local:CommandSyntaxTextBox x:Name="ParametersBox"
+                                                        Text="{Binding Draft.Parameters, UpdateSourceTrigger=PropertyChanged}"
+                                                        ExecutableText="{Binding Draft.Executable}"
+                                                        ParametersText="{Binding Draft.Parameters}"
+                                                        Field="Parameters"
+                                                        Margin="0" Padding="9,7" BorderBrush="#CDD2D9"
+                                                        TextChanged="CommandField_TextChanged" />
                         </DockPanel>
+                        <WrapPanel Margin="0,4,0,10">
+                            <StackPanel Orientation="Horizontal" Margin="0,0,12,3">
+                                <Border Width="11" Height="11" Background="#FFE8C2" BorderBrush="#E5C78F" BorderThickness="1" Margin="0,0,5,0" />
+                                <TextBlock Text="Ejecutable" FontSize="10" Foreground="#68717D" />
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" Margin="0,0,12,3">
+                                <Border Width="11" Height="11" Background="#DCEBFA" BorderBrush="#B7CEE5" BorderThickness="1" Margin="0,0,5,0" />
+                                <TextBlock Text="Parámetro sin comillas" FontSize="10" Foreground="#68717D" />
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" Margin="0,0,12,3">
+                                <Border Width="11" Height="11" Background="#DDF3E8" BorderBrush="#B9DCC9" BorderThickness="1" Margin="0,0,5,0" />
+                                <TextBlock Text="Parámetro entre comillas" FontSize="10" Foreground="#68717D" />
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" Margin="0,0,12,3">
+                                <Border Width="11" Height="11" Background="#F4CCCC" BorderBrush="#E1AAAA" BorderThickness="1" Margin="0,0,5,0" />
+                                <TextBlock Text="Comilla sin cierre" FontSize="10" Foreground="#68717D" />
+                            </StackPanel>
+                        </WrapPanel>
                         <Border x:Name="CommandValidationPanel" Background="#FFF7E6" BorderBrush="#F0B55A"
                                 BorderThickness="1" CornerRadius="5" Padding="7" Margin="0,6,0,4"
                                 Visibility="Collapsed">
                             <DockPanel LastChildFill="True">
-                                <Border DockPanel.Dock="Left" Width="18" Height="18" CornerRadius="9"
+                                <Border x:Name="CommandValidationIcon" DockPanel.Dock="Left" Width="18" Height="18" CornerRadius="9"
                                         Background="#B54708" Margin="0,0,7,0">
-                                    <TextBlock Text="!" Foreground="White" FontWeight="Bold"
+                                    <TextBlock x:Name="CommandValidationSymbol" Text="!" Foreground="White" FontWeight="Bold"
                                                HorizontalAlignment="Center" VerticalAlignment="Center" />
                                 </Border>
                                 <TextBlock x:Name="CommandValidationText" FontSize="11" Foreground="#7A2E0E"
@@ -63,10 +90,15 @@
 
                     <TextBlock Text="Icono (opcional)" FontSize="12" FontWeight="SemiBold" Foreground="#343A40" />
                     <DockPanel LastChildFill="True" Margin="0,5,0,0">
+                        <Button DockPanel.Dock="Right" Content="Limpiar" Click="ClearIcon_Click"
+                                Margin="8,0,0,0" Padding="12,7" ToolTip="Quitar la ruta del icono"
+                                AutomationProperties.Name="Limpiar icono" />
                         <Button DockPanel.Dock="Right" Content="Examinar…" Click="BrowseIcon_Click"
                                 Margin="8,0,0,0" Padding="12,7" />
+                        <Image DockPanel.Dock="Left" Width="24" Height="24" Margin="0,0,8,0"
+                               Source="{Binding Draft.DisplayIcon}" Stretch="Uniform" />
                         <TextBox x:Name="IconBox" Text="{Binding Draft.Icon, UpdateSourceTrigger=PropertyChanged}"
-                                 Margin="0" Padding="9,7" BorderBrush="#CDD2D9" />
+                                 LostFocus="IconPath_LostFocus" Margin="0" Padding="9,7" BorderBrush="#CDD2D9" />
                     </DockPanel>
                 </StackPanel>
             </ScrollViewer>

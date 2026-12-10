@@ -58,7 +58,10 @@ namespace ShellEd
                             && NamesMatch(shellName, entry.Name, entry.RegistryMetadata));
                     if (match != null)
                     {
-                        match.DisplayIcon = shellEntry.DisplayIcon ?? match.DisplayIcon;
+                        if (!match.IsIconExplicitlyCleared)
+                        {
+                            match.DisplayIcon = shellEntry.DisplayIcon ?? match.DisplayIcon;
+                        }
                         match.IsEnabled = shellEntry.IsEnabled;
                         match.ShortcutText = shellEntry.ShortcutText;
                         matchedEntries.Add(shellEntry, match);

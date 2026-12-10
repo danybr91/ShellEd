@@ -57,6 +57,12 @@ namespace ShellEd
             string iconLocation = entry.Icon;
             string executable = entry.Executable;
             MenuEntryKind kind = entry.Kind;
+            if (String.IsNullOrWhiteSpace(iconLocation))
+            {
+                entry.DisplayIcon = null;
+                return;
+            }
+
             Task.Run(() => GetIcon(iconLocation, executable, kind == MenuEntryKind.Menu))
                 .ContinueWith(task =>
                 {

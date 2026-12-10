@@ -8,8 +8,10 @@ using System.Runtime.CompilerServices;
 using Microsoft.Win32;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Interop;
+using System.Windows.Media;
 
 namespace ShellEd
 {
@@ -26,11 +28,16 @@ namespace ShellEd
         private MenuEditorMode extendedBaseMode = MenuEditorMode.Folder;
         private int previewRequestId;
         private string previewFolderPath = GetInitialPreviewFolder();
+        private string folderPreviewPath = GetInitialPreviewFolder();
+        private string desktopPreviewPath = GetDesktopPreviewFolder();
         private string previewFilePath;
         private string previewExtension = ".txt";
         private bool previewFileByExtension;
+        private bool isDesktopContext;
+        private bool showExtendedEntries = true;
         private bool showPreviewIcons;
         private bool isPreviewLoading;
+        private bool isSelectingExecutable;
         private ObservableCollection<MenuEntry> currentEntries;
         private MenuEntry selectedEntry;
         private string statusText;
@@ -82,7 +89,7 @@ namespace ShellEd
                 }
                 OnPropertyChanged();
                 OnPropertyChanged(nameof(EmptyMessage));
-                RefreshPreviewMenu();
+                RefreshPreviewLocally();
             }
         }
 
@@ -178,8 +185,14 @@ namespace ShellEd
             object previousValue = selectedEntryValues.TryGetValue(e.PropertyName, out object trackedValue)
                 ? trackedValue
                 : GetEntryPropertyValue(entry, e.PropertyName);
+            bool previousIconWasCleared = entry.IsIconExplicitlyCleared;
             object currentValue = GetEntryPropertyValue(entry, e.PropertyName);
             selectedEntryValues[e.PropertyName] = currentValue;
+            if (e.PropertyName == nameof(MenuEntry.Icon))
+            {
+                entry.IsIconExplicitlyCleared = String.IsNullOrWhiteSpace(entry.Icon);
+            }
+            bool currentIconWasCleared = entry.IsIconExplicitlyCleared;
             UpdateCommandValidationMessage();
 
             if (e.PropertyName == nameof(MenuEntry.IsExtended))
@@ -209,7 +222,7 @@ namespace ShellEd
                     {
                         SelectedEntry = null;
                     }
-                    RefreshPreviewMenu();
+                    RefreshPreviewLocally();
                 }
                 EntryPlacementSnapshot after = CaptureEntryPlacementSnapshot(entry, entry.IsExtended);
                 undoRedoService.Record(
@@ -221,12 +234,26 @@ namespace ShellEd
                 return;
             }
 
-            if (!undoRedoService.IsApplying && !Equals(previousValue, currentValue))
+            if (!undoRedoService.IsApplying && !isSelectingExecutable && !Equals(previousValue, currentValue))
             {
                 string mergeKey = entry.GetHashCode() + ":" + e.PropertyName;
                 undoRedoService.Record(
-                    () => SetEntryPropertyValue(entry, e.PropertyName, previousValue),
-                    () => SetEntryPropertyValue(entry, e.PropertyName, currentValue),
+                    () =>
+                    {
+                        SetEntryPropertyValue(entry, e.PropertyName, previousValue);
+                        if (e.PropertyName == nameof(MenuEntry.Icon))
+                        {
+                            entry.IsIconExplicitlyCleared = previousIconWasCleared;
+                        }
+                    },
+                    () =>
+                    {
+                        SetEntryPropertyValue(entry, e.PropertyName, currentValue);
+                        if (e.PropertyName == nameof(MenuEntry.Icon))
+                        {
+                            entry.IsIconExplicitlyCleared = currentIconWasCleared;
+                        }
+                    },
                     mergeKey);
             }
 
@@ -237,6 +264,7 @@ namespace ShellEd
                 entry.DisplayIcon = null;
                 ShellDisplayResolver.LoadIconAsync(entry);
             }
+            RefreshPreviewLocally();
             StatusText = "Cambios en la simulación. Guarda para aplicar el cambio.";
         }
 
@@ -259,9 +287,31 @@ namespace ShellEd
 
         private void UpdateCommandValidationMessage()
         {
+            if (SelectedEntry == null || SelectedEntry.Kind != MenuEntryKind.Command)
+            {
+                CommandValidationPanel.Visibility = Visibility.Collapsed;
+                return;
+            }
+
             string error = CommandValidationService.GetWarning(SelectedEntry);
-            CommandValidationText.Text = error ?? String.Empty;
-            CommandValidationPanel.Visibility = error == null ? Visibility.Collapsed : Visibility.Visible;
+            bool isValid = error == null;
+            CommandValidationPanel.Background = isValid
+                ? new SolidColorBrush(Color.FromRgb(234, 247, 238))
+                : new SolidColorBrush(Color.FromRgb(255, 247, 230));
+            CommandValidationPanel.BorderBrush = isValid
+                ? new SolidColorBrush(Color.FromRgb(169, 214, 181))
+                : new SolidColorBrush(Color.FromRgb(240, 181, 90));
+            CommandValidationIcon.Background = isValid
+                ? new SolidColorBrush(Color.FromRgb(45, 125, 70))
+                : new SolidColorBrush(Color.FromRgb(181, 71, 8));
+            CommandValidationSymbol.Text = isValid ? "✓" : "!";
+            CommandValidationText.Foreground = isValid
+                ? new SolidColorBrush(Color.FromRgb(37, 92, 53))
+                : new SolidColorBrush(Color.FromRgb(122, 46, 14));
+            CommandValidationText.Text = isValid
+                ? "No se detectan problemas en la ruta ni en los parámetros."
+                : error;
+            CommandValidationPanel.Visibility = Visibility.Visible;
         }
 
         private void EntryVisibilityMode_Click(object sender, RoutedEventArgs e)
@@ -528,7 +578,7 @@ namespace ShellEd
             entry.IsExtended = snapshot.IsExtended;
             RestoreEntryPlacements(entry, snapshot.Placements);
             RefreshModeEntries();
-            RefreshPreviewMenu();
+            RefreshPreviewLocally();
         }
 
         private void RestoreReplacementPlacement(MenuEntry entry, MenuEntry replacedEntry,
@@ -657,6 +707,11 @@ namespace ShellEd
             }
         }
 
+        public bool IsFolderContextPreviewTarget
+        {
+            get { return IsFolderPreviewTarget && !isDesktopContext; }
+        }
+
         public string PreviewFilePath
         {
             get { return previewFilePath; }
@@ -683,6 +738,11 @@ namespace ShellEd
             get { return previewFileByExtension; }
         }
 
+        public bool ShowExtendedEntries
+        {
+            get { return showExtendedEntries; }
+        }
+
         public bool ShowPreviewIcons
         {
             get { return showPreviewIcons; }
@@ -700,7 +760,7 @@ namespace ShellEd
                 if (currentMode == MenuEditorMode.Extended)
                 {
                     return "Mayús combina el menú normal y las entradas extendidas de "
-                        + ContextName(extendedBaseMode).ToLowerInvariant() + ".";
+                        + CurrentContextName(extendedBaseMode).ToLowerInvariant() + ".";
                 }
 
                 if (currentMode == MenuEditorMode.File)
@@ -725,7 +785,7 @@ namespace ShellEd
                 }
 
                 return currentMode == MenuEditorMode.Extended
-                    ? "Menú de " + ContextName(extendedBaseMode).ToLowerInvariant() + " · Mayús"
+                    ? "Menú de " + CurrentContextName(extendedBaseMode).ToLowerInvariant() + " · Mayús"
                     : "Menú de " + ContextName(currentMode).ToLowerInvariant();
             }
         }
@@ -759,8 +819,13 @@ namespace ShellEd
             string value = (sender as RadioButton)?.Tag as string;
             if (Enum.TryParse(value, out MenuEditorMode mode) && mode != MenuEditorMode.Extended)
             {
-                SetContextTarget(mode);
+                SetContextTarget(mode, false);
             }
+        }
+
+        private void DesktopContext_Click(object sender, RoutedEventArgs e)
+        {
+            SetContextTarget(MenuEditorMode.Background, true);
         }
 
         private void MainWindow_Loaded(object sender, RoutedEventArgs e)
@@ -773,18 +838,44 @@ namespace ShellEd
             RefreshPreviewMenu();
         }
 
+        private void ExtendedPreview_Click(object sender, RoutedEventArgs e)
+        {
+            ToggleButton toggleButton = sender as ToggleButton;
+            if (toggleButton == null)
+            {
+                return;
+            }
+
+            showExtendedEntries = toggleButton.IsChecked == true;
+            OnPropertyChanged(nameof(ShowExtendedEntries));
+            RefreshPreviewMenu();
+        }
+
         private void MainWindow_Closed(object sender, EventArgs e)
         {
             ++previewRequestId;
         }
 
-        private void SetContextTarget(MenuEditorMode target)
+        private void SetContextTarget(MenuEditorMode target, bool desktopContext = false)
         {
+            if (isDesktopContext && !desktopContext)
+            {
+                previewFolderPath = folderPreviewPath;
+            }
+            else if (!isDesktopContext && desktopContext)
+            {
+                folderPreviewPath = previewFolderPath;
+                previewFolderPath = desktopPreviewPath;
+            }
+
+            isDesktopContext = desktopContext;
             extendedBaseMode = target;
             FileContextRadio.IsChecked = target == MenuEditorMode.File;
-            FolderContextRadio.IsChecked = target == MenuEditorMode.Folder || target == MenuEditorMode.Background;
-            FolderItemContextRadio.IsChecked = target == MenuEditorMode.Folder;
-            BackgroundContextRadio.IsChecked = target == MenuEditorMode.Background;
+            FolderContextRadio.IsChecked = !desktopContext
+                && (target == MenuEditorMode.Folder || target == MenuEditorMode.Background);
+            DesktopContextRadio.IsChecked = desktopContext;
+            FolderItemContextRadio.IsChecked = !desktopContext && target == MenuEditorMode.Folder;
+            BackgroundContextRadio.IsChecked = !desktopContext && target == MenuEditorMode.Background;
             SetMode(MenuEditorMode.Extended);
         }
 
@@ -799,8 +890,12 @@ namespace ShellEd
             OnPropertyChanged(nameof(PreviewHeading));
             OnPropertyChanged(nameof(IsFilePreviewTarget));
             OnPropertyChanged(nameof(IsFolderPreviewTarget));
+            OnPropertyChanged(nameof(IsFolderContextPreviewTarget));
+            OnPropertyChanged(nameof(PreviewFolderPath));
+            OnPropertyChanged(nameof(PreviewFolderName));
             OnPropertyChanged(nameof(Breadcrumb));
             StatusText = String.Empty;
+            RefreshPreviewMenu();
         }
 
         private ObservableCollection<MenuEntry> CreateModeEntries(MenuEditorMode mode)
@@ -872,7 +967,7 @@ namespace ShellEd
             if (navigationPath.Count == 0)
             {
                 int requestId = ++previewRequestId;
-                bool includeExtended = currentMode == MenuEditorMode.Extended;
+                bool includeExtended = currentMode == MenuEditorMode.Extended && showExtendedEntries;
                 IsPreviewLoading = true;
                 try
                 {
@@ -911,9 +1006,10 @@ namespace ShellEd
                             filePath, owner, includeExtended);
                     }
 
-                    if (requestId == previewRequestId && IsLoaded)
+                    if (requestId == previewRequestId && IsLoaded && navigationPath.Count == 0)
                     {
-                        foreach (MenuEntry entry in MenuPreviewComposer.Compose(shellEntries, CurrentEntries))
+                        foreach (MenuEntry entry in MenuPreviewComposer.Compose(shellEntries,
+                            CurrentEntries.Where(IsPreviewEntryVisible).ToList()))
                         {
                             previewMenuEntries.Add(entry);
                         }
@@ -922,14 +1018,14 @@ namespace ShellEd
                 }
                 catch (Exception error)
                 {
-                    if (requestId == previewRequestId && IsLoaded)
+                    if (requestId == previewRequestId && IsLoaded && navigationPath.Count == 0)
                     {
                         StatusText = "No se pudo leer el menú de Windows: " + error.Message;
                     }
                 }
                 finally
                 {
-                    if (requestId == previewRequestId)
+                    if (requestId == previewRequestId && navigationPath.Count == 0)
                     {
                         IsPreviewLoading = false;
                     }
@@ -950,10 +1046,114 @@ namespace ShellEd
             RestorePreviewSelection(previousSelection);
         }
 
+        private void RefreshPreviewLocally()
+        {
+            if (CurrentEntries == null || !IsLoaded)
+            {
+                return;
+            }
+
+            MenuEntry previousSelection = SelectedEntry;
+            if (navigationPath.Count > 0)
+            {
+                IsPreviewLoading = false;
+                previewMenuEntries.Clear();
+                foreach (MenuEntry entry in CurrentEntries)
+                {
+                    if (IsPreviewEntryVisible(entry))
+                    {
+                        previewMenuEntries.Add(entry);
+                    }
+                }
+                RestorePreviewSelection(previousSelection);
+                return;
+            }
+
+            HashSet<MenuEntry> currentEntries = new HashSet<MenuEntry>(CurrentEntries);
+            for (int index = previewMenuEntries.Count - 1; index >= 0; index--)
+            {
+                MenuEntry entry = previewMenuEntries[index];
+                if (!entry.IsReadOnly && !entry.IsSeparator
+                    && (!currentEntries.Contains(entry) || !IsPreviewEntryVisible(entry)))
+                {
+                    previewMenuEntries.RemoveAt(index);
+                }
+            }
+
+            foreach (MenuEntry entry in CurrentEntries)
+            {
+                if (!IsPreviewEntryVisible(entry) || previewMenuEntries.Contains(entry))
+                {
+                    continue;
+                }
+
+                previewMenuEntries.Insert(FindEditablePreviewInsertionIndex(entry), entry);
+            }
+
+            List<MenuEntry> orderedEditableEntries = CurrentEntries
+                .Where(entry => IsPreviewEntryVisible(entry) && previewMenuEntries.Contains(entry))
+                .ToList();
+            List<int> editableSlots = previewMenuEntries.Select((entry, index) => new { entry, index })
+                .Where(item => orderedEditableEntries.Contains(item.entry))
+                .Select(item => item.index)
+                .ToList();
+            for (int index = 0; index < editableSlots.Count; index++)
+            {
+                if (!ReferenceEquals(previewMenuEntries[editableSlots[index]], orderedEditableEntries[index]))
+                {
+                    previewMenuEntries[editableSlots[index]] = orderedEditableEntries[index];
+                }
+            }
+
+            NormalizePreviewSeparators();
+            RestorePreviewSelection(previousSelection);
+        }
+
+        private int FindEditablePreviewInsertionIndex(MenuEntry entry)
+        {
+            int entryIndex = CurrentEntries.IndexOf(entry);
+            for (int index = entryIndex - 1; index >= 0; index--)
+            {
+                int previewIndex = previewMenuEntries.IndexOf(CurrentEntries[index]);
+                if (previewIndex >= 0)
+                {
+                    return previewIndex + 1;
+                }
+            }
+
+            for (int index = entryIndex + 1; index < CurrentEntries.Count; index++)
+            {
+                int previewIndex = previewMenuEntries.IndexOf(CurrentEntries[index]);
+                if (previewIndex >= 0)
+                {
+                    return previewIndex;
+                }
+            }
+
+            return previewMenuEntries.Count;
+        }
+
+        private void NormalizePreviewSeparators()
+        {
+            for (int index = previewMenuEntries.Count - 1; index >= 0; index--)
+            {
+                if (!previewMenuEntries[index].IsSeparator)
+                {
+                    continue;
+                }
+
+                if (index == 0 || index == previewMenuEntries.Count - 1
+                    || previewMenuEntries[index - 1].IsSeparator)
+                {
+                    previewMenuEntries.RemoveAt(index);
+                }
+            }
+        }
+
         private bool IsPreviewEntryVisible(MenuEntry entry)
         {
-            return entry != null && !(navigationPath.Count > 0
-                && currentMode != MenuEditorMode.Extended && entry.IsExtended);
+            bool includeExtended = currentMode == MenuEditorMode.Extended && showExtendedEntries;
+            return entry != null && (includeExtended || !entry.IsExtended);
         }
 
         private static void MoveVisibleEntry(ObservableCollection<MenuEntry> collection,
@@ -999,7 +1199,7 @@ namespace ShellEd
             }
 
             RefreshModeEntries();
-            RefreshPreviewMenu();
+            RefreshPreviewLocally();
         }
 
         private static string GetInitialPreviewFolder()
@@ -1008,6 +1208,12 @@ namespace ShellEd
             return System.IO.Directory.Exists(documents)
                 ? documents
                 : Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
+        }
+
+        private static string GetDesktopPreviewFolder()
+        {
+            string desktop = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
+            return System.IO.Directory.Exists(desktop) ? desktop : GetInitialPreviewFolder();
         }
 
         private static string GetInitialPreviewFile(string folderPath)
@@ -1156,14 +1362,38 @@ namespace ShellEd
             }
 
             previewFolderPath = dialog.FolderName;
+            if (isDesktopContext)
+            {
+                desktopPreviewPath = previewFolderPath;
+            }
+            else
+            {
+                folderPreviewPath = previewFolderPath;
+            }
             OnPropertyChanged(nameof(PreviewFolderPath));
+            OnPropertyChanged(nameof(PreviewFolderName));
             RefreshPreviewMenu();
-            StatusText = "Vista previa del fondo de " + previewFolderPath + ".";
+            StatusText = isDesktopContext
+                ? "Vista previa del Escritorio usando " + previewFolderPath + "."
+                : "Vista previa del fondo de " + previewFolderPath + ".";
         }
 
         public string PreviewFolderPath
         {
             get { return previewFolderPath; }
+        }
+
+        public string PreviewFolderName
+        {
+            get
+            {
+                string folderPath = previewFolderPath;
+                string trimmedPath = folderPath.TrimEnd(
+                    System.IO.Path.DirectorySeparatorChar,
+                    System.IO.Path.AltDirectorySeparatorChar);
+                string folderName = System.IO.Path.GetFileName(trimmedPath);
+                return String.IsNullOrWhiteSpace(folderName) ? folderPath : folderName;
+            }
         }
 
         private void RestorePreviewSelection(MenuEntry previousSelection)
@@ -1291,8 +1521,38 @@ namespace ShellEd
 
             if (dialog.ShowDialog(this) == true && SelectedEntry != null)
             {
-                SelectedEntry.Executable = dialog.FileName;
-                ShellDisplayResolver.LoadIconAsync(SelectedEntry);
+                MenuEntry entry = SelectedEntry;
+                string previousExecutable = entry.Executable;
+                string previousIcon = entry.Icon;
+                string executablePath = dialog.FileName;
+
+                isSelectingExecutable = true;
+                try
+                {
+                    entry.Executable = executablePath;
+                    entry.Icon = executablePath;
+                }
+                finally
+                {
+                    isSelectingExecutable = false;
+                }
+
+                if (!String.Equals(previousExecutable, entry.Executable, StringComparison.Ordinal)
+                    || !String.Equals(previousIcon, entry.Icon, StringComparison.Ordinal))
+                {
+                    undoRedoService.BreakMerge();
+                    undoRedoService.Record(
+                        () =>
+                        {
+                            entry.Executable = previousExecutable;
+                            entry.Icon = previousIcon;
+                        },
+                        () =>
+                        {
+                            entry.Executable = executablePath;
+                            entry.Icon = executablePath;
+                        });
+                }
             }
         }
 
@@ -1320,6 +1580,42 @@ namespace ShellEd
                 SelectedEntry.Icon = dialog.FileName;
                 ShellDisplayResolver.LoadIconAsync(SelectedEntry);
             }
+        }
+
+        private void ClearIcon_Click(object sender, RoutedEventArgs e)
+        {
+            if (SelectedEntry == null)
+            {
+                return;
+            }
+
+            if (!String.IsNullOrWhiteSpace(SelectedEntry.Icon))
+            {
+                SelectedEntry.Icon = String.Empty;
+                return;
+            }
+
+            MenuEntry entry = SelectedEntry;
+            bool wasExplicitlyCleared = entry.IsIconExplicitlyCleared;
+            ImageSource previousIcon = entry.DisplayIcon;
+            entry.IsIconExplicitlyCleared = true;
+            entry.DisplayIcon = null;
+            if (!wasExplicitlyCleared || previousIcon != null)
+            {
+                undoRedoService.Record(
+                    () =>
+                    {
+                        entry.IsIconExplicitlyCleared = wasExplicitlyCleared;
+                        entry.DisplayIcon = previousIcon;
+                    },
+                    () =>
+                    {
+                        entry.IsIconExplicitlyCleared = true;
+                        entry.DisplayIcon = null;
+                    });
+            }
+
+            RefreshPreviewLocally();
         }
 
         private void IconPath_LostFocus(object sender, RoutedEventArgs e)
@@ -1605,7 +1901,7 @@ namespace ShellEd
             {
                 MenuRegistryStore.SaveAll(entriesByMode);
 
-                RefreshPreviewMenu();
+                RefreshPreviewLocally();
                 undoRedoService.Clear();
                 StatusText = "Cambios guardados en el registro del usuario. Explorer puede mantener su propio orden para entradas estáticas.";
             }
@@ -1665,10 +1961,20 @@ namespace ShellEd
             }
         }
 
+        private string CurrentContextName(MenuEditorMode mode)
+        {
+            if (isDesktopContext && mode == MenuEditorMode.Background)
+            {
+                return "Escritorio";
+            }
+
+            return ContextName(mode);
+        }
+
         private void CurrentEntries_CollectionChanged(object sender, NotifyCollectionChangedEventArgs e)
         {
             OnPropertyChanged(nameof(EmptyMessage));
-            RefreshPreviewMenu();
+            RefreshPreviewLocally();
         }
 
         private void OnPropertyChanged([CallerMemberName] string propertyName = null)
