@@ -30,6 +30,7 @@ namespace ShellEd
         private string previewExtension = ".txt";
         private bool previewFileByExtension;
         private bool showPreviewIcons;
+        private bool isPreviewLoading;
         private ObservableCollection<MenuEntry> currentEntries;
         private MenuEntry selectedEntry;
         private string statusText;
@@ -90,6 +91,21 @@ namespace ShellEd
             get { return previewMenuEntries; }
         }
 
+        public bool IsPreviewLoading
+        {
+            get { return isPreviewLoading; }
+            private set
+            {
+                if (isPreviewLoading == value)
+                {
+                    return;
+                }
+
+                isPreviewLoading = value;
+                OnPropertyChanged();
+            }
+        }
+
         public MenuEntry SelectedEntry
         {
             get { return selectedEntry; }
@@ -108,9 +124,10 @@ namespace ShellEd
                     TrackSelectedEntryValues(selectedEntry);
                 }
                 OnPropertyChanged();
+                UpdateCommandValidationMessage();
+                UpdateEntryVisibilityButtons();
                 OnPropertyChanged(nameof(HasSelection));
                 OnPropertyChanged(nameof(CanEditSelection));
-                OnPropertyChanged(nameof(CanChangeEntryKind));
                 OnPropertyChanged(nameof(CanToggleExtendedEntry));
                 OnPropertyChanged(nameof(SelectionDescription));
             }
@@ -134,16 +151,6 @@ namespace ShellEd
         public bool CanEditSelection
         {
             get { return SelectedEntry != null && !SelectedEntry.IsReadOnly && !SelectedEntry.IsSeparator; }
-        }
-
-        public bool CanChangeEntryKind
-        {
-            get
-            {
-                return CanEditSelection && (SelectedEntry.Kind != MenuEntryKind.Menu
-                    || (SelectedEntry.Children.Count == 0
-                        && SelectedEntry.RegistryMetadata?.Locations.Any(location => location.OriginalChildren?.Count > 0) != true));
-            }
         }
 
         public bool CanToggleExtendedEntry
@@ -173,6 +180,7 @@ namespace ShellEd
                 : GetEntryPropertyValue(entry, e.PropertyName);
             object currentValue = GetEntryPropertyValue(entry, e.PropertyName);
             selectedEntryValues[e.PropertyName] = currentValue;
+            UpdateCommandValidationMessage();
 
             if (e.PropertyName == nameof(MenuEntry.IsExtended))
             {
@@ -181,6 +189,8 @@ namespace ShellEd
                     entry.IsExtended = entry.RegistryMetadata.Locations.First(location => location.HasLocalMachine).IsExtended;
                     return;
                 }
+
+                UpdateEntryVisibilityButtons();
 
                 if (undoRedoService.IsApplying)
                 {
@@ -224,6 +234,7 @@ namespace ShellEd
             if (e.PropertyName == nameof(MenuEntry.Kind) || e.PropertyName == nameof(MenuEntry.Icon)
                 || e.PropertyName == nameof(MenuEntry.Executable))
             {
+                entry.DisplayIcon = null;
                 ShellDisplayResolver.LoadIconAsync(entry);
             }
             StatusText = "Cambios en la simulación. Guarda para aplicar el cambio.";
@@ -233,6 +244,39 @@ namespace ShellEd
         {
             OnPropertyChanged(nameof(CanUndo));
             OnPropertyChanged(nameof(CanRedo));
+        }
+
+        private void UpdateEntryVisibilityButtons()
+        {
+            if (NormalEntryRadio == null || ExtendedEntryRadio == null)
+            {
+                return;
+            }
+
+            NormalEntryRadio.IsChecked = SelectedEntry != null && !SelectedEntry.IsExtended;
+            ExtendedEntryRadio.IsChecked = SelectedEntry != null && SelectedEntry.IsExtended;
+        }
+
+        private void UpdateCommandValidationMessage()
+        {
+            string error = CommandValidationService.GetWarning(SelectedEntry);
+            CommandValidationText.Text = error ?? String.Empty;
+            CommandValidationPanel.Visibility = error == null ? Visibility.Collapsed : Visibility.Visible;
+        }
+
+        private void EntryVisibilityMode_Click(object sender, RoutedEventArgs e)
+        {
+            RadioButton radioButton = sender as RadioButton;
+            if (!CanToggleExtendedEntry || radioButton == null || SelectedEntry == null)
+            {
+                return;
+            }
+
+            bool isExtended = String.Equals(radioButton.Tag as string, "Extended", StringComparison.Ordinal);
+            if (SelectedEntry.IsExtended != isExtended)
+            {
+                SelectedEntry.IsExtended = isExtended;
+            }
         }
 
         private void MainWindow_PreviewKeyDown(object sender, KeyEventArgs e)
@@ -820,6 +864,7 @@ namespace ShellEd
             if (CurrentEntries == null || !IsLoaded)
             {
                 ++previewRequestId;
+                IsPreviewLoading = false;
                 return;
             }
 
@@ -828,6 +873,7 @@ namespace ShellEd
             {
                 int requestId = ++previewRequestId;
                 bool includeExtended = currentMode == MenuEditorMode.Extended;
+                IsPreviewLoading = true;
                 try
                 {
                     IntPtr owner = new WindowInteropHelper(this).EnsureHandle();
@@ -881,10 +927,18 @@ namespace ShellEd
                         StatusText = "No se pudo leer el menú de Windows: " + error.Message;
                     }
                 }
+                finally
+                {
+                    if (requestId == previewRequestId)
+                    {
+                        IsPreviewLoading = false;
+                    }
+                }
                 return;
             }
 
             ++previewRequestId;
+            IsPreviewLoading = false;
             foreach (MenuEntry entry in CurrentEntries)
             {
                 if (!IsPreviewEntryVisible(entry))
@@ -1240,6 +1294,17 @@ namespace ShellEd
                 SelectedEntry.Executable = dialog.FileName;
                 ShellDisplayResolver.LoadIconAsync(SelectedEntry);
             }
+        }
+
+        private void PreviewCommand_Click(object sender, RoutedEventArgs e)
+        {
+            if (SelectedEntry == null)
+            {
+                return;
+            }
+
+            CommandPreviewDialog dialog = new CommandPreviewDialog(SelectedEntry) { Owner = this };
+            dialog.ShowDialog();
         }
 
         private void BrowseIcon_Click(object sender, RoutedEventArgs e)

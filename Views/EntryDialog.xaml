@@ -24,26 +24,40 @@
                     <TextBox x:Name="NameBox" Text="{Binding Draft.Name, UpdateSourceTrigger=PropertyChanged}"
                              Margin="0,5,0,16" Padding="9,7" BorderBrush="#CDD2D9" />
 
-                    <TextBlock Text="Tipo" FontSize="12" FontWeight="SemiBold" Foreground="#343A40" />
-                    <ComboBox x:Name="KindCombo" Margin="0,5,0,16" Padding="9,6"
-                              SelectionChanged="KindCombo_SelectionChanged">
-                        <ComboBoxItem Content="Entrada de comando" Tag="Command" />
-                        <ComboBoxItem Content="Menú" Tag="Menu" />
-                    </ComboBox>
-
                     <StackPanel x:Name="CommandFields">
-                        <TextBlock Text="Ejecutable" FontSize="12" FontWeight="SemiBold" Foreground="#343A40" />
+                        <TextBlock Text="Ejecutable" FontSize="12" FontWeight="SemiBold" Foreground="#343A40"
+                                   VerticalAlignment="Center" />
                         <DockPanel LastChildFill="True" Margin="0,5,0,14">
                             <Button DockPanel.Dock="Right" Content="Examinar…" Click="BrowseExecutable_Click"
                                     Margin="8,0,0,0" Padding="12,7" />
                             <TextBox x:Name="ExecutableBox" Text="{Binding Draft.Executable, UpdateSourceTrigger=PropertyChanged}"
-                                     Margin="0" Padding="9,7" BorderBrush="#CDD2D9" />
+                                     Margin="0" Padding="9,7" BorderBrush="#CDD2D9"
+                                     TextChanged="CommandField_TextChanged" />
                         </DockPanel>
 
                         <TextBlock Text="Parámetros" FontSize="12" FontWeight="SemiBold" Foreground="#343A40" />
-                        <TextBox x:Name="ParametersBox" Text="{Binding Draft.Parameters, UpdateSourceTrigger=PropertyChanged}"
-                                 Margin="0,5,0,5" Padding="9,7" BorderBrush="#CDD2D9" />
-                        <TextBlock Text="Usa %v para pasar la carpeta seleccionada al comando."
+                        <DockPanel LastChildFill="True" Margin="0,5,0,5">
+                            <Button DockPanel.Dock="Right" Content="Ver ejemplo" Click="PreviewCommand_Click"
+                                    Margin="8,0,0,0" Padding="12,7" ToolTip="Mostrar el comando generado sin ejecutarlo"
+                                    AutomationProperties.Name="Ver ejemplo del comando" />
+                            <TextBox x:Name="ParametersBox" Text="{Binding Draft.Parameters, UpdateSourceTrigger=PropertyChanged}"
+                                     Margin="0" Padding="9,7" BorderBrush="#CDD2D9"
+                                     TextChanged="CommandField_TextChanged" />
+                        </DockPanel>
+                        <Border x:Name="CommandValidationPanel" Background="#FFF7E6" BorderBrush="#F0B55A"
+                                BorderThickness="1" CornerRadius="5" Padding="7" Margin="0,6,0,4"
+                                Visibility="Collapsed">
+                            <DockPanel LastChildFill="True">
+                                <Border DockPanel.Dock="Left" Width="18" Height="18" CornerRadius="9"
+                                        Background="#B54708" Margin="0,0,7,0">
+                                    <TextBlock Text="!" Foreground="White" FontWeight="Bold"
+                                               HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                </Border>
+                                <TextBlock x:Name="CommandValidationText" FontSize="11" Foreground="#7A2E0E"
+                                           TextWrapping="Wrap" VerticalAlignment="Center" />
+                            </DockPanel>
+                        </Border>
+                        <TextBlock Text="Ruta con espacios: escríbela entre comillas, p. ej. &quot;C:\Program Files\App\app.exe&quot;. Parámetro de carpeta: &quot;%v&quot; o &quot;%1&quot;."
                                    FontSize="11" Foreground="#68717D" Margin="0,0,0,15" />
                     </StackPanel>
 

@@ -9,8 +9,6 @@ namespace ShellEd
     /// <summary>Recoge los datos necesarios para crear o editar una entrada.</summary>
     public partial class EntryDialog : Window
     {
-        private bool updatingKind;
-
         public EntryDialog(MenuEntry entry)
             : this(entry, entry != null)
         {
@@ -22,8 +20,8 @@ namespace ShellEd
             IsEditing = isEditing;
             Draft = CopyEntry(entry);
             DataContext = this;
-            KindCombo.SelectedIndex = Draft.Kind == MenuEntryKind.Menu ? 1 : 0;
             UpdateCommandFields();
+            UpdateCommandValidationMessage();
         }
 
         public bool IsEditing { get; private set; }
@@ -37,21 +35,6 @@ namespace ShellEd
 
         public MenuEntry Entry { get; private set; }
 
-        private void KindCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
-        {
-            if (updatingKind || Draft == null || KindCombo.SelectedItem == null)
-            {
-                return;
-            }
-
-            string value = (KindCombo.SelectedItem as ComboBoxItem)?.Tag as string;
-            if (Enum.TryParse(value, out MenuEntryKind kind))
-            {
-                Draft.Kind = kind;
-                UpdateCommandFields();
-            }
-        }
-
         private void BrowseExecutable_Click(object sender, RoutedEventArgs e)
         {
             OpenFileDialog dialog = new OpenFileDialog
@@ -63,7 +46,31 @@ namespace ShellEd
             if (dialog.ShowDialog(this) == true)
             {
                 Draft.Executable = dialog.FileName;
+                UpdateCommandValidationMessage();
             }
+        }
+
+        private void CommandField_TextChanged(object sender, TextChangedEventArgs e)
+        {
+            UpdateCommandValidationMessage();
+        }
+
+        private void UpdateCommandValidationMessage()
+        {
+            if (CommandValidationText == null)
+            {
+                return;
+            }
+
+            string error = CommandValidationService.GetWarning(Draft);
+            CommandValidationText.Text = error ?? String.Empty;
+            CommandValidationPanel.Visibility = error == null ? Visibility.Collapsed : Visibility.Visible;
+        }
+
+        private void PreviewCommand_Click(object sender, RoutedEventArgs e)
+        {
+            CommandPreviewDialog dialog = new CommandPreviewDialog(Draft) { Owner = this };
+            dialog.ShowDialog();
         }
 
         private void BrowseIcon_Click(object sender, RoutedEventArgs e)
@@ -100,9 +107,7 @@ namespace ShellEd
 
         private void UpdateCommandFields()
         {
-            updatingKind = true;
             CommandFields.Visibility = Draft.Kind == MenuEntryKind.Command ? Visibility.Visible : Visibility.Collapsed;
-            updatingKind = false;
         }
 
         private string ValidateDraft()

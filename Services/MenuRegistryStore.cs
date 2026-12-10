@@ -195,6 +195,7 @@ namespace ShellEd
                     ResolvedOriginalName = ShellDisplayResolver.ResolveName(GetRawDisplayName(mergedKey), keyName),
                     OriginalExecutable = ReadCommandPart(mergedKey, true),
                     OriginalParameters = ReadCommandPart(mergedKey, false),
+                    OriginalCommandLine = ReadCommandLine(mergedKey),
                     OriginalIcon = Convert.ToString(mergedKey.GetValue("Icon")),
                     OriginalChildren = GetChildNames(mergedKey),
                     Snapshot = SnapshotKey(mergedKey)
@@ -212,11 +213,17 @@ namespace ShellEd
 
         private static string ReadCommandPart(RegistryKey key, bool executable)
         {
+            MenuEntry entry = new MenuEntry();
+            ParseCommand(ReadCommandLine(key), entry);
+            return executable ? entry.Executable : entry.Parameters;
+        }
+
+        private static string ReadCommandLine(RegistryKey key)
+        {
             using (RegistryKey command = key.OpenSubKey("command"))
             {
-                MenuEntry entry = new MenuEntry();
-                ParseCommand(Convert.ToString(command?.GetValue("")), entry);
-                return executable ? entry.Executable : entry.Parameters;
+                return Convert.ToString(command?.GetValue("", null,
+                    RegistryValueOptions.DoNotExpandEnvironmentNames));
             }
         }
 
@@ -261,6 +268,7 @@ namespace ShellEd
             string scope = location?.ScopePath ?? entry.NewEntryScope ?? targetScope;
             string keyName = location?.KeyName ?? "ShellEd_" + Guid.NewGuid().ToString("N");
             string relativePath = scope + "\\" + keyName;
+            string savedCommandLine = null;
             retained.Add(location?.Identity ?? "HKEY_CLASSES_ROOT\\" + relativePath);
 
             using (RegistryKey key = Registry.CurrentUser.CreateSubKey(ClassesPath + relativePath))
@@ -298,7 +306,8 @@ namespace ShellEd
                     key.DeleteSubKeyTree("shell", false);
                     using (RegistryKey command = key.CreateSubKey("command"))
                     {
-                        command.SetValue("", BuildCommand(entry), RegistryValueKind.String);
+                        savedCommandLine = CommandPreviewService.BuildCommandLine(entry);
+                        command.SetValue("", savedCommandLine, GetCommandValueKind(location));
                     }
                 }
 
@@ -328,7 +337,24 @@ namespace ShellEd
                 location.Snapshot = SnapshotKey(key);
                 location.OriginalName = entry.Name;
                 location.ResolvedOriginalName = entry.Name;
+                if (entry.Kind == MenuEntryKind.Command)
+                {
+                    location.OriginalExecutable = entry.Executable;
+                    location.OriginalParameters = entry.Parameters;
+                    location.OriginalCommandLine = savedCommandLine;
+                }
             }
+        }
+
+        private static RegistryValueKind GetCommandValueKind(MenuEntryRegistryLocation location)
+        {
+            if (location?.Snapshot?.SubKeys.TryGetValue("command", out MenuRegistryKeySnapshot commandKey) == true
+                && commandKey.Values.TryGetValue("", out MenuRegistryValueSnapshot commandValue))
+            {
+                return commandValue.Kind;
+            }
+
+            return RegistryValueKind.String;
         }
 
         private static string GetChildKeyPath(RegistryKey key)
@@ -426,17 +452,6 @@ namespace ShellEd
             return key.GetValueNames().Any(name => String.Equals(name, valueName, StringComparison.OrdinalIgnoreCase));
         }
 
-        private static string BuildCommand(MenuEntry entry)
-        {
-            string executable = (entry.Executable ?? String.Empty).Trim();
-            if (executable.Length == 0)
-            {
-                throw new InvalidOperationException("Cada entrada necesita la ruta de un programa.");
-            }
-
-            return "\"" + executable.Replace("\"", "\\\"") + "\" " + (entry.Parameters ?? String.Empty).Trim();
-        }
-
         private static void ParseCommand(string commandLine, MenuEntry entry)
         {
             if (String.IsNullOrWhiteSpace(commandLine))
@@ -444,10 +459,10 @@ namespace ShellEd
                 return;
             }
 
-            string value = commandLine.Trim();
+            string value = commandLine;
             if (value.StartsWith("\"", StringComparison.Ordinal))
             {
-                int closingQuote = value.IndexOf('"', 1);
+                int closingQuote = FindUnescapedQuote(value, 1);
                 if (closingQuote > 0)
                 {
                     entry.Executable = value.Substring(1, closingQuote - 1);
@@ -456,9 +471,88 @@ namespace ShellEd
                 }
             }
 
-            int space = value.IndexOf(' ');
-            entry.Executable = space < 0 ? value : value.Substring(0, space);
-            entry.Parameters = space < 0 ? String.Empty : value.Substring(space + 1).Trim();
+            int executableEnd = FindUnquotedExecutableEnd(value, out string executable);
+            entry.Executable = executable;
+            entry.Parameters = value.Substring(executableEnd).Trim();
+        }
+
+        private static int FindUnescapedQuote(string commandLine, int startIndex)
+        {
+            for (int index = startIndex; index < commandLine.Length; index++)
+            {
+                if (commandLine[index] == '"' && HasEvenBackslashPrefix(commandLine, index))
+                {
+                    return index;
+                }
+            }
+
+            return -1;
+        }
+
+        private static int FindUnquotedExecutableEnd(string commandLine, out string executable)
+        {
+            string[] executableExtensions = { ".exe", ".com", ".bat", ".cmd" };
+            int extensionMatch = -1;
+            int firstSpace = -1;
+            for (int index = 0; index < commandLine.Length; index++)
+            {
+                if (!Char.IsWhiteSpace(commandLine[index]))
+                {
+                    continue;
+                }
+
+                if (firstSpace < 0)
+                {
+                    firstSpace = index;
+                }
+
+                string candidate = commandLine.Substring(0, index).TrimEnd();
+                string expandedCandidate = Environment.ExpandEnvironmentVariables(candidate);
+                if (System.IO.File.Exists(expandedCandidate))
+                {
+                    executable = candidate;
+                    return index;
+                }
+
+                if (!System.IO.Path.HasExtension(expandedCandidate)
+                    && System.IO.File.Exists(expandedCandidate + ".exe"))
+                {
+                    executable = candidate + ".exe";
+                    return index;
+                }
+
+                foreach (string extension in executableExtensions)
+                {
+                    if (candidate.EndsWith(extension, StringComparison.OrdinalIgnoreCase))
+                    {
+                        if (extensionMatch < 0)
+                        {
+                            extensionMatch = index;
+                        }
+                    }
+                }
+            }
+
+            if (extensionMatch >= 0)
+            {
+                executable = commandLine.Substring(0, extensionMatch).TrimEnd();
+                return extensionMatch;
+            }
+
+            int end = firstSpace < 0 ? commandLine.Length : firstSpace;
+            executable = commandLine.Substring(0, end).TrimEnd();
+            return end;
+        }
+
+        private static bool HasEvenBackslashPrefix(string value, int quoteIndex)
+        {
+            int backslashes = 0;
+            for (int index = quoteIndex - 1; index >= 0 && value[index] == '\\'; index--)
+            {
+                backslashes++;
+            }
+
+            return backslashes % 2 == 0;
         }
     }
 }

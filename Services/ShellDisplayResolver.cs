@@ -120,6 +120,7 @@ namespace ShellEd
 
         private static ImageSource GetIcon(string iconLocation, string executable, bool isMenu)
         {
+            executable = executable?.Trim().Trim('"');
             bool initializedCom = CoInitializeEx(IntPtr.Zero, 0x2) >= 0;
             try
             {

@@ -120,13 +120,23 @@
                         </StackPanel>
                     </Button>
                 </Grid>
-                <local:MenuPreviewControl x:Name="PreviewMenuControl" Grid.Row="1"
-                                          ItemsSource="{Binding PreviewMenuEntries}"
-                                          SelectedItem="{Binding SelectedEntry, Mode=TwoWay}"
-                                          ShowIcons="{Binding ShowPreviewIcons}"
-                                          HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
-                                          EntryActivated="PreviewMenuControl_EntryActivated"
-                                          MoveRequested="PreviewMenuControl_MoveRequested" />
+                <Grid Grid.Row="1">
+                    <local:MenuPreviewControl x:Name="PreviewMenuControl"
+                                              ItemsSource="{Binding PreviewMenuEntries}"
+                                              SelectedItem="{Binding SelectedEntry, Mode=TwoWay}"
+                                              ShowIcons="{Binding ShowPreviewIcons}"
+                                              HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
+                                              EntryActivated="PreviewMenuControl_EntryActivated"
+                                              MoveRequested="PreviewMenuControl_MoveRequested" />
+                    <Border Background="#EFFFFFFF" Panel.ZIndex="1"
+                            Visibility="{Binding IsPreviewLoading, Converter={StaticResource BooleanToVisibilityConverter}}">
+                        <StackPanel Width="180" HorizontalAlignment="Center" VerticalAlignment="Center">
+                            <TextBlock Text="Cargando vista previa…" FontSize="12" FontWeight="SemiBold"
+                                       Foreground="{StaticResource Muted}" HorizontalAlignment="Center" />
+                            <ProgressBar Height="4" Margin="0,10,0,0" IsIndeterminate="True" />
+                        </StackPanel>
+                    </Border>
+                </Grid>
             </Grid>
 
             <Grid Grid.Column="0">
@@ -139,9 +149,7 @@
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
-                    <TextBlock Text="Editar entrada" FontSize="15" FontWeight="SemiBold" Foreground="{StaticResource Ink}"
-                               VerticalAlignment="Center" ToolTip="{Binding Breadcrumb}" />
-                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                         <Button Click="Undo_Click" IsEnabled="{Binding CanUndo}" Height="28" Padding="8,0" Margin="0,0,4,0"
                                 ToolTip="Deshacer último cambio (Ctrl+Z)" AutomationProperties.Name="Deshacer">
                             <StackPanel Orientation="Horizontal">
@@ -149,13 +157,15 @@
                                 <TextBlock Text="Deshacer" />
                             </StackPanel>
                         </Button>
-                        <Button Click="Redo_Click" IsEnabled="{Binding CanRedo}" Height="28" Padding="8,0" Margin="0,0,8,0"
+                        <Button Click="Redo_Click" IsEnabled="{Binding CanRedo}" Height="28" Padding="8,0" Margin="0,0,0,0"
                                 ToolTip="Rehacer último cambio (Ctrl+Y)" AutomationProperties.Name="Rehacer">
                             <StackPanel Orientation="Horizontal">
                                 <TextBlock Text="&#xE7A6;" FontFamily="Segoe MDL2 Assets" FontSize="16" Margin="0,0,5,0" />
                                 <TextBlock Text="Rehacer" />
                             </StackPanel>
                         </Button>
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                         <Button x:Name="AddEntryButton" Click="AddEntryButton_Click"
                                 Height="28" Padding="8,0" Margin="0"
                                 ToolTip="Crear un comando o menú" AutomationProperties.Name="Nuevo elemento">
@@ -332,17 +342,17 @@
                         <TextBox Text="{Binding SelectedEntry.Name, UpdateSourceTrigger=PropertyChanged}" Margin="0,4,0,12" Padding="8,6"
                                  LostKeyboardFocus="EditorTextBox_LostKeyboardFocus" />
 
-                        <TextBlock Text="Tipo" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource Ink}" />
-                        <ComboBox Margin="0,4,0,12" Padding="8,5" IsEnabled="{Binding CanChangeEntryKind}"
-                                  SelectedValuePath="Tag" SelectedValue="{Binding SelectedEntry.Kind, Mode=TwoWay}">
-                            <ComboBoxItem Content="Entrada de comando" Tag="{x:Static local:MenuEntryKind.Command}" />
-                            <ComboBoxItem Content="Menú" Tag="{x:Static local:MenuEntryKind.Menu}" />
-                        </ComboBox>
-
                         <TextBlock Text="Visibilidad" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource Ink}" />
-                        <CheckBox x:Name="ExtendedEntryToggle" Content="Solo en menú extendido (Mayús)"
-                                  IsChecked="{Binding SelectedEntry.IsExtended, Mode=TwoWay}" IsEnabled="{Binding CanToggleExtendedEntry}"
-                                  Margin="0,4,0,12" ToolTip="Las entradas de Windows no se pueden reclasificar de forma segura." />
+                        <UniformGrid Columns="2" Margin="0,4,0,12">
+                            <RadioButton x:Name="NormalEntryRadio" Content="Normal" Tag="Normal"
+                                         GroupName="EntryVisibility" IsEnabled="{Binding CanToggleExtendedEntry}"
+                                         Click="EntryVisibilityMode_Click" Style="{StaticResource ModeSelectorRadio}"
+                                         ToolTip="Mostrar en el menú normal" AutomationProperties.Name="Visible en menú normal" />
+                            <RadioButton x:Name="ExtendedEntryRadio" Content="Extendida" Tag="Extended"
+                                         GroupName="EntryVisibility" IsEnabled="{Binding CanToggleExtendedEntry}"
+                                         Click="EntryVisibilityMode_Click" Style="{StaticResource ModeSelectorRadio}"
+                                         ToolTip="Mostrar solo al mantener Mayús" AutomationProperties.Name="Visible en menú extendido" />
+                        </UniformGrid>
 
                         <StackPanel>
                             <StackPanel.Style>
@@ -355,21 +365,45 @@
                                     </Style.Triggers>
                                 </Style>
                             </StackPanel.Style>
-                            <TextBlock Text="Ejecutable" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource Ink}" />
+                            <TextBlock Text="Ejecutable" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource Ink}"
+                                       VerticalAlignment="Center" />
                             <DockPanel LastChildFill="True" Margin="0,4,0,10">
                                 <Button DockPanel.Dock="Right" Content="Examinar…" Click="BrowseExecutable_Click" Margin="8,0,0,0" Padding="10,6" />
                                 <TextBox Text="{Binding SelectedEntry.Executable, UpdateSourceTrigger=PropertyChanged}" Padding="8,6"
                                          LostFocus="ExecutablePath_LostFocus" LostKeyboardFocus="EditorTextBox_LostKeyboardFocus" />
                             </DockPanel>
                             <TextBlock Text="Parámetros" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource Ink}" />
-                            <TextBox Text="{Binding SelectedEntry.Parameters, UpdateSourceTrigger=PropertyChanged}" Margin="0,4,0,3" Padding="8,6"
-                                     LostKeyboardFocus="EditorTextBox_LostKeyboardFocus" />
-                            <TextBlock Text="Usa %v para pasar el elemento seleccionado al comando." FontSize="10" Foreground="{StaticResource Muted}" Margin="0,0,0,12" TextWrapping="Wrap" />
+                            <DockPanel LastChildFill="True" Margin="0,4,0,3">
+                                <Button DockPanel.Dock="Right" Content="Ver ejemplo" Click="PreviewCommand_Click" Margin="8,0,0,0" Padding="10,6"
+                                        ToolTip="Mostrar el comando generado sin ejecutarlo"
+                                        AutomationProperties.Name="Ver ejemplo del comando" />
+                                <TextBox Text="{Binding SelectedEntry.Parameters, UpdateSourceTrigger=PropertyChanged}" Padding="8,6"
+                                         LostKeyboardFocus="EditorTextBox_LostKeyboardFocus" />
+                            </DockPanel>
+                            <Border x:Name="CommandValidationPanel" Background="#FFF7E6" BorderBrush="#F0B55A"
+                                    BorderThickness="1" CornerRadius="5" Padding="7" Margin="0,6,0,4"
+                                    Visibility="Collapsed">
+                                <DockPanel LastChildFill="True">
+                                    <Border DockPanel.Dock="Left" Width="18" Height="18" CornerRadius="9"
+                                            Background="#B54708" Margin="0,0,7,0">
+                                        <TextBlock Text="!" Foreground="White" FontWeight="Bold"
+                                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                    </Border>
+                                    <TextBlock x:Name="CommandValidationText" FontSize="11" Foreground="#7A2E0E"
+                                               TextWrapping="Wrap" VerticalAlignment="Center" />
+                                </DockPanel>
+                            </Border>
+                            <TextBlock Text="Ruta con espacios: escríbela entre comillas, p. ej. &quot;C:\Program Files\App\app.exe&quot;. Parámetro de archivo: &quot;%v&quot; o &quot;%1&quot;." FontSize="10" Foreground="{StaticResource Muted}" Margin="0,0,0,4" TextWrapping="Wrap" />
                         </StackPanel>
 
                         <TextBlock Text="Icono (opcional)" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource Ink}" />
                         <DockPanel LastChildFill="True" Margin="0,4,0,12">
                             <Button DockPanel.Dock="Right" Content="Examinar…" Click="BrowseIcon_Click" Margin="8,0,0,0" Padding="10,6" />
+                            <Border DockPanel.Dock="Left" Width="32" Height="32" Margin="0,0,8,0" Padding="3"
+                                    Background="White" BorderBrush="{StaticResource Line}" BorderThickness="1" VerticalAlignment="Center"
+                                    ToolTip="Vista previa del icono">
+                                <Image Source="{Binding SelectedEntry.DisplayIcon}" Stretch="Uniform" />
+                            </Border>
                             <TextBox Text="{Binding SelectedEntry.Icon, UpdateSourceTrigger=PropertyChanged}" Padding="8,6"
                                      LostFocus="IconPath_LostFocus" LostKeyboardFocus="EditorTextBox_LostKeyboardFocus" />
                         </DockPanel>

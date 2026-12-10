@@ -19,6 +19,7 @@ namespace ShellEd
         public string ResolvedOriginalName { get; set; }
         public string OriginalExecutable { get; set; }
         public string OriginalParameters { get; set; }
+        public string OriginalCommandLine { get; set; }
         public string OriginalIcon { get; set; }
         public List<string> OriginalChildren { get; set; }
         public MenuRegistryKeySnapshot Snapshot { get; set; }
@@ -40,6 +41,7 @@ namespace ShellEd
                 ResolvedOriginalName = ResolvedOriginalName,
                 OriginalExecutable = OriginalExecutable,
                 OriginalParameters = OriginalParameters,
+                OriginalCommandLine = OriginalCommandLine,
                 OriginalIcon = OriginalIcon,
                 OriginalChildren = OriginalChildren == null ? new List<string>() : new List<string>(OriginalChildren),
                 Snapshot = Snapshot?.Clone()
