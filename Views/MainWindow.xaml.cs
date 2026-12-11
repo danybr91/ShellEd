@@ -3,7 +3,10 @@ using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Collections.Specialized;
 using System.ComponentModel;
+using System.Diagnostics;
+using System.IO;
 using System.Linq;
+using System.Reflection;
 using System.Runtime.CompilerServices;
 using Microsoft.Win32;
 using System.Windows;
@@ -33,6 +36,7 @@ namespace ShellEd
         private string previewFilePath;
         private string previewExtension = ".txt";
         private bool previewFileByExtension;
+        private bool useSecondaryMenuType;
         private bool isDesktopContext;
         private bool showExtendedEntries = true;
         private bool showPreviewIcons;
@@ -166,6 +170,26 @@ namespace ShellEd
             {
                 return CanEditSelection
                     && SelectedEntry.RegistryMetadata?.Locations.Any(location => location.HasLocalMachine) != true;
+            }
+        }
+
+        public bool CanRequestElevation
+        {
+            get { return !Program.IsAdministrator(); }
+        }
+
+        public string AdministratorButtonText
+        {
+            get { return CanRequestElevation ? "Ejecutar como administrador" : "Administrador"; }
+        }
+
+        public string AdministratorButtonToolTip
+        {
+            get
+            {
+                return CanRequestElevation
+                    ? "Solicitar permiso de Windows para ejecutar ShellEd como administrador"
+                    : "ShellEd ya se está ejecutando como administrador";
             }
         }
 
@@ -682,9 +706,12 @@ namespace ShellEd
                     return "Selecciona o crea una entrada para editarla";
                 }
 
-                return SelectedEntry.IsReadOnly
-                    ? "Entrada proporcionada por Windows o una extensión. Solo lectura."
-                    : "Entrada estática editable desde la vista previa.";
+                if (SelectedEntry.IsReadOnly)
+                {
+                    return "Entrada de solo lectura. La proporciona Windows o una extensión; no se pueden editar sus ajustes.";
+                }
+
+                return "Los separadores del menú son de solo lectura.";
             }
         }
 
@@ -819,7 +846,17 @@ namespace ShellEd
             string value = (sender as RadioButton)?.Tag as string;
             if (Enum.TryParse(value, out MenuEditorMode mode) && mode != MenuEditorMode.Extended)
             {
-                SetContextTarget(mode, false);
+                bool? secondaryMenuType = null;
+                if (ReferenceEquals(sender, FolderItemContextRadio))
+                {
+                    secondaryMenuType = false;
+                }
+                else if (ReferenceEquals(sender, BackgroundContextRadio))
+                {
+                    secondaryMenuType = true;
+                }
+
+                SetContextTarget(mode, false, secondaryMenuType);
             }
         }
 
@@ -856,10 +893,90 @@ namespace ShellEd
             ++previewRequestId;
         }
 
-        private void SetContextTarget(MenuEditorMode target, bool desktopContext = false)
+        private void RunAsAdministrator_Click(object sender, RoutedEventArgs e)
         {
+            if (!CanRequestElevation)
+            {
+                return;
+            }
+
+            if (undoRedoService.CanUndo)
+            {
+                MessageBoxResult result = MessageBox.Show(this,
+                    "Al reiniciar ShellEd como administrador se perderán los cambios sin guardar. ¿Quieres continuar?",
+                    "Ejecutar como administrador", MessageBoxButton.YesNo, MessageBoxImage.Warning);
+                if (result != MessageBoxResult.Yes)
+                {
+                    return;
+                }
+            }
+
+            try
+            {
+                Process process = StartElevatedApplication();
+                if (process != null)
+                {
+                    Close();
+                }
+            }
+            catch (Win32Exception error) when (error.NativeErrorCode == 1223)
+            {
+                // UAC was cancelled; keep the current window open.
+            }
+            catch (Exception error)
+            {
+                MessageBox.Show(this, "No se pudo ejecutar ShellEd como administrador.\n\n" + error.Message,
+                    "Error al elevar permisos", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+        }
+
+        private static Process StartElevatedApplication()
+        {
+            string processPath = Environment.ProcessPath;
+            if (String.IsNullOrWhiteSpace(processPath))
+            {
+                throw new InvalidOperationException("No se pudo determinar el ejecutable de ShellEd.");
+            }
+
+            string processName = Path.GetFileNameWithoutExtension(processPath);
+            string assemblyPath = Assembly.GetEntryAssembly()?.Location;
+            ProcessStartInfo startInfo;
+
+            if (String.Equals(processName, "dotnet", StringComparison.OrdinalIgnoreCase))
+            {
+                if (String.IsNullOrWhiteSpace(assemblyPath))
+                {
+                    throw new InvalidOperationException("No se pudo determinar el ensamblado de ShellEd.");
+                }
+
+                startInfo = new ProcessStartInfo(processPath, "\"" + assemblyPath + "\"");
+            }
+            else
+            {
+                startInfo = new ProcessStartInfo(processPath);
+            }
+
+            startInfo.UseShellExecute = true;
+            startInfo.Verb = "runas";
+            startInfo.WorkingDirectory = AppContext.BaseDirectory;
+            return Process.Start(startInfo);
+        }
+
+        private void SetContextTarget(MenuEditorMode target, bool desktopContext = false,
+            bool? secondaryMenuType = null)
+        {
+            bool nextSecondaryMenuType = secondaryMenuType ?? useSecondaryMenuType;
+            if (!desktopContext)
+            {
+                if (target != MenuEditorMode.File)
+                {
+                    target = nextSecondaryMenuType ? MenuEditorMode.Background : MenuEditorMode.Folder;
+                }
+            }
+
             if (target == extendedBaseMode && desktopContext == isDesktopContext)
             {
+                ApplySecondaryMenuType(nextSecondaryMenuType, !desktopContext && target == MenuEditorMode.File);
                 UpdateContextSelectorState(extendedBaseMode, isDesktopContext);
                 return;
             }
@@ -869,6 +986,8 @@ namespace ShellEd
                 UpdateContextSelectorState(extendedBaseMode, isDesktopContext);
                 return;
             }
+
+            ApplySecondaryMenuType(nextSecondaryMenuType, !desktopContext && target == MenuEditorMode.File);
 
             if (isDesktopContext && !desktopContext)
             {
@@ -884,6 +1003,17 @@ namespace ShellEd
             extendedBaseMode = target;
             UpdateContextSelectorState(target, desktopContext);
             SetMode(MenuEditorMode.Extended);
+        }
+
+        private void ApplySecondaryMenuType(bool secondaryMenuType, bool applyToFilePreview)
+        {
+            useSecondaryMenuType = secondaryMenuType;
+            if (applyToFilePreview && previewFileByExtension != secondaryMenuType)
+            {
+                previewFileByExtension = secondaryMenuType;
+                OnPropertyChanged(nameof(IsExtensionFilePreview));
+                OnPropertyChanged(nameof(PreviewHeading));
+            }
         }
 
         private bool ConfirmMenuChange(MenuEditorMode target, bool desktopContext)
@@ -917,8 +1047,10 @@ namespace ShellEd
             FolderContextRadio.IsChecked = !desktopContext
                 && (target == MenuEditorMode.Folder || target == MenuEditorMode.Background);
             DesktopContextRadio.IsChecked = desktopContext;
-            FolderItemContextRadio.IsChecked = !desktopContext && target == MenuEditorMode.Folder;
-            BackgroundContextRadio.IsChecked = !desktopContext && target == MenuEditorMode.Background;
+            GeneralFileContextRadio.IsChecked = !useSecondaryMenuType;
+            ExtensionFileContextRadio.IsChecked = useSecondaryMenuType;
+            FolderItemContextRadio.IsChecked = !desktopContext && !useSecondaryMenuType;
+            BackgroundContextRadio.IsChecked = !desktopContext && useSecondaryMenuType;
         }
 
         private void SetMode(MenuEditorMode mode)
@@ -1323,6 +1455,7 @@ namespace ShellEd
         private void FilePreviewKind_Click(object sender, RoutedEventArgs e)
         {
             previewFileByExtension = ReferenceEquals(sender, ExtensionFileContextRadio);
+            useSecondaryMenuType = previewFileByExtension;
             OnPropertyChanged(nameof(IsExtensionFilePreview));
             OnPropertyChanged(nameof(PreviewHeading));
             RefreshPreviewMenu();
@@ -1352,6 +1485,7 @@ namespace ShellEd
 
             PreviewExtension = extension;
             previewFileByExtension = true;
+            useSecondaryMenuType = true;
             ExtensionFileContextRadio.IsChecked = true;
             OnPropertyChanged(nameof(IsExtensionFilePreview));
             OnPropertyChanged(nameof(PreviewHeading));
@@ -1403,6 +1537,7 @@ namespace ShellEd
             previewFilePath = dialog.FileName;
             PreviewExtension = extension;
             previewFileByExtension = true;
+            useSecondaryMenuType = true;
             ExtensionFileContextRadio.IsChecked = true;
             OnPropertyChanged(nameof(PreviewFilePath));
             OnPropertyChanged(nameof(IsExtensionFilePreview));

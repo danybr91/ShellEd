@@ -191,7 +191,7 @@ namespace ShellEd
             return shell;
         }
 
-        private static bool IsAdministrator()
+        internal static bool IsAdministrator()
         {
             //bool value to hold our return value
             bool isAdmin;
