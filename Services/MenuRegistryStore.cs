@@ -30,7 +30,7 @@ namespace ShellEd
             return entries;
         }
 
-        public static void SaveAll(IDictionary<MenuEditorMode, ObservableCollection<MenuEntry>> entriesByMode)
+        public static void SaveAll(IDictionary<MenuEditorMode, ObservableCollection<MenuEntry>> entriesByMode, bool saveGlobally)
         {
             List<MenuEntryRegistryLocation> original = loadedLocations.Values.SelectMany(locations => locations)
                 .GroupBy(location => location.Identity, StringComparer.OrdinalIgnoreCase)
@@ -43,7 +43,7 @@ namespace ShellEd
                 string targetScope = GetScopes(mode)[0];
                 foreach (MenuEntry entry in entriesByMode[mode])
                 {
-                    SaveEntry(entry, mode, targetScope, retained);
+                    SaveEntry(entry, mode, targetScope, saveGlobally, retained);
                 }
             }
 
@@ -57,7 +57,7 @@ namespace ShellEd
                             || location.Identity.StartsWith(parent.Identity + @"\shell\", StringComparison.OrdinalIgnoreCase)));
                     if (!removedWithParent)
                     {
-                        RemoveEntry(location);
+                        RemoveEntry(location, saveGlobally);
                     }
                 }
             }
@@ -261,7 +261,8 @@ namespace ShellEd
             return snapshot;
         }
 
-        private static void SaveEntry(MenuEntry entry, MenuEditorMode mode, string targetScope, ISet<string> retained)
+        private static void SaveEntry(MenuEntry entry, MenuEditorMode mode, string targetScope, bool saveGlobally,
+            ISet<string> retained)
         {
             MenuEntryRegistryLocation location = entry.RegistryMetadata?.Locations.FirstOrDefault();
             bool isNew = location == null;
@@ -270,40 +271,73 @@ namespace ShellEd
             string relativePath = scope + "\\" + keyName;
             string savedCommandLine = null;
             retained.Add(location?.Identity ?? "HKEY_CLASSES_ROOT\\" + relativePath);
+            bool targetKeyExists = TargetKeyExists(relativePath, saveGlobally);
+            bool nameChanged = isNew || !String.Equals(entry.Name, location.ResolvedOriginalName, StringComparison.Ordinal);
+            bool iconChanged = isNew || !String.Equals(entry.Icon, location.OriginalIcon, StringComparison.Ordinal);
+            bool extendedChanged = isNew || entry.IsExtended != location.IsExtended;
+            bool kindChanged = isNew || entry.Kind != location.OriginalKind;
+            bool commandChanged = isNew
+                || !String.Equals(entry.Executable, location.OriginalExecutable, StringComparison.Ordinal)
+                || !String.Equals(entry.Parameters, location.OriginalParameters, StringComparison.Ordinal);
+            bool childrenChanged = !isNew && HasChildChanges(entry, location);
 
-            using (RegistryKey key = Registry.CurrentUser.CreateSubKey(ClassesPath + relativePath))
+            if (!isNew && !HasEntryChanges(entry, location) && !HasChildChanges(entry, location))
             {
-                if (location?.Snapshot != null && !location.HasCurrentUser)
+                return;
+            }
+
+            using (RegistryKey key = CreateTargetKey(relativePath, saveGlobally))
+            {
+                if (!targetKeyExists && location?.Snapshot != null)
                 {
                     RestoreSnapshot(key, location.Snapshot);
                 }
 
                 key.DeleteValue("LegacyDisable", false);
-                key.DeleteValue("Extended", false);
                 if (isNew)
                 {
                     key.SetValue(OwnedValue, 1, RegistryValueKind.DWord);
                 }
-                WriteDisplayName(key, entry.Name, location);
-                WriteIcon(key, entry.Icon);
-                if (entry.IsExtended)
+                if (nameChanged)
                 {
-                    key.SetValue("Extended", String.Empty, RegistryValueKind.String);
+                    WriteDisplayName(key, entry.Name, location);
                 }
 
-                if (entry.Kind == MenuEntryKind.Menu)
+                if (iconChanged)
                 {
-                    key.DeleteSubKeyTree("command", false);
+                    WriteIcon(key, entry.Icon);
+                }
+
+                if (extendedChanged)
+                {
+                    key.DeleteValue("Extended", false);
+                    if (entry.IsExtended)
+                    {
+                        key.SetValue("Extended", String.Empty, RegistryValueKind.String);
+                    }
+                }
+
+                if (entry.Kind == MenuEntryKind.Menu && (kindChanged || childrenChanged))
+                {
+                    if (kindChanged)
+                    {
+                        key.DeleteSubKeyTree("command", false);
+                    }
                     string childPath = GetChildKeyPath(key);
                     using (RegistryKey children = key.CreateSubKey(childPath))
                     {
-                        WriteChildren(children, entry.Children, mode, scope + "\\" + keyName + "\\" + childPath, retained);
+                        WriteChildren(children, entry.Children, mode, scope + "\\" + keyName + "\\" + childPath,
+                            saveGlobally, retained);
                     }
                 }
-                else if (!String.IsNullOrWhiteSpace(entry.Executable))
+                else if (entry.Kind == MenuEntryKind.Command && (kindChanged || commandChanged)
+                    && !String.IsNullOrWhiteSpace(entry.Executable))
                 {
-                    key.DeleteSubKeyTree(@"ExtendedSubCommandsKey\Shell", false);
-                    key.DeleteSubKeyTree("shell", false);
+                    if (kindChanged)
+                    {
+                        key.DeleteSubKeyTree(@"ExtendedSubCommandsKey\Shell", false);
+                        key.DeleteSubKeyTree("shell", false);
+                    }
                     using (RegistryKey command = key.CreateSubKey("command"))
                     {
                         savedCommandLine = CommandPreviewService.BuildCommandLine(entry);
@@ -318,8 +352,9 @@ namespace ShellEd
                         RegistryRoot = "HKEY_CLASSES_ROOT",
                         ScopePath = scope,
                         KeyName = keyName,
-                        Source = MenuEntryRegistrySource.CurrentUser,
-                        HasCurrentUser = true,
+                        Source = saveGlobally ? MenuEntryRegistrySource.LocalMachine : MenuEntryRegistrySource.CurrentUser,
+                        HasCurrentUser = !saveGlobally,
+                        HasLocalMachine = saveGlobally,
                         IsExtended = entry.IsExtended,
                         IsLegacyShellEd = isNew,
                         OriginalKind = entry.Kind
@@ -329,18 +364,28 @@ namespace ShellEd
                 }
                 else
                 {
-                    location.HasCurrentUser = true;
-                    location.Source = location.HasLocalMachine ? MenuEntryRegistrySource.Merged : MenuEntryRegistrySource.CurrentUser;
+                    if (saveGlobally)
+                    {
+                        location.HasLocalMachine = true;
+                    }
+                    else
+                    {
+                        location.HasCurrentUser = true;
+                    }
+                    location.Source = GetSource(location.HasCurrentUser, location.HasLocalMachine);
                     location.IsExtended = entry.IsExtended;
                 }
 
                 location.Snapshot = SnapshotKey(key);
+                location.OriginalKind = entry.Kind;
                 location.OriginalName = entry.Name;
                 location.ResolvedOriginalName = entry.Name;
+                location.OriginalIcon = entry.Icon;
+                location.OriginalExecutable = entry.Executable;
+                location.OriginalParameters = entry.Parameters;
+                location.OriginalChildren = entry.Children.Select(child => child.Name).ToList();
                 if (entry.Kind == MenuEntryKind.Command)
                 {
-                    location.OriginalExecutable = entry.Executable;
-                    location.OriginalParameters = entry.Parameters;
                     location.OriginalCommandLine = savedCommandLine;
                 }
             }
@@ -367,11 +412,11 @@ namespace ShellEd
         }
 
         private static void WriteChildren(RegistryKey children, IEnumerable<MenuEntry> entries, MenuEditorMode mode,
-            string scope, ISet<string> retained)
+            string scope, bool saveGlobally, ISet<string> retained)
         {
             foreach (MenuEntry child in entries)
             {
-                SaveEntry(child, mode, scope, retained);
+                SaveEntry(child, mode, scope, saveGlobally, retained);
             }
         }
 
@@ -415,9 +460,89 @@ namespace ShellEd
             }
         }
 
-        private static void RemoveEntry(MenuEntryRegistryLocation location)
+        private static bool HasEntryChanges(MenuEntry entry, MenuEntryRegistryLocation location)
+        {
+            bool hasChanged = entry.IsExtended != location.IsExtended
+                || entry.Kind != location.OriginalKind
+                || !String.Equals(entry.Name, location.ResolvedOriginalName, StringComparison.Ordinal)
+                || !String.Equals(entry.Icon, location.OriginalIcon, StringComparison.Ordinal);
+            if (entry.Kind == MenuEntryKind.Command && location.OriginalKind == MenuEntryKind.Command)
+            {
+                hasChanged = hasChanged
+                    || !String.Equals(entry.Executable, location.OriginalExecutable, StringComparison.Ordinal)
+                    || !String.Equals(entry.Parameters, location.OriginalParameters, StringComparison.Ordinal);
+            }
+
+            return hasChanged;
+        }
+
+        private static bool HasChildChanges(MenuEntry entry, MenuEntryRegistryLocation location)
+        {
+            if (entry.Kind != MenuEntryKind.Menu)
+            {
+                return false;
+            }
+
+            foreach (MenuEntry child in entry.Children)
+            {
+                MenuEntryRegistryLocation childLocation = child.RegistryMetadata?.Locations.FirstOrDefault();
+                if (childLocation == null || HasEntryChanges(child, childLocation) || HasChildChanges(child, childLocation))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        private static bool TargetKeyExists(string relativePath, bool saveGlobally)
+        {
+            using (RegistryKey key = OpenTargetKey(relativePath, saveGlobally))
+            {
+                return key != null;
+            }
+        }
+
+        private static RegistryKey OpenTargetKey(string relativePath, bool saveGlobally)
+        {
+            string path = ClassesPath + relativePath;
+            return saveGlobally
+                ? Registry.LocalMachine.OpenSubKey(path, true)
+                : Registry.CurrentUser.OpenSubKey(path, true);
+        }
+
+        private static RegistryKey CreateTargetKey(string relativePath, bool saveGlobally)
+        {
+            string path = ClassesPath + relativePath;
+            return saveGlobally
+                ? Registry.LocalMachine.CreateSubKey(path)
+                : Registry.CurrentUser.CreateSubKey(path);
+        }
+
+        private static MenuEntryRegistrySource GetSource(bool hasCurrentUser, bool hasLocalMachine)
+        {
+            if (hasCurrentUser && hasLocalMachine)
+            {
+                return MenuEntryRegistrySource.Merged;
+            }
+
+            if (hasLocalMachine)
+            {
+                return MenuEntryRegistrySource.LocalMachine;
+            }
+
+            return MenuEntryRegistrySource.CurrentUser;
+        }
+
+        private static void RemoveEntry(MenuEntryRegistryLocation location, bool saveGlobally)
         {
             string path = ClassesPath + location.ScopePath + "\\" + location.KeyName;
+            if (saveGlobally)
+            {
+                Registry.LocalMachine.DeleteSubKeyTree(path, false);
+                return;
+            }
+
             if (location.HasLocalMachine)
             {
                 using (RegistryKey key = Registry.CurrentUser.CreateSubKey(path))

@@ -26,6 +26,7 @@ namespace ShellEd
         private readonly List<MenuEntry> navigationPath = new List<MenuEntry>();
         private readonly ObservableCollection<MenuEntry> previewMenuEntries = new ObservableCollection<MenuEntry>();
         private readonly UndoRedoService undoRedoService = new UndoRedoService();
+        private readonly bool saveGlobally;
         private readonly Dictionary<string, object> selectedEntryValues = new Dictionary<string, object>();
         private MenuEditorMode currentMode;
         private MenuEditorMode extendedBaseMode = MenuEditorMode.Folder;
@@ -48,6 +49,7 @@ namespace ShellEd
 
         public MainWindow()
         {
+            saveGlobally = Program.IsAdministrator();
             previewFilePath = GetInitialPreviewFile(previewFolderPath);
             if (!String.IsNullOrWhiteSpace(previewFilePath))
             {
@@ -166,11 +168,7 @@ namespace ShellEd
 
         public bool CanToggleExtendedEntry
         {
-            get
-            {
-                return CanEditSelection
-                    && SelectedEntry.RegistryMetadata?.Locations.Any(location => location.HasLocalMachine) != true;
-            }
+            get { return CanEditSelection; }
         }
 
         public bool CanRequestElevation
@@ -181,6 +179,11 @@ namespace ShellEd
         public string AdministratorButtonText
         {
             get { return CanRequestElevation ? "Ejecutar como administrador" : "Administrador"; }
+        }
+
+        private string SaveTargetDescription
+        {
+            get { return saveGlobally ? "Registro global" : "Registro de este usuario"; }
         }
 
         public string AdministratorButtonToolTip
@@ -221,12 +224,6 @@ namespace ShellEd
 
             if (e.PropertyName == nameof(MenuEntry.IsExtended))
             {
-                if (entry.RegistryMetadata?.Locations.Any(location => location.HasLocalMachine) == true)
-                {
-                    entry.IsExtended = entry.RegistryMetadata.Locations.First(location => location.HasLocalMachine).IsExtended;
-                    return;
-                }
-
                 UpdateEntryVisibilityButtons();
 
                 if (undoRedoService.IsApplying)
@@ -253,8 +250,8 @@ namespace ShellEd
                     () => RestoreEntryPlacementSnapshot(entry, before),
                     () => RestoreEntryPlacementSnapshot(entry, after));
                 StatusText = entry.IsExtended
-                    ? "La entrada ahora se muestra solo en el menú extendido."
-                    : "La entrada vuelve a mostrarse en el menú normal.";
+                    ? "La vista previa la mostrará solo en el menú extendido. Guarda para aplicar el cambio al " + SaveTargetDescription + "."
+                    : "La vista previa la mostrará en el menú normal. Guarda para aplicar el cambio al " + SaveTargetDescription + ".";
                 return;
             }
 
@@ -2149,11 +2146,26 @@ namespace ShellEd
 
             try
             {
-                MenuRegistryStore.SaveAll(entriesByMode);
+                MenuRegistryStore.SaveAll(entriesByMode, saveGlobally);
+                if (saveGlobally)
+                {
+                    try
+                    {
+                        ReloadEntriesFromRegistry();
+                    }
+                    catch (Exception error)
+                    {
+                        undoRedoService.Clear();
+                        StatusText = "Cambios guardados en el Registro global, pero no se pudo actualizar la vista: " + error.Message;
+                        return true;
+                    }
+                }
 
                 RefreshPreviewLocally();
                 undoRedoService.Clear();
-                StatusText = "Cambios guardados en el registro del usuario. Explorer puede mantener su propio orden para entradas estáticas.";
+                StatusText = saveGlobally
+                    ? "Cambios guardados en el Registro global. Los overrides del usuario se conservan y pueden seguir prevaleciendo."
+                    : "Cambios guardados en el Registro de este usuario. Explorer puede mantener su propio orden para entradas estáticas.";
                 return true;
             }
             catch (Exception error)
@@ -2163,6 +2175,26 @@ namespace ShellEd
                 StatusText = "No se pudieron guardar todos los cambios.";
                 return false;
             }
+        }
+
+        private void ReloadEntriesFromRegistry()
+        {
+            Dictionary<MenuEditorMode, ObservableCollection<MenuEntry>> reloadedEntries =
+                new Dictionary<MenuEditorMode, ObservableCollection<MenuEntry>>();
+            foreach (MenuEditorMode mode in Enum.GetValues(typeof(MenuEditorMode)))
+            {
+                reloadedEntries[mode] = new ObservableCollection<MenuEntry>(MenuRegistryStore.Load(mode));
+            }
+
+            foreach (KeyValuePair<MenuEditorMode, ObservableCollection<MenuEntry>> pair in reloadedEntries)
+            {
+                entriesByMode[pair.Key] = pair.Value;
+            }
+
+            navigationPath.Clear();
+            SelectedEntry = null;
+            CurrentEntries = CreateModeEntries(currentMode);
+            OnPropertyChanged(nameof(Breadcrumb));
         }
 
         private void OpenRegistry_Click(object sender, RoutedEventArgs e)

@@ -426,11 +426,11 @@
                             <RadioButton x:Name="NormalEntryRadio" Content="Normal" Tag="Normal"
                                          GroupName="EntryVisibility" IsEnabled="{Binding CanToggleExtendedEntry}"
                                          Click="EntryVisibilityMode_Click" Style="{StaticResource ModeSelectorRadio}"
-                                         ToolTip="Mostrar en el menú normal" AutomationProperties.Name="Visible en menú normal" />
+                                         ToolTip="Mostrar en el menú normal del alcance activo" AutomationProperties.Name="Visible en menú normal" />
                             <RadioButton x:Name="ExtendedEntryRadio" Content="Extendida" Tag="Extended"
                                          GroupName="EntryVisibility" IsEnabled="{Binding CanToggleExtendedEntry}"
                                          Click="EntryVisibilityMode_Click" Style="{StaticResource ModeSelectorRadio}"
-                                         ToolTip="Mostrar solo al mantener Mayús" AutomationProperties.Name="Visible en menú extendido" />
+                                         ToolTip="Mostrar solo al mantener Mayús en el alcance activo" AutomationProperties.Name="Visible en menú extendido" />
                         </UniformGrid>
                         <StackPanel Margin="0,8,0,12">
                             <StackPanel.Style>
