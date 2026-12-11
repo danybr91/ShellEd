@@ -37,6 +37,10 @@ namespace ShellEd
                 .Select(group => group.First())
                 .ToList();
             HashSet<string> retained = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (ObservableCollection<MenuEntry> entries in entriesByMode.Values)
+            {
+                CollectRetainedEntries(entries, retained);
+            }
 
             foreach (MenuEditorMode mode in Enum.GetValues(typeof(MenuEditorMode)))
             {
@@ -271,7 +275,6 @@ namespace ShellEd
             string relativePath = scope + "\\" + keyName;
             string savedCommandLine = null;
             retained.Add(location?.Identity ?? "HKEY_CLASSES_ROOT\\" + relativePath);
-            bool targetKeyExists = TargetKeyExists(relativePath, saveGlobally);
             bool nameChanged = isNew || !String.Equals(entry.Name, location.ResolvedOriginalName, StringComparison.Ordinal);
             bool iconChanged = isNew || !String.Equals(entry.Icon, location.OriginalIcon, StringComparison.Ordinal);
             bool extendedChanged = isNew || entry.IsExtended != location.IsExtended;
@@ -286,6 +289,7 @@ namespace ShellEd
                 return;
             }
 
+            bool targetKeyExists = TargetKeyExists(relativePath, saveGlobally);
             using (RegistryKey key = CreateTargetKey(relativePath, saveGlobally))
             {
                 if (!targetKeyExists && location?.Snapshot != null)
@@ -420,6 +424,22 @@ namespace ShellEd
             }
         }
 
+        private static void CollectRetainedEntries(IEnumerable<MenuEntry> entries, ISet<string> retained)
+        {
+            foreach (MenuEntry entry in entries)
+            {
+                if (entry.RegistryMetadata != null)
+                {
+                    foreach (MenuEntryRegistryLocation location in entry.RegistryMetadata.Locations)
+                    {
+                        retained.Add(location.Identity);
+                    }
+                }
+
+                CollectRetainedEntries(entry.Children, retained);
+            }
+        }
+
         private static void WriteDisplayName(RegistryKey key, string name, MenuEntryRegistryLocation location)
         {
             if (location != null && String.Equals(name, location.ResolvedOriginalName, StringComparison.Ordinal))
@@ -507,8 +527,8 @@ namespace ShellEd
         {
             string path = ClassesPath + relativePath;
             return saveGlobally
-                ? Registry.LocalMachine.OpenSubKey(path, true)
-                : Registry.CurrentUser.OpenSubKey(path, true);
+                ? Registry.LocalMachine.OpenSubKey(path, false)
+                : Registry.CurrentUser.OpenSubKey(path, false);
         }
 
         private static RegistryKey CreateTargetKey(string relativePath, bool saveGlobally)
