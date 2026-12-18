@@ -480,6 +480,12 @@ namespace ShellEd
             }
         }
 
+        public static bool HasPreviewChanges(MenuEntry entry)
+        {
+            MenuEntryRegistryLocation location = entry.RegistryMetadata?.Locations.FirstOrDefault();
+            return location == null || HasEntryChanges(entry, location) || HasChildChanges(entry, location);
+        }
+
         private static bool HasEntryChanges(MenuEntry entry, MenuEntryRegistryLocation location)
         {
             bool hasChanged = entry.IsExtended != location.IsExtended

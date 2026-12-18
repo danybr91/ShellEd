@@ -25,6 +25,8 @@ namespace ShellEd
         private const uint MenuDisabled = 0x00000003;
         private const uint WmInitMenuPopup = 0x0117;
         private const uint ContextMenuNormal = 0x00000000;
+        private const uint ContextMenuCanRename = 0x00000010;
+        private const uint ContextMenuItem = 0x00000080;
         private const uint ContextMenuExtendedVerbs = 0x00000100;
 
         private static readonly Guid ShellFolderId = new Guid("000214E6-0000-0000-C000-000000000046");
@@ -226,6 +228,7 @@ namespace ShellEd
                 }
 
                 uint flags = includeExtended ? ContextMenuExtendedVerbs : ContextMenuNormal;
+                flags |= ContextMenuItem | ContextMenuCanRename;
                 Marshal.ThrowExceptionForHR(contextMenu.QueryContextMenu(menu, 0, 1, 0x7FFF, flags));
                 return ReadItems(menu, contextMenu);
             }
@@ -449,7 +452,7 @@ namespace ShellEd
 
         private static ImageSource ReadBitmap(IntPtr bitmap)
         {
-            if (bitmap == IntPtr.Zero || bitmap.ToInt64() <= 0xFFFF
+            if (bitmap == new IntPtr(-1) || (nuint)bitmap <= 0xFFFF
                 || GetObject(bitmap, Marshal.SizeOf<BitmapInfo>(), out BitmapInfo details) == 0
                 || details.Width <= 0 || details.Height <= 0)
             {

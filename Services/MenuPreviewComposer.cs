@@ -11,20 +11,9 @@ namespace ShellEd
         {
             List<List<MenuEntry>> shellGroups = new List<List<MenuEntry>>();
             List<MenuEntry> shellGroup = new List<MenuEntry>();
-            bool keptPowerRenameShellEntry = false;
 
             foreach (MenuEntry shellEntry in shellEntries)
             {
-                if (IsPowerRenameShellEntry(shellEntry))
-                {
-                    if (keptPowerRenameShellEntry)
-                    {
-                        continue;
-                    }
-
-                    keptPowerRenameShellEntry = true;
-                }
-
                 if (shellEntry.IsSeparator)
                 {
                     if (shellGroup.Count > 0)
@@ -70,6 +59,8 @@ namespace ShellEd
                 }
             }
 
+            editableEntries = editableEntries.Where(entry => matchedEditableEntries.Contains(entry)
+                || MenuRegistryStore.HasPreviewChanges(entry)).ToList();
             int insertionGroup = shellGroups.FindIndex(group => group.Any(shellEntry =>
                 !shellEntry.IsSeparator && matchedEntries.ContainsKey(shellEntry)));
             if (insertionGroup < 0 && editableEntries.Any(entry => !entry.IsSeparator))
@@ -118,20 +109,6 @@ namespace ShellEd
             }
 
             return result;
-        }
-
-        private static bool IsPowerRenameShellEntry(MenuEntry entry)
-        {
-            if (entry == null || !entry.IsReadOnly || String.IsNullOrWhiteSpace(entry.Name))
-            {
-                return false;
-            }
-
-            string normalizedName = String.Join(" ", NormalizeMenuName(entry.Name)
-                .Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries));
-            return normalizedName.Equals("Cambiar nombre con PowerRename", StringComparison.OrdinalIgnoreCase)
-                || normalizedName.Equals("Cambiar el nombre con PowerRename", StringComparison.OrdinalIgnoreCase)
-                || normalizedName.Equals("Rename with PowerRename", StringComparison.OrdinalIgnoreCase);
         }
 
         private static bool ResolvedNamesMatch(string shellName, MenuEntryRegistryMetadata metadata)
