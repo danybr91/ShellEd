@@ -1147,7 +1147,7 @@ namespace ShellEd
                     if (target == MenuEditorMode.Background)
                     {
                         shellEntries = await ShellContextMenuReader.ReadFolderBackgroundAsync(
-                            previewFolderPath, owner, includeExtended);
+                            previewFolderPath, owner, includeExtended, isDesktopContext);
                     }
                     else if (target == MenuEditorMode.Folder)
                     {

@@ -64,7 +64,7 @@ namespace ShellEd
         [DllImport("ole32.dll")]
         private static extern void CoTaskMemFree(IntPtr memory);
 
-        public static Task<IList<MenuEntry>> ReadFolderBackgroundAsync(string folderPath, IntPtr owner, bool includeExtended)
+        public static Task<IList<MenuEntry>> ReadFolderBackgroundAsync(string folderPath, IntPtr owner, bool includeExtended, bool isDesktop)
         {
             TaskCompletionSource<IList<MenuEntry>> completion =
                 new TaskCompletionSource<IList<MenuEntry>>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -73,7 +73,7 @@ namespace ShellEd
             {
                 try
                 {
-                    completion.SetResult(ReadFolderBackground(folderPath, owner, includeExtended));
+                    completion.SetResult(ReadFolderBackground(folderPath, owner, includeExtended, isDesktop));
                 }
                 catch (Exception error)
                 {
@@ -261,31 +261,178 @@ namespace ShellEd
             }
         }
 
-        private static IList<MenuEntry> ReadFolderBackground(string folderPath, IntPtr owner, bool includeExtended)
+        [ComImport, Guid("85CB6900-4D95-11CF-960C-0080C7F4EE85"), InterfaceType(ComInterfaceType.InterfaceIsIDispatch)]
+        private interface IShellWindowsNative
+        {
+            [DispId(0x60020008)]
+            [return: MarshalAs(UnmanagedType.IDispatch)]
+            object FindWindowSW(ref object location, ref object root, int windowClass, out int hwnd, int options);
+        }
+
+        [ComImport, Guid("6D5140C1-7436-11CE-8034-00AA006009FA"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        private interface IServiceProviderNative
+        {
+            void QueryService(ref Guid service, ref Guid iid, out IShellBrowserNative browser);
+        }
+
+        [ComImport, Guid("000214E2-0000-0000-C000-000000000046"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        private interface IShellBrowserNative
+        {
+            void _VtblGap1_12();
+            void QueryActiveShellView(out IShellViewNative view);
+        }
+
+        private static IShellViewNative GetDesktopView()
+        {
+            const int SwcDesktop = 8;
+            const int SwfoNeedDispatch = 1;
+            Guid shellWindowsId = new Guid("9BA05972-F6A8-11CF-A442-00A0C90A8F39");
+            Guid topLevelBrowser = new Guid("4C96BE40-915C-11CF-99D3-00AA004AE837");
+            Guid browserId = typeof(IShellBrowserNative).GUID;
+            IShellWindowsNative windows = null;
+            IServiceProviderNative provider = null;
+            IShellBrowserNative browser = null;
+            try
+            {
+                windows = (IShellWindowsNative)Activator.CreateInstance(Type.GetTypeFromCLSID(shellWindowsId));
+                object location = 0;
+                object root = null;
+                provider = (IServiceProviderNative)windows.FindWindowSW(ref location, ref root,
+                    SwcDesktop, out _, SwfoNeedDispatch);
+                if (provider == null)
+                {
+                    throw new InvalidOperationException("No se encontró la vista del Escritorio.");
+                }
+                provider.QueryService(ref topLevelBrowser, ref browserId, out browser);
+                browser.QueryActiveShellView(out IShellViewNative view);
+                return view;
+            }
+            finally
+            {
+                if (browser != null)
+                {
+                    Marshal.ReleaseComObject(browser);
+                }
+                if (provider != null)
+                {
+                    Marshal.ReleaseComObject(provider);
+                }
+                if (windows != null)
+                {
+                    Marshal.ReleaseComObject(windows);
+                }
+            }
+        }
+
+
+        private static IList<MenuEntry> ReadFolderBackground(string folderPath, IntPtr owner, bool includeExtended, bool isDesktop)
         {
             bool initializedCom = CoInitializeEx(IntPtr.Zero, 0x2) >= 0;
             IntPtr folderPidl = IntPtr.Zero;
-            IntPtr menu = IntPtr.Zero;
             IShellFolderNative desktop = null;
             IShellFolderNative folder = null;
             IShellViewNative view = null;
-            IContextMenuNative contextMenu = null;
 
             try
             {
-                Marshal.ThrowExceptionForHR(SHGetDesktopFolder(out desktop));
-                uint attributes = 0;
-                uint eaten;
-                Marshal.ThrowExceptionForHR(desktop.ParseDisplayName(owner, IntPtr.Zero, folderPath,
-                    out eaten, out folderPidl, ref attributes));
+                if (isDesktop)
+                {
+                    view = GetDesktopView();
+                    IList<MenuEntry> entries = ReadViewMenu(view, includeExtended);
+                    // La vista de Explorer puede perder el canal alfa al transferir los iconos entre procesos.
+                    try
+                    {
+                        Marshal.ThrowExceptionForHR(SHGetDesktopFolder(out desktop));
+                        RestoreDesktopIcons(desktop, owner, entries, includeExtended);
+                    }
+                    catch (COMException)
+                    {
+                        // Si falla la vista auxiliar, conservar el menú de Explorer.
+                    }
+                    return entries;
+                }
+                else
+                {
+                    Marshal.ThrowExceptionForHR(SHGetDesktopFolder(out desktop));
+                    uint attributes = 0;
+                    uint eaten;
+                    Marshal.ThrowExceptionForHR(desktop.ParseDisplayName(owner, IntPtr.Zero, folderPath,
+                        out eaten, out folderPidl, ref attributes));
 
-                Guid shellFolderId = ShellFolderId;
-                Marshal.ThrowExceptionForHR(desktop.BindToObject(folderPidl, IntPtr.Zero,
-                    ref shellFolderId, out folder));
+                    Guid shellFolderId = ShellFolderId;
+                    Marshal.ThrowExceptionForHR(desktop.BindToObject(folderPidl, IntPtr.Zero,
+                        ref shellFolderId, out folder));
 
-                Guid shellViewId = ShellViewId;
-                Marshal.ThrowExceptionForHR(folder.CreateViewObject(owner, ref shellViewId, out view));
+                    Guid shellViewId = ShellViewId;
+                    Marshal.ThrowExceptionForHR(folder.CreateViewObject(owner, ref shellViewId, out view));
+                }
 
+                return ReadViewMenu(view, includeExtended);
+            }
+            finally
+            {
+                if (folderPidl != IntPtr.Zero)
+                {
+                    CoTaskMemFree(folderPidl);
+                }
+                if (view != null && Marshal.IsComObject(view))
+                {
+                    Marshal.ReleaseComObject(view);
+                }
+                if (folder != null && Marshal.IsComObject(folder))
+                {
+                    Marshal.ReleaseComObject(folder);
+                }
+                if (desktop != null && Marshal.IsComObject(desktop))
+                {
+                    Marshal.ReleaseComObject(desktop);
+                }
+                if (initializedCom)
+                {
+                    CoUninitialize();
+                }
+            }
+        }
+
+        private static void RestoreDesktopIcons(IShellFolderNative desktop, IntPtr owner,
+            IList<MenuEntry> entries, bool includeExtended)
+        {
+            var pending = entries.Where(entry => entry.DisplayIcon != null).ToList();
+            // Algunas extensiones aún no están disponibles en la primera consulta local.
+            for (int attempt = 0; attempt < 2 && pending.Count > 0; attempt++)
+            {
+                Guid viewId = ShellViewId;
+                Marshal.ThrowExceptionForHR(desktop.CreateViewObject(owner, ref viewId, out var localView));
+                try
+                {
+                    foreach (var item in ReadViewMenu(localView, includeExtended))
+                    {
+                        if (item.DisplayIcon == null)
+                        {
+                            continue;
+                        }
+
+                        var entry = pending.FirstOrDefault(e => e.Name == item.Name && e.Kind == item.Kind);
+                        if (entry != null)
+                        {
+                            entry.DisplayIcon = item.DisplayIcon;
+                            pending.Remove(entry);
+                        }
+                    }
+                }
+                finally
+                {
+                    Marshal.ReleaseComObject(localView);
+                }
+            }
+        }
+
+        private static IList<MenuEntry> ReadViewMenu(IShellViewNative view, bool includeExtended)
+        {
+            IntPtr menu = IntPtr.Zero;
+            IContextMenuNative contextMenu = null;
+            try
+            {
                 Guid contextMenuId = ContextMenuId;
                 Marshal.ThrowExceptionForHR(view.GetItemObject(0, ref contextMenuId, out contextMenu));
 
@@ -305,29 +452,9 @@ namespace ShellEd
                 {
                     DestroyMenu(menu);
                 }
-                if (folderPidl != IntPtr.Zero)
-                {
-                    CoTaskMemFree(folderPidl);
-                }
                 if (contextMenu != null && Marshal.IsComObject(contextMenu))
                 {
                     Marshal.ReleaseComObject(contextMenu);
-                }
-                if (view != null && Marshal.IsComObject(view))
-                {
-                    Marshal.ReleaseComObject(view);
-                }
-                if (folder != null && Marshal.IsComObject(folder))
-                {
-                    Marshal.ReleaseComObject(folder);
-                }
-                if (desktop != null && Marshal.IsComObject(desktop))
-                {
-                    Marshal.ReleaseComObject(desktop);
-                }
-                if (initializedCom)
-                {
-                    CoUninitialize();
                 }
             }
         }
