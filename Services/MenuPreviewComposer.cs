@@ -59,6 +59,32 @@ namespace ShellEd
                 }
             }
 
+            // El menú consultado fuera del Explorador omite los verbos exclusivos de sus ventanas.
+            foreach (var entry in editableEntries.Where(item => !matchedEditableEntries.Contains(item)))
+            {
+                var location = entry.RegistryMetadata?.Locations.FirstOrDefault();
+                var values = location?.Snapshot?.Values;
+                if (location == null || location.ScopePath != @"Folder\shell" || values == null
+                    || !values.ContainsKey("OnlyInBrowserWindow")
+                    || values.ContainsKey("ProgrammaticAccessOnly") || values.ContainsKey("AppliesTo"))
+                {
+                    continue;
+                }
+
+                var next = matchedEntries.FirstOrDefault(pair =>
+                {
+                    var other = pair.Value.RegistryMetadata?.Locations.FirstOrDefault();
+                    return other != null && other.ScopePath == location.ScopePath
+                        && StringComparer.OrdinalIgnoreCase.Compare(other.KeyName, location.KeyName) > 0;
+                });
+                if (next.Key != null)
+                {
+                    var group = shellGroups.First(items => items.Contains(next.Key));
+                    group.Insert(group.IndexOf(next.Key), entry);
+                    matchedEditableEntries.Add(entry);
+                }
+            }
+
             editableEntries = editableEntries.Where(entry => matchedEditableEntries.Contains(entry)
                 || MenuRegistryStore.HasPreviewChanges(entry)).ToList();
             int insertionGroup = shellGroups.FindIndex(group => group.Any(shellEntry =>
