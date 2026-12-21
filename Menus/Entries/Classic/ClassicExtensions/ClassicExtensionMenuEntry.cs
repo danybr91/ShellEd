@@ -16,6 +16,11 @@ namespace ShellEd
         public string ClassId { get; }
         public bool Hidden { get; }
         public bool Hide { get; set; }
+        public bool Show
+        {
+            get => !Hide;
+            set => Hide = !value;
+        }
 
         public override bool CanEdit => false;
         public override bool CanShowHide => true;

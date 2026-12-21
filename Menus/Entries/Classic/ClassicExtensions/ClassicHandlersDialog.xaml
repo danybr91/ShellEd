@@ -3,10 +3,13 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Extensiones clásicas" Width="640" Height="490" MinWidth="530" MinHeight="360"
         WindowStartupLocation="CenterOwner" ShowInTaskbar="False" FontFamily="Segoe UI" Background="#F3F4F6">
+    <Window.Resources>
+        <ResourceDictionary Source="../../HandlerTableStyles.xaml" />
+    </Window.Resources>
     <DockPanel Margin="20">
         <StackPanel DockPanel.Dock="Top">
             <TextBlock x:Name="Heading" FontSize="17" FontWeight="SemiBold" Foreground="#202124" />
-            <TextBlock Text="Marca las integraciones que quieras ocultar. Desmárcalas para restaurarlas. El bloqueo afecta a todos los comandos del proveedor para este usuario, en todos los ámbitos."
+            <TextBlock Text="Desmarca una extensión para ocultarla y vuelve a marcarla para restaurarla. El cambio afecta a todos los comandos de esa extensión para este usuario, en todos los ámbitos."
                        TextWrapping="Wrap" Foreground="#525E70" Margin="0,6,0,14" />
         </StackPanel>
         <StackPanel DockPanel.Dock="Bottom">
@@ -29,17 +32,17 @@
                     </Style>
                 </DataGrid.RowStyle>
                 <DataGrid.Columns>
-                    <DataGridTemplateColumn Header="Ocultar" Width="64">
+                    <DataGridTemplateColumn Header="Mostrar" Width="64">
                         <DataGridTemplateColumn.CellTemplate>
                             <DataTemplate>
-                                <CheckBox IsChecked="{Binding Hide, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                <CheckBox IsChecked="{Binding Show, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                                           HorizontalAlignment="Center" VerticalAlignment="Center"
                                           AutomationProperties.Name="{Binding Name}" />
                             </DataTemplate>
                         </DataGridTemplateColumn.CellTemplate>
                     </DataGridTemplateColumn>
-                    <DataGridTextColumn Header="Extensión" Binding="{Binding Name}" Width="*" IsReadOnly="True" />
-                    <DataGridTextColumn Header="Ámbito" Binding="{Binding Scope}" Width="164" IsReadOnly="True" />
+                    <DataGridTextColumn Header="Extensión" Binding="{Binding Name}" Width="*" IsReadOnly="True" ElementStyle="{StaticResource HandlerCellText}" />
+                    <DataGridTextColumn Header="Ámbito" Binding="{Binding Scope}" Width="164" IsReadOnly="True" ElementStyle="{StaticResource HandlerCellText}" />
                 </DataGrid.Columns>
             </DataGrid>
             <TextBlock x:Name="EmptyMessage" Text="No hay registros clásicos compatibles en este ámbito."
