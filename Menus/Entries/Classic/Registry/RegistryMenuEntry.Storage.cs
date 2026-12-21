@@ -30,7 +30,7 @@ namespace ShellEd
             return entries;
         }
 
-        public static void SaveAll(IDictionary<MenuEditorMode, ObservableCollection<MenuEntry>> entriesByMode, bool saveGlobally)
+        public static bool SaveAll(IDictionary<MenuEditorMode, ObservableCollection<MenuEntry>> entriesByMode, bool saveGlobally)
         {
             List<MenuEntryRegistryLocation> original = loadedLocations.Values.SelectMany(locations => locations)
                 .GroupBy(location => location.Identity, StringComparer.OrdinalIgnoreCase)
@@ -66,10 +66,12 @@ namespace ShellEd
                 }
             }
 
+            bool orderChanged = SaveStaticVerbOrder(entriesByMode);
             foreach (MenuEditorMode mode in Enum.GetValues(typeof(MenuEditorMode)))
             {
                 loadedLocations[mode] = CollectLocations(entriesByMode[mode]);
             }
+            return orderChanged;
         }
 
         private static string[] GetScopes(MenuEditorMode mode)
@@ -95,11 +97,11 @@ namespace ShellEd
                 return;
             }
 
-            foreach (string keyName in verbs.GetSubKeyNames().OrderBy(name => name, StringComparer.OrdinalIgnoreCase))
+            foreach (string keyName in StaticVerbOrdering.OrderNames(verbs.GetSubKeyNames(), verbs.GetValue("") as string))
             {
                 using (RegistryKey key = verbs.OpenSubKey(keyName))
                 {
-                    if (key == null || HasValue(key, "LegacyDisable"))
+                    if (key == null || HasValue(key, "LegacyDisable") || !HasEditableCommand(key))
                     {
                         continue;
                     }
@@ -207,6 +209,30 @@ namespace ShellEd
             }
         }
 
+        private static bool HasEditableCommand(RegistryKey key)
+        {
+            if (HasValue(key, "ExplorerCommandHandler"))
+            {
+                return false;
+            }
+
+            using var dropTarget = key.OpenSubKey("DropTarget");
+            if (dropTarget != null)
+            {
+                return false;
+            }
+
+            if (HasSubmenu(key) || HasValue(key, "SubCommands"))
+            {
+                return true;
+            }
+
+            using var command = key.OpenSubKey("command");
+            return command != null && !HasValue(command, "DelegateExecute")
+                && command.GetValue("", null, RegistryValueOptions.DoNotExpandEnvironmentNames) is string value
+                && !string.IsNullOrWhiteSpace(value);
+        }
+
         private static bool HasSubmenu(RegistryKey key)
         {
             using (RegistryKey children = key.OpenSubKey(@"ExtendedSubCommandsKey\Shell") ?? key.OpenSubKey("shell"))
@@ -287,6 +313,15 @@ namespace ShellEd
             if (!isNew && !HasEntryChanges(entry, location) && !HasChildChanges(entry, location))
             {
                 return;
+            }
+
+            if (!isNew)
+            {
+                using var source = Registry.ClassesRoot.OpenSubKey(relativePath);
+                if (source == null || !HasEditableCommand(source))
+                {
+                    throw new InvalidOperationException("La entrada ya no tiene un comando editable. Recarga el menú.");
+                }
             }
 
             bool targetKeyExists = TargetKeyExists(relativePath, saveGlobally);

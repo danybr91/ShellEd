@@ -136,6 +136,7 @@ namespace ShellEd
             target.IsDefault = IsDefault;
             target.Verb = Verb;
             target.IsSeparator = IsSeparator;
+            target.IsExtended = IsExtended;
             foreach (var child in Children)
             {
                 target.Children.Add(child);

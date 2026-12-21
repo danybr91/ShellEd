@@ -7,6 +7,7 @@ namespace ShellEd
             source.CopyPresentationTo(this);
             Origin = source.Origin;
             VisibilitySetting = visibility;
+            IsExtended = visibility.IsExtended;
         }
 
         public override bool CanEdit => false;
@@ -15,7 +16,11 @@ namespace ShellEd
         public override bool CanReorder => false;
 
         internal void SetHidden(bool hidden) => VisibilitySetting.SetHidden(hidden);
-        internal void SetExtended(bool extended) => VisibilitySetting.SetExtended(extended);
+        internal void SetExtended(bool extended)
+        {
+            VisibilitySetting.SetExtended(extended);
+            IsExtended = extended;
+        }
         internal void SetPosition(string? position) => VisibilitySetting.SetPosition(position);
     }
 }

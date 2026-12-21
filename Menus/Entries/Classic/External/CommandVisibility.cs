@@ -4,9 +4,10 @@ namespace ShellEd
 {
     public sealed class CommandVisibility : INotifyPropertyChanged
     {
-        public CommandVisibility(string path, bool hidden, bool extended, bool canChangeExtended, string? position)
+        public CommandVisibility(string path, bool hidden, bool extended, bool canChangeExtended, string? position, bool isWindowsVerb = false)
         {
             Path = path;
+            IsWindowsVerb = isWindowsVerb;
             OriginalHidden = IsHidden = hidden;
             OriginalExtended = IsExtended = extended;
             CanChangeExtended = canChangeExtended;
@@ -14,6 +15,7 @@ namespace ShellEd
         }
 
         public string Path { get; }
+        public bool IsWindowsVerb { get; }
         public bool OriginalHidden { get; internal set; }
         public bool OriginalExtended { get; internal set; }
         public string? OriginalPosition { get; internal set; }

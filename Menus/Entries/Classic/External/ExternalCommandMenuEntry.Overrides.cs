@@ -156,13 +156,26 @@ namespace ShellEd
                     return;
                 }
 
-                foreach (string scope in GetMenuScopes(mode, desktop, extension))
+                var scopes = GetMenuScopes(mode, desktop, extension).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+                var verbs = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+                foreach (string scope in scopes)
                 {
-                    AttachScope(entries, scope, global, extended);
+                    using var shell = Registry.ClassesRoot.OpenSubKey(scope + @"\shell");
+                    if (shell == null) continue;
+                    foreach (string verb in shell.GetSubKeyNames())
+                    {
+                        verbs.TryGetValue(verb, out int count);
+                        verbs[verb] = count + 1;
+                    }
+                }
+
+                foreach (string scope in scopes)
+                {
+                    AttachScope(entries, scope, global, extended, verbs);
                 }
             }
 
-            private void AttachScope(IList<MenuEntry> entries, string scope, bool global, bool extended)
+            private void AttachScope(IList<MenuEntry> entries, string scope, bool global, bool extended, Dictionary<string, int> verbs)
             {
                 string path = scope + @"\shell";
                 using var shell = Registry.ClassesRoot.OpenSubKey(path);
@@ -181,9 +194,20 @@ namespace ShellEd
                     }
 
                     using var target = Target(global).OpenSubKey(@"Software\Classes\" + relative);
-                    bool hidden = target?.GetValue(Marker) is 1 && target.GetValue(Disabled) is "";
-                    var entry = entries.FirstOrDefault(e => e is WindowsMenuEntry && !e.IsSeparator
-                        && string.Equals(e.Verb, verb, StringComparison.OrdinalIgnoreCase));
+                    bool windowsHidden = target?.GetValue(Marker) is 2 && target.GetValue("ProgrammaticAccessOnly") != null;
+                    bool hidden = windowsHidden || (target?.GetValue(Marker) is 1 && target.GetValue(Disabled) is "");
+                    if (verbs[verb] != 1)
+                    {
+                        continue;
+                    }
+
+                    var matches = entries.Where(e => e is WindowsMenuEntry && !e.IsSeparator
+                        && string.Equals(e.Verb, verb, StringComparison.OrdinalIgnoreCase)).ToList();
+                    if (matches.Count > 1)
+                    {
+                        continue;
+                    }
+                    var entry = matches.SingleOrDefault();
                     if (hidden && entry == null)
                     {
                         string? name = key.GetValue("MUIVerb") as string ?? key.GetValue("") as string;
@@ -197,15 +221,17 @@ namespace ShellEd
                         continue;
                     }
 
+                    bool windowsVerb = windowsHidden || (!hidden && !IsExternalVerb(key) && WindowsMenuEntry.IsRegisteredVerb(key));
                     if (!hidden)
                     {
-                        bool registered = IsExternalVerb(key);
+                        bool registered = IsExternalVerb(key) || windowsVerb;
                         if (!registered || (target != null && target.GetValue(OverrideMarker) is not 1)
                             || target?.GetValue(Marker) != null || entry.IsDefault || entry.IsMenu
-                            || verb.Equals("open", StringComparison.OrdinalIgnoreCase)
-                            || verb.Equals(shell.GetValue("") as string, StringComparison.OrdinalIgnoreCase)
+                            || (windowsVerb && !WindowsMenuEntry.CanManageVerb(entry, verb, shell.GetValue("") as string))
+                            || (!windowsVerb && (verb.Equals("open", StringComparison.OrdinalIgnoreCase)
+                                || verb.Equals(shell.GetValue("") as string, StringComparison.OrdinalIgnoreCase)))
                             || key.GetValue(Disabled) != null || key.GetValue("ProgrammaticAccessOnly") != null
-                            || (global && target == null))
+                            || (global && target == null) || (windowsVerb && target != null))
                         {
                             continue;
                         }
@@ -217,8 +243,14 @@ namespace ShellEd
                         using var other = Target(!global).OpenSubKey(@"Software\Classes\" + relative);
                         bool canChangeExtended = other?.GetValue("Extended") == null;
                         setting = new CommandVisibility(relative, hidden, key.GetValue("Extended") != null,
-                            canChangeExtended, target?.GetValue("Position") as string);
+                            !windowsVerb && canChangeExtended, target?.GetValue("Position") as string, windowsVerb);
                         settings.Add(relative, setting);
+                    }
+                    if (setting.IsWindowsVerb)
+                    {
+                        entry.VisibilitySetting = setting;
+                        entry.IsExtended = setting.IsExtended;
+                        continue;
                     }
                     var external = new ExternalCommandMenuEntry(entry, setting);
                     entries[entries.IndexOf(entry)] = external;
@@ -231,11 +263,48 @@ namespace ShellEd
 
             internal void Reset() => settings.Clear();
 
+            private static void SaveWindowsVisibility(CommandVisibility setting)
+            {
+                string path = @"Software\Classes\" + setting.Path;
+                using var source = Registry.ClassesRoot.OpenSubKey(setting.Path);
+                using var existing = Registry.CurrentUser.OpenSubKey(path, true);
+                bool owned = existing?.GetValue(Marker) is 2 && existing.GetValue("ProgrammaticAccessOnly") is string;
+                if (source == null || !WindowsMenuEntry.IsRegisteredVerb(source) || owned != setting.OriginalHidden
+                    || (existing != null && !owned) || (!owned && source.GetValue("ProgrammaticAccessOnly") != null))
+                {
+                    throw new InvalidOperationException("La entrada de Windows ha cambiado. Restablece los cambios e inténtalo de nuevo.");
+                }
+
+                if (setting.IsHidden)
+                {
+                    using var key = Registry.CurrentUser.CreateSubKey(path);
+                    key.SetValue(Marker, 2, RegistryValueKind.DWord);
+                    key.SetValue("ProgrammaticAccessOnly", string.Empty, RegistryValueKind.String);
+                }
+                else if (owned)
+                {
+                    existing.DeleteValue("ProgrammaticAccessOnly", false);
+                    existing.DeleteValue(Marker, false);
+                    if (existing.ValueCount == 0 && existing.SubKeyCount == 0)
+                    {
+                        existing.Dispose();
+                        Registry.CurrentUser.DeleteSubKey(path, false);
+                    }
+                }
+                setting.OriginalHidden = setting.IsHidden;
+            }
+
             internal bool Save()
             {
                 bool changed = false;
                 foreach (var setting in settings.Values.Where(s => s.Changed))
                 {
+                    if (setting.IsWindowsVerb)
+                    {
+                        SaveWindowsVisibility(setting);
+                        changed = true;
+                        continue;
+                    }
                     string path = @"Software\Classes\" + setting.Path;
                     using var source = Registry.ClassesRoot.OpenSubKey(setting.Path);
                     using var existing = Registry.CurrentUser.OpenSubKey(path, true);

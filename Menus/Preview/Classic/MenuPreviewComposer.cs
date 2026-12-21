@@ -38,13 +38,12 @@ namespace ShellEd
             {
                 foreach (MenuEntry shellEntry in shellGroups[groupIndex])
                 {
-                    string shellName = NormalizeMenuName(shellEntry.Name);
-                    MenuEntry match = editableEntries.FirstOrDefault(entry =>
-                        !entry.IsSeparator && !matchedEditableEntries.Contains(entry)
-                        && ResolvedNamesMatch(shellName, entry.RegistryMetadata))
-                        ?? editableEntries.FirstOrDefault(entry =>
-                            !entry.IsSeparator && !matchedEditableEntries.Contains(entry)
-                            && NamesMatch(shellName, entry.Name, entry.RegistryMetadata));
+                    var matches = string.IsNullOrWhiteSpace(shellEntry.Verb)
+                        ? new List<MenuEntry>()
+                        : editableEntries.Where(entry => !entry.IsSeparator && !matchedEditableEntries.Contains(entry)
+                            && entry.RegistryMetadata?.Locations.Any(location =>
+                                string.Equals(location.KeyName, shellEntry.Verb, StringComparison.OrdinalIgnoreCase)) == true).ToList();
+                    MenuEntry match = matches.Count == 1 ? matches[0] : null;
                     if (match != null)
                     {
                         if (!match.IsIconExplicitlyCleared)
@@ -137,27 +136,5 @@ namespace ShellEd
             return result;
         }
 
-        private static bool ResolvedNamesMatch(string shellName, MenuEntryRegistryMetadata metadata)
-        {
-            return metadata?.Locations.Any(location =>
-                String.Equals(shellName, NormalizeMenuName(location.ResolvedOriginalName), StringComparison.OrdinalIgnoreCase)) == true;
-        }
-
-        private static bool NamesMatch(string shellName, string entryName, MenuEntryRegistryMetadata metadata)
-        {
-            string normalizedShellName = NormalizeMenuName(shellName);
-            if (normalizedShellName.Equals(NormalizeMenuName(entryName), StringComparison.OrdinalIgnoreCase))
-            {
-                return true;
-            }
-
-            return metadata?.Locations.Any(location =>
-                normalizedShellName.Equals(NormalizeMenuName(location.ResolvedOriginalName), StringComparison.OrdinalIgnoreCase)) == true;
-        }
-
-        private static string NormalizeMenuName(string name)
-        {
-            return (name ?? String.Empty).Replace("&", String.Empty).Trim();
-        }
     }
 }
