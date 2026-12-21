@@ -43,7 +43,7 @@
             </ListBox.ItemContainerStyle>
             <ListBox.ItemTemplate>
                 <DataTemplate DataType="{x:Type local:MenuEntry}">
-                    <Grid>
+                    <Grid x:Name="RowContainer">
                         <Grid.Style>
                             <Style TargetType="Grid">
                                 <Setter Property="Height" Value="26" />
@@ -62,7 +62,7 @@
                                    Visibility="{Binding ShowIcons, RelativeSource={RelativeSource AncestorType={x:Type local:MenuPreviewControl}}, Converter={StaticResource BooleanToVisibilityConverter}}" />
                             <TextBlock DockPanel.Dock="Right" Text="Oculta" FontSize="10" Margin="4,0" VerticalAlignment="Center"
                                        Visibility="{Binding VisibilitySetting.IsHidden, FallbackValue=Collapsed, Converter={StaticResource BooleanToVisibilityConverter}}" />
-                            <TextBlock x:Name="ExtendedTag" DockPanel.Dock="Right" Text="Mayús" FontSize="9" Foreground="#4F7093" Margin="4,0,3,0" VerticalAlignment="Center" Visibility="Collapsed" />
+                            <TextBlock x:Name="ExtendedTag" DockPanel.Dock="Right" Text="Mayús" FontSize="9" Foreground="#624600" Margin="4,0,3,0" VerticalAlignment="Center" Visibility="Collapsed" />
                             <TextBlock DockPanel.Dock="Right" Text="{Binding ShortcutText}" Margin="12,0,7,0" Foreground="#666B73" VerticalAlignment="Center" />
                             <TextBlock DockPanel.Dock="Right" Text="›" Margin="12,0,7,0" Foreground="#666B73" FontSize="16" VerticalAlignment="Center">
                                 <TextBlock.Style>
@@ -88,10 +88,11 @@
                     <DataTemplate.Triggers>
                         <DataTrigger Binding="{Binding IsExtended}" Value="True">
                             <Setter TargetName="ExtendedTag" Property="Visibility" Value="Visible" />
-                            <Setter TargetName="EntryName" Property="Foreground" Value="#1F4F82" />
+                            <Setter TargetName="RowContainer" Property="Background" Value="#FFD54F" />
                             <Setter TargetName="EntryName" Property="FontStyle" Value="Italic" />
                         </DataTrigger>
                         <DataTrigger Binding="{Binding VisibilitySetting.IsExtended}" Value="True">
+                            <Setter TargetName="RowContainer" Property="Background" Value="#FFD54F" />
                             <Setter TargetName="ExtendedTag" Property="Visibility" Value="Visible" />
                             <Setter TargetName="EntryName" Property="FontStyle" Value="Italic" />
                         </DataTrigger>
@@ -119,6 +120,12 @@
                             </MultiDataTrigger.Conditions>
                             <Setter TargetName="DropLineBottom" Property="Visibility" Value="Visible" />
                         </MultiDataTrigger>
+                        <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType={x:Type ListBoxItem}}}" Value="True">
+                            <Setter TargetName="MenuRow" Property="Opacity" Value="1" />
+                            <Setter TargetName="RowContainer" Property="Background" Value="{DynamicResource {x:Static SystemColors.HighlightBrushKey}}" />
+                            <Setter TargetName="EntryName" Property="Foreground" Value="{DynamicResource {x:Static SystemColors.HighlightTextBrushKey}}" />
+                            <Setter TargetName="ExtendedTag" Property="Foreground" Value="{DynamicResource {x:Static SystemColors.HighlightTextBrushKey}}" />
+                        </DataTrigger>
                     </DataTemplate.Triggers>
                 </DataTemplate>
             </ListBox.ItemTemplate>

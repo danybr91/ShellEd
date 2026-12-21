@@ -37,6 +37,12 @@ namespace ShellEd
 
         private void MainWindow_PreviewKeyDown(object sender, KeyEventArgs e)
         {
+            if ((e.Key == Key.LeftShift || e.Key == Key.RightShift) && !e.IsRepeat && IsClassicMenu
+                && Keyboard.FocusedElement is not TextBoxBase && Keyboard.FocusedElement is not PasswordBox)
+            {
+                SetExtendedPreview(!showExtendedEntries);
+            }
+
             if ((Keyboard.Modifiers & ModifierKeys.Control) == 0)
             {
                 return;
@@ -98,22 +104,23 @@ namespace ShellEd
             RefreshPreviewMenu();
         }
 
+        private void MenuPresentation_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is RadioButton button) SetMenuPresentation((string)button.Tag == "Modern");
+        }
+
         private void RefreshPreview_Click(object sender, RoutedEventArgs e)
         {
+            if (IsModernMenu) modernCatalogTask = null;
             RefreshPreviewMenu();
         }
 
-        private void ExtendedPreview_Click(object sender, RoutedEventArgs e)
+        private void SetExtendedPreview(bool show)
         {
-            ToggleButton toggleButton = sender as ToggleButton;
-            if (toggleButton == null)
-            {
-                return;
-            }
-
-            showExtendedEntries = toggleButton.IsChecked == true;
+            if (showExtendedEntries == show) return;
+            showExtendedEntries = show;
             OnPropertyChanged(nameof(ShowExtendedEntries));
-            RefreshPreviewMenu();
+            if (IsClassicMenu) PreviewMenuEntries.Refresh();
         }
 
         private void MainWindow_Closing(object sender, CancelEventArgs e)
@@ -127,6 +134,7 @@ namespace ShellEd
         private void MainWindow_Closed(object sender, EventArgs e)
         {
             ++previewRequestId;
+            modernCatalogCancellation.Cancel();
         }
 
         private void RunAsAdministrator_Click(object sender, RoutedEventArgs e)
@@ -305,7 +313,7 @@ namespace ShellEd
                 return;
             }
 
-            IList<MenuEntry> visibleEntries = sourceCollection.Where(IsPreviewEntryVisible).ToList();
+            IList<MenuEntry> visibleEntries = sourceCollection.Where(IsEntryShownForOrdering).ToList();
             int sourceIndex = visibleEntries.IndexOf(e.Source);
             int targetIndex = visibleEntries.IndexOf(e.Target);
             if (sourceIndex >= 0 && targetIndex >= 0 && sourceIndex != targetIndex)
@@ -504,6 +512,21 @@ namespace ShellEd
 
         private void Remove_Click(object sender, RoutedEventArgs e)
         {
+            isUpdatingEntry = true;
+            isRemovingEntry = true;
+            try
+            {
+                RemoveSelectedEntry();
+            }
+            finally
+            {
+                isRemovingEntry = false;
+                isUpdatingEntry = false;
+            }
+        }
+
+        private void RemoveSelectedEntry()
+        {
             if (SelectedEntry == null)
             {
                 return;
@@ -519,21 +542,6 @@ namespace ShellEd
             }
             GetEditableEntries(removed).Remove(removed);
             SynchronizeSharedEntry(removed, null);
-        {
-            isUpdatingEntry = true;
-            isRemovingEntry = true;
-            try
-            {
-                RemoveSelectedEntry();
-            }
-            finally
-            {
-                isRemovingEntry = false;
-                isUpdatingEntry = false;
-            }
-        }
-
-        private void RemoveSelectedEntry()
             EntryPlacementSnapshot after = CaptureEntryPlacementSnapshot(removed, removed.IsExtended);
             List<OriginalChildrenSnapshot> originalChildrenAfter = parent == null ? null : CaptureOriginalChildren(parent);
             SelectedEntry = null;
@@ -627,7 +635,20 @@ namespace ShellEd
             StatusText = "Cambios restablecidos desde el Registro. No se modificó el Registro.";
         }
 
-        private void ClassicHandlers_Click(object sender, RoutedEventArgs e)
+        private void Extensions_Click(object sender, RoutedEventArgs e)
+        {
+            if (IsModernMenu)
+            {
+                var dialog = new ModernHandlersDialog(extendedBaseMode, isDesktopContext,
+                    GetModernPreviewExtension(), GetModernCatalogAsync()) { Owner = this };
+                dialog.ShowDialog();
+                return;
+            }
+
+            ShowClassicHandlers();
+        }
+
+        private void ShowClassicHandlers()
         {
             try
             {
@@ -660,8 +681,14 @@ namespace ShellEd
             }
 
             bool previous = setting.IsExtended;
-            entry.SetExtended(!previous);
-            undoRedoService.Record(() => entry.SetExtended(previous), () => entry.SetExtended(!previous));
+            void Apply(bool extended)
+            {
+                entry.SetExtended(extended);
+                PreviewMenuEntries.Refresh();
+            }
+
+            Apply(!previous);
+            undoRedoService.Record(() => Apply(previous), () => Apply(!previous));
         }
 
         private void AssociationPosition_Click(object sender, RoutedEventArgs e)
@@ -681,7 +708,7 @@ namespace ShellEd
 
         private void ToggleVisibility_Click(object sender, RoutedEventArgs e)
         {
-            var entry = SelectedEntry as ExternalCommandMenuEntry;
+            var entry = SelectedEntry;
             var setting = entry?.VisibilitySetting;
             if (setting == null || !entry!.CanShowHide)
             {
@@ -689,8 +716,8 @@ namespace ShellEd
             }
 
             bool previous = setting.IsHidden;
-            entry.SetHidden(!previous);
-            undoRedoService.Record(() => entry.SetHidden(previous), () => entry.SetHidden(!previous));
+            setting.SetHidden(!previous);
+            undoRedoService.Record(() => setting.SetHidden(previous), () => setting.SetHidden(!previous));
         }
 
         private void Save_Click(object sender, RoutedEventArgs e)

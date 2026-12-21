@@ -43,11 +43,6 @@
                             <Trigger Property="IsMouseOver" Value="True">
                                 <Setter TargetName="ButtonBorder" Property="Background" Value="#EAF2FF" />
                             </Trigger>
-                            <Trigger Property="IsChecked" Value="True">
-                                <Setter TargetName="ButtonBorder" Property="Background" Value="#1F4F82" />
-                                <Setter TargetName="ButtonBorder" Property="BorderBrush" Value="#1F4F82" />
-                                <Setter Property="Foreground" Value="White" />
-                            </Trigger>
                             <Trigger Property="IsEnabled" Value="False">
                                 <Setter Property="Opacity" Value="0.5" />
                             </Trigger>
@@ -55,6 +50,13 @@
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>
+            <Style.Triggers>
+                <Trigger Property="IsChecked" Value="True">
+                    <Setter Property="Background" Value="#1F4F82" />
+                    <Setter Property="BorderBrush" Value="#1F4F82" />
+                    <Setter Property="Foreground" Value="White" />
+                </Trigger>
+            </Style.Triggers>
         </Style>
         <Style TargetType="ListBoxItem">
             <Setter Property="Padding" Value="5,3" />
@@ -108,7 +110,6 @@
                             <TextBlock Text="{Binding AdministratorButtonText}" />
                         </StackPanel>
                     </Button>
-                    <Button Content="Extensiones clásicas" Click="ClassicHandlers_Click" />
                     <Button Content="Configuración" Click="Settings_Click" />
                     <Button Content="Ver registro" Click="OpenRegistry_Click" />
                     <Button Content="Acerca de" Click="About_Click" />
@@ -134,29 +135,57 @@
                         <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
-                    <TextBlock Text="Vista previa de menú" FontSize="15" FontWeight="SemiBold" Foreground="{StaticResource Ink}"
+                    <TextBlock Text="Vista previa" FontSize="15" FontWeight="SemiBold" Foreground="{StaticResource Ink}"
                                VerticalAlignment="Center" ToolTip="{Binding PreviewHeading}" />
-                    <ToggleButton Grid.Column="1" IsChecked="{Binding ShowExtendedEntries, Mode=OneWay}"
-                                  Click="ExtendedPreview_Click" Height="28" Padding="8,0" Margin="0,0,6,0"
-                                  Content="Extendidas" ToolTip="Mostrar u ocultar las entradas del menú extendido"
-                                  AutomationProperties.Name="Mostrar entradas extendidas">
-                        <ToggleButton.Style>
-                            <Style TargetType="ToggleButton">
-                                <Setter Property="Background" Value="White" />
-                                <Setter Property="BorderBrush" Value="{StaticResource Line}" />
-                                <Setter Property="BorderThickness" Value="1" />
-                                <Setter Property="Foreground" Value="{StaticResource Ink}" />
-                                <Setter Property="Cursor" Value="Hand" />
-                                <Style.Triggers>
-                                    <Trigger Property="IsChecked" Value="True">
-                                        <Setter Property="Background" Value="#1F4F82" />
-                                        <Setter Property="BorderBrush" Value="#1F4F82" />
-                                        <Setter Property="Foreground" Value="White" />
-                                    </Trigger>
-                                </Style.Triggers>
-                            </Style>
-                        </ToggleButton.Style>
-                    </ToggleButton>
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" Margin="0,0,6,0">
+                        <RadioButton GroupName="MenuPresentation"
+                                     IsChecked="{Binding IsClassicMenu, Mode=OneWay}" Click="MenuPresentation_Click"
+                                     Tag="Classic" Height="28" Padding="7,0" Margin="0">
+                            <RadioButton.Style>
+                                <Style TargetType="RadioButton" BasedOn="{StaticResource ModeSelectorRadio}">
+                                    <Style.Triggers>
+                                        <MultiDataTrigger>
+                                            <MultiDataTrigger.Conditions>
+                                                <Condition Binding="{Binding IsClassicMenu}" Value="True" />
+                                                <Condition Binding="{Binding ShowExtendedEntries}" Value="True" />
+                                            </MultiDataTrigger.Conditions>
+                                            <Setter Property="Background" Value="#FFD54F" />
+                                            <Setter Property="BorderBrush" Value="#C28B00" />
+                                            <Setter Property="Foreground" Value="#392900" />
+                                        </MultiDataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </RadioButton.Style>
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="&#xE8FD;" FontFamily="Segoe MDL2 Assets" FontSize="14" Margin="0,0,5,0" />
+                                <TextBlock>
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="Text" Value="Clásico" />
+                                            <Style.Triggers>
+                                                <MultiDataTrigger>
+                                                    <MultiDataTrigger.Conditions>
+                                                        <Condition Binding="{Binding ShowExtendedEntries}" Value="True" />
+                                                        <Condition Binding="{Binding IsClassicMenu}" Value="True" />
+                                                    </MultiDataTrigger.Conditions>
+                                                    <Setter Property="Text" Value="Clásico+" />
+                                                </MultiDataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                            </StackPanel>
+                        </RadioButton>
+                        <RadioButton GroupName="MenuPresentation" Style="{StaticResource ModeSelectorRadio}"
+                                     IsChecked="{Binding IsModernMenu, Mode=OneWay}" Click="MenuPresentation_Click"
+                                     Tag="Modern" Height="28" Padding="7,0" Margin="-1,0,0,0"
+                                     Visibility="{Binding SupportsModernMenu, Converter={StaticResource BooleanToVisibilityConverter}}">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="&#xE8A9;" FontFamily="Segoe MDL2 Assets" FontSize="14" Margin="0,0,5,0" />
+                                <TextBlock Text="Moderno" />
+                            </StackPanel>
+                        </RadioButton>
+                    </StackPanel>
                     <Button Grid.Column="2" Click="RefreshPreview_Click" Height="28" Padding="8,0" Margin="0"
                             ToolTip="Actualizar la vista previa del menú actual" AutomationProperties.Name="Refrescar vista previa">
                         <StackPanel Orientation="Horizontal">
@@ -170,9 +199,13 @@
                                               ItemsSource="{Binding PreviewMenuEntries}"
                                               SelectedItem="{Binding SelectedEntry, Mode=TwoWay}"
                                               ShowIcons="{Binding ShowPreviewIcons}"
+                                              Visibility="{Binding IsClassicMenu, Converter={StaticResource BooleanToVisibilityConverter}}"
                                               HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
                                               EntryActivated="PreviewMenuControl_EntryActivated"
                                               MoveRequested="PreviewMenuControl_MoveRequested" />
+                    <local:ModernMenuPreviewControl ItemsSource="{Binding ModernPreviewEntries}"
+                                                    ShowItemActions="{Binding ShowModernItemActions}"
+                                                    Visibility="{Binding IsModernMenu, Converter={StaticResource BooleanToVisibilityConverter}}" />
                     <Border Background="#EFFFFFFF" Panel.ZIndex="1"
                             Visibility="{Binding IsPreviewLoading, Converter={StaticResource BooleanToVisibilityConverter}}">
                         <StackPanel Width="180" HorizontalAlignment="Center" VerticalAlignment="Center">
@@ -211,6 +244,12 @@
                         </Button>
                     </StackPanel>
                     <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button Click="Extensions_Click" Height="28" Padding="8,0" Margin="0,0,6,0">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <TextBlock Text="&#xEA86;" FontFamily="Segoe MDL2 Assets" FontSize="16" VerticalAlignment="Center" />
+                                <TextBlock Text="Extensiones" Margin="6,0,0,0" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
                         <Button x:Name="AddEntryButton" Click="AddEntryButton_Click"
                                 Height="28" Padding="8,0" Margin="0"
                                 ToolTip="Crear un comando o menú" AutomationProperties.Name="Nuevo elemento">
@@ -235,20 +274,14 @@
                     <RadioButton x:Name="FileContextRadio" Tag="File" GroupName="ContextMode" IsChecked="True" Click="ContextMode_Click" Style="{StaticResource ModeSelectorRadio}"
                                  AutomationProperties.Name="Archivo">
                         <StackPanel Orientation="Horizontal">
-                            <Viewbox Width="16" Height="16" Margin="0,0,7,0">
-                                <Path Data="M4,1 H11 L16,6 V19 H4 Z M11,1 V6 H16 M7,10 H13 M7,13 H13 M7,16 H11"
-                                      Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" StrokeThickness="1.5" />
-                            </Viewbox>
+                            <TextBlock Text="&#xE8A5;" FontFamily="Segoe MDL2 Assets" FontSize="16" VerticalAlignment="Center" Margin="0,0,7,0" />
                             <TextBlock Text="Archivo" VerticalAlignment="Center" />
                         </StackPanel>
                     </RadioButton>
                     <RadioButton x:Name="FolderContextRadio" Tag="Folder" GroupName="ContextMode" Click="ContextMode_Click" Style="{StaticResource ModeSelectorRadio}"
                                  AutomationProperties.Name="Carpeta">
                         <StackPanel Orientation="Horizontal">
-                            <Viewbox Width="16" Height="16" Margin="0,0,7,0">
-                                <Path Data="M2,5 H7 L9,7 H18 V18 H2 Z M2,5 V3 H7 L9,5"
-                                      Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" StrokeThickness="1.5" />
-                            </Viewbox>
+                            <TextBlock Text="&#xE8B7;" FontFamily="Segoe MDL2 Assets" FontSize="16" VerticalAlignment="Center" Margin="0,0,7,0" />
                             <TextBlock Text="Carpeta" VerticalAlignment="Center" />
                         </StackPanel>
                     </RadioButton>
@@ -256,11 +289,7 @@
                                  Style="{StaticResource ModeSelectorRadio}" ToolTip="Menú contextual del Escritorio"
                                  AutomationProperties.Name="Escritorio">
                         <StackPanel Orientation="Horizontal">
-                            <Viewbox Width="16" Height="16" Margin="0,0,7,0">
-                                <Path Data="M2,2 H18 V13 H2 Z M10,13 V17 M6,17 H14"
-                                      Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}"
-                                      StrokeThickness="1.5" />
-                            </Viewbox>
+                            <TextBlock Text="&#xE7F4;" FontFamily="Segoe MDL2 Assets" FontSize="16" VerticalAlignment="Center" Margin="0,0,7,0" />
                             <TextBlock Text="Escritorio" VerticalAlignment="Center" />
                         </StackPanel>
                     </RadioButton>
@@ -285,10 +314,7 @@
                                 <Button DockPanel.Dock="Right" Click="ChoosePreviewFile_Click" Width="34" Padding="6,0"
                                         Margin="0" Background="Transparent" BorderThickness="0"
                                         ToolTip="{Binding PreviewFilePath}" AutomationProperties.Name="Elegir archivo de muestra">
-                                    <Viewbox Width="16" Height="16">
-                                        <Path Data="M2,5 H7 L9,7 H18 V18 H2 Z M2,5 V3 H7 L9,5"
-                                              Stroke="#505761" StrokeThickness="1.5" />
-                                    </Viewbox>
+                                    <TextBlock Text="&#xE8B7;" FontFamily="Segoe MDL2 Assets" FontSize="16" VerticalAlignment="Center" Foreground="#505761" />
                                 </Button>
                                 <TextBox x:Name="PreviewExtensionBox" Text="{Binding PreviewExtension, UpdateSourceTrigger=PropertyChanged}"
                                          IsEnabled="{Binding IsExtensionFilePreview}" VerticalContentAlignment="Center"
@@ -318,10 +344,7 @@
                                 <Button DockPanel.Dock="Right" Click="ChoosePreviewFolder_Click" Width="34" Padding="6,0"
                                         Margin="0" Background="Transparent" BorderThickness="0"
                                         ToolTip="{Binding PreviewFolderPath}" AutomationProperties.Name="Elegir carpeta para la vista previa">
-                                    <Viewbox Width="16" Height="16">
-                                        <Path Data="M2,5 H7 L9,7 H18 V18 H2 Z M2,5 V3 H7 L9,5"
-                                              Stroke="#505761" StrokeThickness="1.5" />
-                                    </Viewbox>
+                                    <TextBlock Text="&#xE8B7;" FontFamily="Segoe MDL2 Assets" FontSize="16" VerticalAlignment="Center" Foreground="#505761" />
                                 </Button>
                                 <TextBox Text="{Binding PreviewFolderName, Mode=OneWay}" IsReadOnly="True"
                                          VerticalContentAlignment="Center" Padding="6,3" Margin="0" FontSize="12"
@@ -415,19 +438,30 @@
                                     </Style.Triggers>
                                 </Style>
                             </StackPanel.Style>
-                            <CheckBox Content="Extendida (solo con Mayús)" HorizontalAlignment="Center"
-                                      IsChecked="{Binding SelectedEntry.VisibilitySetting.IsExtended, Mode=OneWay}"
-                                      IsEnabled="{Binding SelectedEntry.VisibilitySetting.CanChangeExtended}"
-                                      Click="ToggleAssociationExtended_Click" />
-                            <TextBlock Text="Posición en el menú" Margin="0,16,0,5" FontWeight="SemiBold" />
-                            <UniformGrid Columns="3">
-                                <RadioButton Content="Arriba" Tag="Top" Style="{StaticResource ModeSelectorRadio}"
-                                             IsChecked="{Binding SelectedEntry.VisibilitySetting.AtTop, Mode=OneWay}" Click="AssociationPosition_Click" />
-                                <RadioButton Content="Predeterminada" Style="{StaticResource ModeSelectorRadio}"
-                                             IsChecked="{Binding SelectedEntry.VisibilitySetting.Automatic, Mode=OneWay}" Click="AssociationPosition_Click" />
-                                <RadioButton Content="Abajo" Tag="Bottom" Style="{StaticResource ModeSelectorRadio}"
-                                             IsChecked="{Binding SelectedEntry.VisibilitySetting.AtBottom, Mode=OneWay}" Click="AssociationPosition_Click" />
-                            </UniformGrid>
+                            <StackPanel>
+                                <StackPanel.Style>
+                                    <Style TargetType="StackPanel">
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding SelectedEntry.CanMove}" Value="False">
+                                                <Setter Property="Visibility" Value="Collapsed" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </StackPanel.Style>
+                                <CheckBox Content="Extendida (solo con Mayús)" HorizontalAlignment="Center"
+                                          IsChecked="{Binding SelectedEntry.VisibilitySetting.IsExtended, Mode=OneWay}"
+                                          IsEnabled="{Binding SelectedEntry.VisibilitySetting.CanChangeExtended}"
+                                          Click="ToggleAssociationExtended_Click" />
+                                <TextBlock Text="Posición en el menú" Margin="0,16,0,5" FontWeight="SemiBold" />
+                                <UniformGrid Columns="3">
+                                    <RadioButton Content="Arriba" Tag="Top" Style="{StaticResource ModeSelectorRadio}"
+                                                 IsChecked="{Binding SelectedEntry.VisibilitySetting.AtTop, Mode=OneWay}" Click="AssociationPosition_Click" />
+                                    <RadioButton Content="Predeterminada" Style="{StaticResource ModeSelectorRadio}"
+                                                 IsChecked="{Binding SelectedEntry.VisibilitySetting.Automatic, Mode=OneWay}" Click="AssociationPosition_Click" />
+                                    <RadioButton Content="Abajo" Tag="Bottom" Style="{StaticResource ModeSelectorRadio}"
+                                                 IsChecked="{Binding SelectedEntry.VisibilitySetting.AtBottom, Mode=OneWay}" Click="AssociationPosition_Click" />
+                                </UniformGrid>
+                            </StackPanel>
                             <Button HorizontalAlignment="Center" Margin="0,14,0,0" Padding="12,6" Click="ToggleVisibility_Click">
                                 <Button.Style>
                                     <Style TargetType="Button">
@@ -459,7 +493,12 @@
                         <TextBox Text="{Binding SelectedEntry.Name, UpdateSourceTrigger=PropertyChanged}" Margin="0,4,0,12" Padding="8,6"
                                  LostKeyboardFocus="EditorTextBox_LostKeyboardFocus" />
 
-                        <TextBlock Text="Visibilidad" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource Ink}" />
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="Visibilidad" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource Ink}" />
+                            <TextBlock Text=" (Mayús para alternar " FontSize="12" Foreground="{StaticResource Muted}" />
+                            <TextBlock Text="⇧" FontSize="13" Foreground="{StaticResource Muted}" />
+                            <TextBlock Text=")" FontSize="12" Foreground="{StaticResource Muted}" />
+                        </StackPanel>
                         <UniformGrid Columns="2" Margin="0,4,0,12">
                             <RadioButton x:Name="NormalEntryRadio" Content="Normal" Tag="Normal"
                                          GroupName="EntryVisibility" IsEnabled="{Binding CanToggleExtendedEntry}"
@@ -489,10 +528,7 @@
                                         <Button DockPanel.Dock="Right" Click="BrowseExecutable_Click" Width="34" Padding="6,0"
                                                 Margin="0" Background="Transparent" BorderThickness="0"
                                                 ToolTip="Seleccionar ejecutable" AutomationProperties.Name="Examinar ejecutable">
-                                            <Viewbox Width="16" Height="16">
-                                                <Path Data="M2,5 H7 L9,7 H18 V18 H2 Z M2,5 V3 H7 L9,5"
-                                                      Stroke="#505761" StrokeThickness="1.5" />
-                                            </Viewbox>
+                                            <TextBlock Text="&#xE8B7;" FontFamily="Segoe MDL2 Assets" FontSize="16" VerticalAlignment="Center" Foreground="#505761" />
                                         </Button>
                                         <local:CommandSyntaxTextBox Text="{Binding SelectedEntry.Executable, UpdateSourceTrigger=PropertyChanged}"
                                                                     ExecutableText="{Binding SelectedEntry.Executable}"
@@ -562,10 +598,7 @@
                                     <Button DockPanel.Dock="Right" Click="BrowseIcon_Click" Width="34" Padding="6,0"
                                             Margin="0" Background="Transparent" BorderThickness="0"
                                             ToolTip="Seleccionar icono" AutomationProperties.Name="Examinar icono">
-                                        <Viewbox Width="16" Height="16">
-                                            <Path Data="M2,5 H7 L9,7 H18 V18 H2 Z M2,5 V3 H7 L9,5"
-                                                  Stroke="#505761" StrokeThickness="1.5" />
-                                        </Viewbox>
+                                        <TextBlock Text="&#xE8B7;" FontFamily="Segoe MDL2 Assets" FontSize="16" VerticalAlignment="Center" Foreground="#505761" />
                                     </Button>
                                     <TextBox Text="{Binding SelectedEntry.Icon, UpdateSourceTrigger=PropertyChanged}"
                                              Padding="8,6" BorderThickness="0" Background="Transparent"

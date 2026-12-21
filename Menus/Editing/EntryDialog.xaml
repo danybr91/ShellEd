@@ -34,10 +34,7 @@
                                     <Button DockPanel.Dock="Right" Click="BrowseExecutable_Click" Width="34" Padding="6,0"
                                             Margin="0" Background="Transparent" BorderThickness="0"
                                             ToolTip="Seleccionar ejecutable" AutomationProperties.Name="Examinar ejecutable">
-                                        <Viewbox Width="16" Height="16">
-                                            <Path Data="M2,5 H7 L9,7 H18 V18 H2 Z M2,5 V3 H7 L9,5"
-                                                  Stroke="#505761" StrokeThickness="1.5" />
-                                        </Viewbox>
+                                        <TextBlock Text="&#xE8B7;" FontFamily="Segoe MDL2 Assets" FontSize="16" VerticalAlignment="Center" Foreground="#505761" />
                                     </Button>
                                     <local:CommandSyntaxTextBox x:Name="ExecutableBox"
                                                                 Text="{Binding Draft.Executable, UpdateSourceTrigger=PropertyChanged}"
@@ -110,10 +107,7 @@
                                 <Button DockPanel.Dock="Right" Click="BrowseIcon_Click" Width="34" Padding="6,0"
                                         Margin="0" Background="Transparent" BorderThickness="0"
                                         ToolTip="Seleccionar icono" AutomationProperties.Name="Examinar icono">
-                                    <Viewbox Width="16" Height="16">
-                                        <Path Data="M2,5 H7 L9,7 H18 V18 H2 Z M2,5 V3 H7 L9,5"
-                                              Stroke="#505761" StrokeThickness="1.5" />
-                                    </Viewbox>
+                                    <TextBlock Text="&#xE8B7;" FontFamily="Segoe MDL2 Assets" FontSize="16" VerticalAlignment="Center" Foreground="#505761" />
                                 </Button>
                                 <TextBox x:Name="IconBox" Text="{Binding Draft.Icon, UpdateSourceTrigger=PropertyChanged}"
                                          LostFocus="IconPath_LostFocus" Margin="0" Padding="9,7"
