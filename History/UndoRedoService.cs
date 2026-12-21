@@ -6,7 +6,6 @@ namespace ShellEd
     /// <summary>Gestiona el historial de cambios y sus operaciones de deshacer y rehacer.</summary>
     public sealed class UndoRedoService
     {
-        private const int MaxHistorySize = 100;
         private readonly List<HistoryAction> undoStack = new List<HistoryAction>();
         private readonly List<HistoryAction> redoStack = new List<HistoryAction>();
         private bool canMergeLastAction;
@@ -33,10 +32,6 @@ namespace ShellEd
             else
             {
                 undoStack.Add(new HistoryAction { MergeKey = mergeKey, Undo = undo, Redo = redo });
-                if (undoStack.Count > MaxHistorySize)
-                {
-                    undoStack.RemoveAt(0);
-                }
             }
 
             canMergeLastAction = mergeKey != null;

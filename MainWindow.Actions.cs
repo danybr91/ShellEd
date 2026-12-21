@@ -116,6 +116,14 @@ namespace ShellEd
             RefreshPreviewMenu();
         }
 
+        private void MainWindow_Closing(object sender, CancelEventArgs e)
+        {
+            if (!ResolvePendingChanges("Hay cambios sin guardar. ¿Quieres guardarlos antes de cerrar ShellEd?"))
+            {
+                e.Cancel = true;
+            }
+        }
+
         private void MainWindow_Closed(object sender, EventArgs e)
         {
             ++previewRequestId;
@@ -511,6 +519,21 @@ namespace ShellEd
             }
             GetEditableEntries(removed).Remove(removed);
             SynchronizeSharedEntry(removed, null);
+        {
+            isUpdatingEntry = true;
+            isRemovingEntry = true;
+            try
+            {
+                RemoveSelectedEntry();
+            }
+            finally
+            {
+                isRemovingEntry = false;
+                isUpdatingEntry = false;
+            }
+        }
+
+        private void RemoveSelectedEntry()
             EntryPlacementSnapshot after = CaptureEntryPlacementSnapshot(removed, removed.IsExtended);
             List<OriginalChildrenSnapshot> originalChildrenAfter = parent == null ? null : CaptureOriginalChildren(parent);
             SelectedEntry = null;

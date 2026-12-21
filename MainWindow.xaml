@@ -5,7 +5,8 @@
         Icon="Assets/ShellEd.ico" Title="ShellEd · Menú contextual" Width="800" Height="800"
         MinHeight="600" MinWidth="1000" ResizeMode="CanResize" Background="#F3F4F6"
         FontFamily="Segoe UI" WindowStartupLocation="CenterScreen" PreviewKeyDown="MainWindow_PreviewKeyDown"
-        Loaded="MainWindow_Loaded" Closed="MainWindow_Closed">
+
+        Loaded="MainWindow_Loaded" Closing="MainWindow_Closing" Closed="MainWindow_Closed">
     <Window.Resources>
         <SolidColorBrush x:Key="Ink" Color="#202124" />
         <SolidColorBrush x:Key="Muted" Color="#68717D" />

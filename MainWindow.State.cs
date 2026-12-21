@@ -53,6 +53,10 @@ namespace ShellEd
         public ObservableCollection<MenuEntry> CurrentEntries
         {
             get { return currentEntries; }
+        private bool isDiscardingChanges;
+        private bool isResolvingChanges;
+        private bool isUpdatingEntry;
+        private bool isRemovingEntry;
             private set
             {
                 if (currentEntries != null)
@@ -203,10 +207,36 @@ namespace ShellEd
                     return;
                 }
 
+                if (ReferenceEquals(selectedEntry, value) || isDiscardingChanges || isResolvingChanges) return;
+                if (isUpdatingEntry && (!isRemovingEntry || value != null)) return;
+                if (!isUpdatingEntry && !undoRedoService.IsApplying)
+                {
+                    if (!ResolvePendingChanges())
+                    {
+                        Dispatcher.BeginInvoke(new Action(() => OnPropertyChanged(nameof(SelectedEntry))));
+                        return;
+                    }
+
+                    if (saveGlobally && value?.RegistryMetadata?.Locations.FirstOrDefault()?.Identity is string identity
+                        && CurrentEntries?.Contains(value) != true)
+                    {
+                        value = CurrentEntries?.FirstOrDefault(candidate => candidate.RegistryMetadata?.Locations
+                            .Any(location => String.Equals(location.Identity, identity, StringComparison.OrdinalIgnoreCase)) == true);
+                    }
+                }
+
                 EntryPlacementSnapshot before = CaptureEntryPlacementSnapshot(entry, (bool)previousValue);
                 if (navigationPath.Count == 0)
                 {
-                    MoveEntryClassification(entry);
+                    isUpdatingEntry = true;
+                    try
+                    {
+                        MoveEntryClassification(entry);
+                    }
+                    finally
+                    {
+                        isUpdatingEntry = false;
+                    }
                 }
                 else
                 {
@@ -225,6 +255,50 @@ namespace ShellEd
                     ? "La vista previa la mostrará solo en el menú extendido. Guarda para aplicar el cambio al " + SaveTargetDescription + "."
                     : "La vista previa la mostrará en el menú normal. Guarda para aplicar el cambio al " + SaveTargetDescription + ".";
                 return;
+        private bool ResolvePendingChanges(string message = "La entrada tiene cambios sin guardar. ¿Quieres guardarlos antes de cambiar de entrada?")
+        {
+            if (!undoRedoService.CanUndo)
+            {
+                DiscardPendingChanges();
+                return true;
+            }
+
+            isResolvingChanges = true;
+            try
+            {
+                MessageBoxResult result = MessageBox.Show(this,
+                    message, "Cambios sin guardar", MessageBoxButton.YesNoCancel, MessageBoxImage.Warning);
+
+                if (result == MessageBoxResult.Yes) return SaveChanges();
+                if (result == MessageBoxResult.No)
+                {
+                    DiscardPendingChanges();
+                    return true;
+                }
+
+                return false;
+            }
+            finally
+            {
+                isResolvingChanges = false;
+            }
+        }
+
+        private void DiscardPendingChanges()
+        {
+            if (isDiscardingChanges) return;
+            isDiscardingChanges = true;
+            try
+            {
+                while (undoRedoService.Undo()) { }
+                undoRedoService.Clear();
+            }
+            finally
+            {
+                isDiscardingChanges = false;
+            }
+        }
+
             }
 
             if (!undoRedoService.IsApplying && !isSelectingExecutable && !Equals(previousValue, currentValue))
@@ -773,11 +847,7 @@ namespace ShellEd
                 return;
             }
 
-            if (!ConfirmMenuChange(target, desktopContext))
-            {
-                UpdateContextSelectorState(extendedBaseMode, isDesktopContext);
-                return;
-            }
+            DiscardPendingChanges();
 
             ApplySecondaryMenuType(nextSecondaryMenuType, !desktopContext && target == MenuEditorMode.File);
 
@@ -806,31 +876,6 @@ namespace ShellEd
                 OnPropertyChanged(nameof(IsExtensionFilePreview));
                 OnPropertyChanged(nameof(PreviewHeading));
             }
-        }
-
-        private bool ConfirmMenuChange(MenuEditorMode target, bool desktopContext)
-        {
-            if (!IsLoaded || !undoRedoService.CanUndo)
-            {
-                return true;
-            }
-
-            string currentMenu = CurrentContextName(extendedBaseMode);
-            string targetMenu = desktopContext && target == MenuEditorMode.Background
-                ? "Escritorio"
-                : ContextName(target);
-            MessageBoxResult result = MessageBox.Show(this,
-                "Hay cambios sin guardar en «" + currentMenu +
-                "». ¿Quieres guardarlos antes de cambiar a «" + targetMenu +
-                "»? Si eliges No, continuarás sin escribirlos todavía; puedes guardarlos después.",
-                "Cambios sin guardar", MessageBoxButton.YesNoCancel, MessageBoxImage.Warning);
-
-            if (result == MessageBoxResult.Yes)
-            {
-                return SaveChanges();
-            }
-
-            return result == MessageBoxResult.No;
         }
 
         private void UpdateContextSelectorState(MenuEditorMode target, bool desktopContext)
@@ -1413,10 +1458,11 @@ namespace ShellEd
 
             try
             {
-                RegistryMenuEntry.SaveAll(entriesByMode, saveGlobally);
+                bool orderChanged = RegistryMenuEntry.SaveAll(entriesByMode, saveGlobally);
                 bool visibilityChanged = classicHandlers.Save();
                 visibilityChanged |= externalCommands.Save();
-                if (saveGlobally)
+                undoRedoService.Clear();
+                if (saveGlobally || orderChanged)
                 {
                     try
                     {
@@ -1425,12 +1471,12 @@ namespace ShellEd
                     catch (Exception error)
                     {
                         undoRedoService.Clear();
-                        StatusText = "Cambios guardados en el Registro global, pero no se pudo actualizar la vista: " + error.Message;
+                        StatusText = "Cambios guardados en el Registro, pero no se pudo actualizar la vista: " + error.Message;
                         return true;
                     }
                 }
 
-                if (visibilityChanged)
+                if (visibilityChanged || orderChanged)
                 {
                     RefreshPreviewMenu();
                 }
