@@ -220,7 +220,7 @@ namespace ShellEd
 
         private static MenuEntry CopyEntry(MenuEntry source)
         {
-            MenuEntry copy = new MenuEntry
+            MenuEntry copy = new RegistryMenuEntry
             {
                 Name = source?.Name,
                 Kind = source?.Kind ?? MenuEntryKind.Command,
@@ -231,7 +231,7 @@ namespace ShellEd
                 IsIconExplicitlyCleared = source?.IsIconExplicitlyCleared ?? false,
                 RegistryMetadata = source?.RegistryMetadata?.Clone(),
                 IsExtended = source?.IsExtended ?? false,
-                IsReadOnly = source?.IsReadOnly ?? false,
+                HasSubCommands = source is RegistryMenuEntry registry && registry.HasSubCommands,
                 NewEntryScope = source?.NewEntryScope
             };
 

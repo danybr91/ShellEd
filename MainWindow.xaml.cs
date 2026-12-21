@@ -1,0 +1,41 @@
+using System;
+using System.Collections.ObjectModel;
+using System.ComponentModel;
+using System.Windows;
+
+namespace ShellEd
+{
+    /// <summary>Coordina la edición, navegación y vista previa del menú contextual.</summary>
+    public partial class MainWindow : Window, INotifyPropertyChanged
+    {
+        public MainWindow()
+        {
+            saveGlobally = WindowsPrivileges.IsAdministrator();
+            classicHandlers = new ClassicExtensionMenuEntry.Session();
+            previewFilePath = GetInitialPreviewFile(previewFolderPath);
+            if (!String.IsNullOrWhiteSpace(previewFilePath))
+            {
+                previewExtension = System.IO.Path.GetExtension(previewFilePath);
+            }
+            InitializeComponent();
+            undoRedoService.StateChanged += UndoRedoService_StateChanged;
+            showPreviewIcons = AppSettingsStore.LoadShowPreviewIcons();
+            DataContext = this;
+
+            foreach (MenuEditorMode mode in Enum.GetValues(typeof(MenuEditorMode)))
+            {
+                try
+                {
+                    entriesByMode[mode] = new ObservableCollection<MenuEntry>(RegistryMenuEntry.Load(mode));
+                }
+                catch (Exception error)
+                {
+                    entriesByMode[mode] = new ObservableCollection<MenuEntry>();
+                    StatusText = "No se pudo leer el menú de " + ContextName(mode) + ": " + error.Message;
+                }
+            }
+
+            SetContextTarget(MenuEditorMode.File);
+        }
+    }
+}

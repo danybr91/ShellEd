@@ -230,7 +230,7 @@ namespace ShellEd
 
                 string executable = Field == CommandSyntaxField.Executable ? Text ?? String.Empty : ExecutableText ?? String.Empty;
                 string parameters = Field == CommandSyntaxField.Parameters ? Text ?? String.Empty : ParametersText ?? String.Empty;
-                string commandLine = CommandPreviewService.BuildEnteredCommandLine(new MenuEntry
+                string commandLine = CommandPreviewService.BuildEnteredCommandLine(new RegistryMenuEntry
                 {
                     Executable = executable,
                     Parameters = parameters

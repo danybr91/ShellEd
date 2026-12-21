@@ -14,9 +14,11 @@ using System.Windows.Media.Imaging;
 namespace ShellEd
 {
     /// <summary>Lee y compone las entradas del menú contextual que proporciona Windows Shell.</summary>
-    internal static class ShellContextMenuReader
+    public sealed partial class WindowsMenuEntry
     {
         private const uint MenuItemType = 0x00000100;
+        private const uint MenuItemId = 0x00000002;
+        private const uint MenuDefault = 0x00001000;
         private const uint MenuItemState = 0x00000001;
         private const uint MenuItemSubmenu = 0x00000004;
         private const uint MenuItemBitmap = 0x00000080;
@@ -230,7 +232,7 @@ namespace ShellEd
                 uint flags = includeExtended ? ContextMenuExtendedVerbs : ContextMenuNormal;
                 flags |= ContextMenuItem | ContextMenuCanRename;
                 Marshal.ThrowExceptionForHR(contextMenu.QueryContextMenu(menu, 0, 1, 0x7FFF, flags));
-                return ReadItems(menu, contextMenu);
+                return ReadItems(menu, contextMenu, true);
             }
             finally
             {
@@ -444,7 +446,7 @@ namespace ShellEd
 
                 uint flags = includeExtended ? ContextMenuExtendedVerbs : ContextMenuNormal;
                 Marshal.ThrowExceptionForHR(contextMenu.QueryContextMenu(menu, 0, 1, 0x7FFF, flags));
-                return ReadItems(menu, contextMenu);
+                return ReadItems(menu, contextMenu, true);
             }
             finally
             {
@@ -459,7 +461,20 @@ namespace ShellEd
             }
         }
 
-        private static IList<MenuEntry> ReadItems(IntPtr menu, IContextMenuNative contextMenu)
+        private static string? GetVerb(IContextMenuNative contextMenu, uint id)
+        {
+            const uint GcsVerbW = 4;
+            if (id == 0 || id > 0x7FFF)
+            {
+                return null;
+            }
+
+            var buffer = new StringBuilder(256);
+            return contextMenu.GetCommandString(id - 1, GcsVerbW, IntPtr.Zero, buffer, (uint)buffer.Capacity) == 0
+                ? buffer.ToString() : null;
+        }
+
+        private static IList<MenuEntry> ReadItems(IntPtr menu, IContextMenuNative contextMenu, bool readVerbs = false)
         {
             List<MenuEntry> entries = new List<MenuEntry>();
             int count = GetMenuItemCount(menu);
@@ -468,7 +483,7 @@ namespace ShellEd
                 MenuItemInfo info = new MenuItemInfo
                 {
                     Size = (uint)Marshal.SizeOf<MenuItemInfo>(),
-                    Mask = MenuItemType | MenuItemState | MenuItemSubmenu | MenuItemBitmap | MenuItemString,
+                    Mask = MenuItemType | MenuItemId | MenuItemState | MenuItemSubmenu | MenuItemBitmap | MenuItemString,
                     Text = Marshal.AllocHGlobal(2048),
                     TextLength = 1023
                 };
@@ -483,7 +498,7 @@ namespace ShellEd
 
                     if ((info.Type & MenuSeparator) != 0)
                     {
-                        entries.Add(new MenuEntry { IsSeparator = true, IsReadOnly = true });
+                        entries.Add(new WindowsMenuEntry { IsSeparator = true });
                         continue;
                     }
 
@@ -497,12 +512,13 @@ namespace ShellEd
                     }
                     name = name.Replace("&&", "\0").Replace("&", String.Empty).Replace("\0", "&").Trim();
 
-                    MenuEntry entry = new MenuEntry
+                    MenuEntry entry = new WindowsMenuEntry
                     {
                         Name = name,
+                        Verb = readVerbs ? GetVerb(contextMenu, info.Id) : null,
+                        IsDefault = (info.State & MenuDefault) != 0,
                         Kind = info.Submenu == IntPtr.Zero ? MenuEntryKind.Command : MenuEntryKind.Menu,
                         IsEnabled = (info.State & MenuDisabled) == 0,
-                        IsReadOnly = true,
                         ShortcutText = shortcut,
                         DisplayIcon = ReadBitmap(info.Bitmap)
                     };
@@ -667,6 +683,11 @@ namespace ShellEd
             [PreserveSig]
             int QueryContextMenu(IntPtr menu, uint indexMenu, uint firstCommand,
                 uint lastCommand, uint flags);
+            [PreserveSig]
+            int InvokeCommand(IntPtr commandInfo);
+            [PreserveSig]
+            int GetCommandString(UIntPtr command, uint type, IntPtr reserved,
+                [Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder name, uint length);
         }
 
         [ComImport]

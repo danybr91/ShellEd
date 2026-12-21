@@ -93,7 +93,8 @@ namespace ShellEd
                 return;
             }
 
-            DragDrop.DoDragDrop(MenuList, candidate, DragDropEffects.Move);
+            var data = new DataObject(typeof(MenuEntry), candidate);
+            DragDrop.DoDragDrop(MenuList, data, DragDropEffects.Move);
             dragCandidate = null;
         }
 
@@ -166,9 +167,9 @@ namespace ShellEd
             }
         }
 
-        private static bool CanMove(MenuEntry? entry)
+        private static bool CanMove(IMenuEntry? entry)
         {
-            return entry != null && !entry.IsReadOnly && !entry.IsSeparator;
+            return entry?.CanReorder == true;
         }
     }
 }

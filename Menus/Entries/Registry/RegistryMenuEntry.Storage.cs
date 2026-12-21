@@ -7,7 +7,7 @@ using System.Linq;
 namespace ShellEd
 {
     /// <summary>Lee y guarda las entradas de menú configuradas en el Registro de Windows.</summary>
-    internal static class MenuRegistryStore
+    public sealed partial class RegistryMenuEntry
     {
         private const string ClassesPath = @"Software\Classes\";
         private const string OwnedValue = "ShellEdOwned";
@@ -111,10 +111,10 @@ namespace ShellEd
                     }
 
                     string childScope = scope + "\\" + keyName + @"\ExtendedSubCommandsKey\Shell";
-                    MenuEntry entry = ReadEntry(key, keyName, childScope, locations);
+                    RegistryMenuEntry entry = ReadEntry(key, keyName, childScope, locations);
                     MenuEntryRegistryLocation location = CreateLocation(scope, keyName, isExtended, key);
                     entry.IsExtended = isExtended;
-                    entry.IsReadOnly = HasValue(key, "SubCommands");
+                    entry.HasSubCommands = HasValue(key, "SubCommands");
                     entry.RegistryMetadata = new MenuEntryRegistryMetadata();
                     entry.RegistryMetadata.Locations.Add(location);
                     entries.Add(entry);
@@ -123,11 +123,11 @@ namespace ShellEd
             }
         }
 
-        private static MenuEntry ReadEntry(RegistryKey key, string keyName, string childScope,
+        private static RegistryMenuEntry ReadEntry(RegistryKey key, string keyName, string childScope,
             IList<MenuEntryRegistryLocation> locations)
         {
             string rawName = GetRawDisplayName(key);
-            MenuEntry entry = new MenuEntry
+            RegistryMenuEntry entry = new RegistryMenuEntry
             {
                 Name = ShellDisplayResolver.ResolveName(rawName, keyName),
                 Icon = Convert.ToString(key.GetValue("Icon")),
@@ -217,7 +217,7 @@ namespace ShellEd
 
         private static string ReadCommandPart(RegistryKey key, bool executable)
         {
-            MenuEntry entry = new MenuEntry();
+            MenuEntry entry = new RegistryMenuEntry();
             ParseCommand(ReadCommandLine(key), entry);
             return executable ? entry.Executable : entry.Parameters;
         }

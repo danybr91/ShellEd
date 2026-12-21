@@ -86,7 +86,7 @@ namespace ShellEd
             }
 
             editableEntries = editableEntries.Where(entry => matchedEditableEntries.Contains(entry)
-                || MenuRegistryStore.HasPreviewChanges(entry)).ToList();
+                || RegistryMenuEntry.HasPreviewChanges(entry)).ToList();
             int insertionGroup = shellGroups.FindIndex(group => group.Any(shellEntry =>
                 !shellEntry.IsSeparator && matchedEntries.ContainsKey(shellEntry)));
             if (insertionGroup < 0 && editableEntries.Any(entry => !entry.IsSeparator))
@@ -129,7 +129,7 @@ namespace ShellEd
             {
                 if (result.Count > 0)
                 {
-                    result.Add(new MenuEntry { IsSeparator = true, IsReadOnly = true });
+                    result.Add(new WindowsMenuEntry { IsSeparator = true });
                 }
                 result.AddRange(group);
             }

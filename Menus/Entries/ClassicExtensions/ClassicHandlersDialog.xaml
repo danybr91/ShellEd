@@ -1,0 +1,49 @@
+<Window x:Class="ShellEd.ClassicHandlersDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Extensiones clásicas" Width="640" Height="490" MinWidth="530" MinHeight="360"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False" FontFamily="Segoe UI" Background="#F3F4F6">
+    <DockPanel Margin="20">
+        <StackPanel DockPanel.Dock="Top">
+            <TextBlock x:Name="Heading" FontSize="17" FontWeight="SemiBold" Foreground="#202124" />
+            <TextBlock Text="Marca las integraciones que quieras ocultar. Desmárcalas para restaurarlas. El bloqueo afecta a todos los comandos del proveedor para este usuario, en todos los ámbitos."
+                       TextWrapping="Wrap" Foreground="#525E70" Margin="0,6,0,14" />
+        </StackPanel>
+        <StackPanel DockPanel.Dock="Bottom">
+            <TextBlock Text="Los cambios se aplicarán al pulsar «Guardar cambios» en la ventana principal. Las integraciones modernas se conservan."
+                       TextWrapping="Wrap" Foreground="#525E70" Margin="0,12,0,14" />
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                <Button Content="Cancelar" IsCancel="True" Padding="14,6" Margin="0,0,8,0" />
+                <Button Content="Aceptar" Click="Accept_Click" IsDefault="True" Padding="14,6"
+                        Background="#1F4F82" BorderBrush="#1F4F82" Foreground="White" />
+            </StackPanel>
+        </StackPanel>
+        <Grid>
+            <DataGrid x:Name="Registrations" AutoGenerateColumns="False" CanUserAddRows="False"
+                      CanUserDeleteRows="False" HeadersVisibility="Column" GridLinesVisibility="Horizontal"
+                      HorizontalGridLinesBrush="#E3E7ED" BorderBrush="#CDD2D9" Background="White"
+                      RowHeight="36" ColumnHeaderHeight="30" SelectionMode="Single">
+                <DataGrid.RowStyle>
+                    <Style TargetType="DataGridRow">
+                        <Setter Property="ToolTip" Value="{Binding Path}" />
+                    </Style>
+                </DataGrid.RowStyle>
+                <DataGrid.Columns>
+                    <DataGridTemplateColumn Header="Ocultar" Width="64">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate>
+                                <CheckBox IsChecked="{Binding Hide, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                          HorizontalAlignment="Center" VerticalAlignment="Center"
+                                          AutomationProperties.Name="{Binding Name}" />
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+                    <DataGridTextColumn Header="Extensión" Binding="{Binding Name}" Width="*" IsReadOnly="True" />
+                    <DataGridTextColumn Header="Ámbito" Binding="{Binding Scope}" Width="164" IsReadOnly="True" />
+                </DataGrid.Columns>
+            </DataGrid>
+            <TextBlock x:Name="EmptyMessage" Text="No hay registros clásicos compatibles en este ámbito."
+                       VerticalAlignment="Center" HorizontalAlignment="Center" Visibility="Collapsed" />
+        </Grid>
+    </DockPanel>
+</Window>

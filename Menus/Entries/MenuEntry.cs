@@ -6,7 +6,7 @@ using System.Windows.Media;
 namespace ShellEd
 {
     /// <summary>Representa una entrada, comando o submenú, en el editor de menús.</summary>
-    public sealed class MenuEntry : INotifyPropertyChanged
+    public abstract class MenuEntry : IMenuEntry, INotifyPropertyChanged
     {
         private string name;
         private string executable;
@@ -99,7 +99,13 @@ namespace ShellEd
             set { SetField(ref isExtended, value); }
         }
 
-        public bool IsReadOnly { get; set; }
+        public string? Origin { get; set; }
+
+        public string? Verb { get; set; }
+
+        public bool IsDefault { get; set; }
+
+        public CommandVisibility? VisibilitySetting { get; set; }
 
         public string NewEntryScope { get; set; }
 
@@ -113,6 +119,28 @@ namespace ShellEd
         public string KindLabel
         {
             get { return Kind == MenuEntryKind.Menu ? "Menú" : "Entrada"; }
+        }
+
+        public abstract bool CanEdit { get; }
+        public abstract bool CanShowHide { get; }
+        public abstract bool CanMove { get; }
+        public abstract bool CanReorder { get; }
+
+        internal T CopyPresentationTo<T>(T target) where T : MenuEntry
+        {
+            target.Name = Name;
+            target.Kind = Kind;
+            target.DisplayIcon = DisplayIcon;
+            target.ShortcutText = ShortcutText;
+            target.IsEnabled = IsEnabled;
+            target.IsDefault = IsDefault;
+            target.Verb = Verb;
+            target.IsSeparator = IsSeparator;
+            foreach (var child in Children)
+            {
+                target.Children.Add(child);
+            }
+            return target;
         }
 
         public event PropertyChangedEventHandler PropertyChanged;

@@ -1,0 +1,710 @@
+using System;
+using System.Collections.Generic;
+using System.Collections.ObjectModel;
+using System.Collections.Specialized;
+using System.ComponentModel;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Runtime.CompilerServices;
+using Microsoft.Win32;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
+using System.Windows.Interop;
+using System.Windows.Media;
+
+namespace ShellEd
+{
+    public partial class MainWindow
+    {
+        private void EntryVisibilityMode_Click(object sender, RoutedEventArgs e)
+        {
+            RadioButton radioButton = sender as RadioButton;
+            if (!CanToggleExtendedEntry || radioButton == null || SelectedEntry == null)
+            {
+                return;
+            }
+
+            bool isExtended = String.Equals(radioButton.Tag as string, "Extended", StringComparison.Ordinal);
+            if (SelectedEntry.IsExtended != isExtended)
+            {
+                SelectedEntry.IsExtended = isExtended;
+            }
+        }
+
+        private void MainWindow_PreviewKeyDown(object sender, KeyEventArgs e)
+        {
+            if ((Keyboard.Modifiers & ModifierKeys.Control) == 0)
+            {
+                return;
+            }
+
+            if (e.Key == Key.Z)
+            {
+                UndoLastChange();
+                e.Handled = true;
+            }
+            else if (e.Key == Key.Y)
+            {
+                RedoLastChange();
+                e.Handled = true;
+            }
+        }
+
+        private void Undo_Click(object sender, RoutedEventArgs e)
+        {
+            UndoLastChange();
+        }
+
+        private void Redo_Click(object sender, RoutedEventArgs e)
+        {
+            RedoLastChange();
+        }
+
+        private void EditorTextBox_LostKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e)
+        {
+            undoRedoService.BreakMerge();
+        }
+
+        private void ContextMode_Click(object sender, RoutedEventArgs e)
+        {
+            string value = (sender as RadioButton)?.Tag as string;
+            if (Enum.TryParse(value, out MenuEditorMode mode) && mode != MenuEditorMode.Extended)
+            {
+                bool? secondaryMenuType = null;
+                if (ReferenceEquals(sender, FolderItemContextRadio))
+                {
+                    secondaryMenuType = false;
+                }
+                else if (ReferenceEquals(sender, BackgroundContextRadio))
+                {
+                    secondaryMenuType = true;
+                }
+
+                SetContextTarget(mode, false, secondaryMenuType);
+            }
+        }
+
+        private void DesktopContext_Click(object sender, RoutedEventArgs e)
+        {
+            SetContextTarget(MenuEditorMode.Background, true);
+        }
+
+        private void MainWindow_Loaded(object sender, RoutedEventArgs e)
+        {
+            RefreshPreviewMenu();
+        }
+
+        private void RefreshPreview_Click(object sender, RoutedEventArgs e)
+        {
+            RefreshPreviewMenu();
+        }
+
+        private void ExtendedPreview_Click(object sender, RoutedEventArgs e)
+        {
+            ToggleButton toggleButton = sender as ToggleButton;
+            if (toggleButton == null)
+            {
+                return;
+            }
+
+            showExtendedEntries = toggleButton.IsChecked == true;
+            OnPropertyChanged(nameof(ShowExtendedEntries));
+            RefreshPreviewMenu();
+        }
+
+        private void MainWindow_Closed(object sender, EventArgs e)
+        {
+            ++previewRequestId;
+        }
+
+        private void RunAsAdministrator_Click(object sender, RoutedEventArgs e)
+        {
+            if (!CanRequestElevation)
+            {
+                return;
+            }
+
+            if (undoRedoService.CanUndo)
+            {
+                MessageBoxResult result = MessageBox.Show(this,
+                    "Al reiniciar ShellEd como administrador se perderán los cambios sin guardar. ¿Quieres continuar?",
+                    "Ejecutar como administrador", MessageBoxButton.YesNo, MessageBoxImage.Warning);
+                if (result != MessageBoxResult.Yes)
+                {
+                    return;
+                }
+            }
+
+            try
+            {
+                Process process = StartElevatedApplication();
+                if (process != null)
+                {
+                    Close();
+                }
+            }
+            catch (Win32Exception error) when (error.NativeErrorCode == 1223)
+            {
+                // UAC was cancelled; keep the current window open.
+            }
+            catch (Exception error)
+            {
+                MessageBox.Show(this, "No se pudo ejecutar ShellEd como administrador.\n\n" + error.Message,
+                    "Error al elevar permisos", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+        }
+
+        private static Process StartElevatedApplication()
+        {
+            string processPath = Environment.ProcessPath;
+            if (String.IsNullOrWhiteSpace(processPath))
+            {
+                throw new InvalidOperationException("No se pudo determinar el ejecutable de ShellEd.");
+            }
+
+            string processName = Path.GetFileNameWithoutExtension(processPath);
+            string assemblyPath = Assembly.GetEntryAssembly()?.Location;
+            ProcessStartInfo startInfo;
+
+            if (String.Equals(processName, "dotnet", StringComparison.OrdinalIgnoreCase))
+            {
+                if (String.IsNullOrWhiteSpace(assemblyPath))
+                {
+                    throw new InvalidOperationException("No se pudo determinar el ensamblado de ShellEd.");
+                }
+
+                startInfo = new ProcessStartInfo(processPath, "\"" + assemblyPath + "\"");
+            }
+            else
+            {
+                startInfo = new ProcessStartInfo(processPath);
+            }
+
+            startInfo.UseShellExecute = true;
+            startInfo.Verb = "runas";
+            startInfo.WorkingDirectory = AppContext.BaseDirectory;
+            return Process.Start(startInfo);
+        }
+
+        private void FilePreviewKind_Click(object sender, RoutedEventArgs e)
+        {
+            previewFileByExtension = ReferenceEquals(sender, ExtensionFileContextRadio);
+            useSecondaryMenuType = previewFileByExtension;
+            OnPropertyChanged(nameof(IsExtensionFilePreview));
+            OnPropertyChanged(nameof(PreviewHeading));
+            RefreshPreviewMenu();
+        }
+
+        private void PreviewExtension_KeyDown(object sender, KeyEventArgs e)
+        {
+            if (e.Key == Key.Enter)
+            {
+                ApplyPreviewExtension();
+                e.Handled = true;
+            }
+        }
+
+        private void PreviewExtension_LostKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e)
+        {
+            ApplyPreviewExtension();
+        }
+
+        private void ChoosePreviewFile_Click(object sender, RoutedEventArgs e)
+        {
+            OpenFileDialog dialog = new OpenFileDialog
+            {
+                Title = "Selecciona un archivo de muestra para la vista por extensión",
+                InitialDirectory = System.IO.Directory.Exists(previewFolderPath) ? previewFolderPath : null,
+                Filter = "Todos los archivos (*.*)|*.*",
+                CheckFileExists = true,
+                Multiselect = false
+            };
+
+            if (dialog.ShowDialog(this) != true || String.IsNullOrWhiteSpace(dialog.FileName))
+            {
+                return;
+            }
+
+            string extension = System.IO.Path.GetExtension(dialog.FileName);
+            if (!TryNormalizePreviewExtension(extension, out extension))
+            {
+                StatusText = "El archivo de muestra debe tener una extensión.";
+                return;
+            }
+
+            previewFilePath = dialog.FileName;
+            PreviewExtension = extension;
+            previewFileByExtension = true;
+            useSecondaryMenuType = true;
+            ExtensionFileContextRadio.IsChecked = true;
+            OnPropertyChanged(nameof(PreviewFilePath));
+            OnPropertyChanged(nameof(IsExtensionFilePreview));
+            OnPropertyChanged(nameof(PreviewHeading));
+            RefreshPreviewMenu();
+        }
+
+        private void ChoosePreviewFolder_Click(object sender, RoutedEventArgs e)
+        {
+            OpenFolderDialog dialog = new OpenFolderDialog
+            {
+                Title = "Selecciona la carpeta que se usará para la vista previa",
+                InitialDirectory = previewFolderPath,
+                Multiselect = false
+            };
+
+            if (dialog.ShowDialog(this) != true || String.IsNullOrWhiteSpace(dialog.FolderName))
+            {
+                return;
+            }
+
+            previewFolderPath = dialog.FolderName;
+            if (isDesktopContext)
+            {
+                desktopPreviewPath = previewFolderPath;
+            }
+            else
+            {
+                folderPreviewPath = previewFolderPath;
+            }
+            OnPropertyChanged(nameof(PreviewFolderPath));
+            OnPropertyChanged(nameof(PreviewFolderName));
+            RefreshPreviewMenu();
+            StatusText = isDesktopContext
+                ? "Vista previa del Escritorio usando " + previewFolderPath + "."
+                : "Vista previa del fondo de " + previewFolderPath + ".";
+        }
+
+        private void PreviewMenuControl_EntryActivated(object sender, EventArgs e)
+        {
+            OpenSelectedPreviewEntry();
+        }
+
+        private void PreviewMenuControl_MoveRequested(object sender, MenuEntryMoveRequestedEventArgs e)
+        {
+            if (!CanDropEntry(e.Source, e.Target))
+            {
+                return;
+            }
+
+            ObservableCollection<MenuEntry> sourceCollection = GetEditableEntries(e.Source);
+            ObservableCollection<MenuEntry> targetCollection = GetEditableEntries(e.Target);
+            if (!ReferenceEquals(sourceCollection, targetCollection))
+            {
+                return;
+            }
+
+            IList<MenuEntry> visibleEntries = sourceCollection.Where(IsPreviewEntryVisible).ToList();
+            int sourceIndex = visibleEntries.IndexOf(e.Source);
+            int targetIndex = visibleEntries.IndexOf(e.Target);
+            if (sourceIndex >= 0 && targetIndex >= 0 && sourceIndex != targetIndex)
+            {
+                int destinationIndex = e.IsBelow ? targetIndex + 1 : targetIndex;
+                if (sourceIndex < destinationIndex)
+                {
+                    destinationIndex--;
+                }
+                if (ReorderEntry(sourceCollection, e.Source, destinationIndex, visibleEntries))
+                {
+                    SelectedEntry = e.Source;
+                }
+            }
+        }
+
+        private void AddEntryButton_Click(object sender, RoutedEventArgs e)
+        {
+            AddEntryButton.ContextMenu.PlacementTarget = AddEntryButton;
+            AddEntryButton.ContextMenu.IsOpen = true;
+        }
+
+        private void AddCommand_Click(object sender, RoutedEventArgs e)
+        {
+            AddNewEntry(new RegistryMenuEntry { Name = "Nueva entrada", Executable = String.Empty });
+        }
+
+        private void AddMenu_Click(object sender, RoutedEventArgs e)
+        {
+            AddNewEntry(new RegistryMenuEntry { Name = "Nuevo menú", Kind = MenuEntryKind.Menu });
+        }
+
+        private void BrowseExecutable_Click(object sender, RoutedEventArgs e)
+        {
+            OpenFileDialog dialog = new OpenFileDialog
+            {
+                Filter = "Programas (*.exe)|*.exe|Todos los archivos (*.*)|*.*",
+                CheckFileExists = true
+            };
+
+            if (dialog.ShowDialog(this) == true && SelectedEntry != null)
+            {
+                MenuEntry entry = SelectedEntry;
+                string previousExecutable = entry.Executable;
+                string previousIcon = entry.Icon;
+                string executablePath = dialog.FileName;
+
+                isSelectingExecutable = true;
+                try
+                {
+                    entry.Executable = executablePath;
+                    entry.Icon = executablePath;
+                }
+                finally
+                {
+                    isSelectingExecutable = false;
+                }
+
+                if (!String.Equals(previousExecutable, entry.Executable, StringComparison.Ordinal)
+                    || !String.Equals(previousIcon, entry.Icon, StringComparison.Ordinal))
+                {
+                    undoRedoService.BreakMerge();
+                    undoRedoService.Record(
+                        () =>
+                        {
+                            entry.Executable = previousExecutable;
+                            entry.Icon = previousIcon;
+                        },
+                        () =>
+                        {
+                            entry.Executable = executablePath;
+                            entry.Icon = executablePath;
+                        });
+                }
+            }
+        }
+
+        private void PreviewCommand_Click(object sender, RoutedEventArgs e)
+        {
+            if (SelectedEntry == null)
+            {
+                return;
+            }
+
+            CommandPreviewDialog dialog = new CommandPreviewDialog(SelectedEntry) { Owner = this };
+            dialog.ShowDialog();
+        }
+
+        private void BrowseIcon_Click(object sender, RoutedEventArgs e)
+        {
+            OpenFileDialog dialog = new OpenFileDialog
+            {
+                Filter = "Iconos (*.ico;*.dll;*.exe)|*.ico;*.dll;*.exe|Todos los archivos (*.*)|*.*",
+                CheckFileExists = true
+            };
+
+            if (dialog.ShowDialog(this) == true && SelectedEntry != null)
+            {
+                SelectedEntry.Icon = dialog.FileName;
+                ShellDisplayResolver.LoadIconAsync(SelectedEntry);
+            }
+        }
+
+        private void ClearIcon_Click(object sender, RoutedEventArgs e)
+        {
+            if (SelectedEntry == null)
+            {
+                return;
+            }
+
+            if (!String.IsNullOrWhiteSpace(SelectedEntry.Icon))
+            {
+                SelectedEntry.Icon = String.Empty;
+                return;
+            }
+
+            MenuEntry entry = SelectedEntry;
+            bool wasExplicitlyCleared = entry.IsIconExplicitlyCleared;
+            ImageSource previousIcon = entry.DisplayIcon;
+            entry.IsIconExplicitlyCleared = true;
+            entry.DisplayIcon = null;
+            if (!wasExplicitlyCleared || previousIcon != null)
+            {
+                undoRedoService.Record(
+                    () =>
+                    {
+                        entry.IsIconExplicitlyCleared = wasExplicitlyCleared;
+                        entry.DisplayIcon = previousIcon;
+                    },
+                    () =>
+                    {
+                        entry.IsIconExplicitlyCleared = true;
+                        entry.DisplayIcon = null;
+                    });
+            }
+
+            RefreshPreviewLocally();
+        }
+
+        private void IconPath_LostFocus(object sender, RoutedEventArgs e)
+        {
+            if (SelectedEntry != null)
+            {
+                ShellDisplayResolver.LoadIconAsync(SelectedEntry);
+            }
+        }
+
+        private void ExecutablePath_LostFocus(object sender, RoutedEventArgs e)
+        {
+            if (SelectedEntry != null)
+            {
+                ShellDisplayResolver.LoadIconAsync(SelectedEntry);
+            }
+        }
+
+        private void Edit_Click(object sender, RoutedEventArgs e)
+        {
+            EditSelected();
+        }
+
+        private void EntriesList_MouseDoubleClick(object sender, MouseButtonEventArgs e)
+        {
+            if (SelectedEntry?.CanEdit != true)
+            {
+                return;
+            }
+
+            if (SelectedEntry.Kind == MenuEntryKind.Menu)
+            {
+                OpenSubmenu();
+            }
+            else
+            {
+                EditSelected();
+            }
+        }
+
+        private void EntriesList_KeyDown(object sender, KeyEventArgs e)
+        {
+            if (e.Key != Key.Enter || SelectedEntry == null)
+            {
+                return;
+            }
+
+            if (SelectedEntry.Kind == MenuEntryKind.Menu)
+            {
+                OpenSubmenu();
+            }
+            else
+            {
+                EditSelected();
+            }
+
+            e.Handled = true;
+        }
+
+        private void Remove_Click(object sender, RoutedEventArgs e)
+        {
+            if (SelectedEntry == null)
+            {
+                return;
+            }
+
+            MenuEntry removed = SelectedEntry;
+            EntryPlacementSnapshot before = CaptureEntryPlacementSnapshot(removed, removed.IsExtended);
+            MenuEntry parent = navigationPath.Count > 0 ? navigationPath[navigationPath.Count - 1] : null;
+            List<OriginalChildrenSnapshot> originalChildrenBefore = parent == null ? null : CaptureOriginalChildren(parent);
+            if (parent != null)
+            {
+                RemoveOriginalChild(parent, removed);
+            }
+            GetEditableEntries(removed).Remove(removed);
+            SynchronizeSharedEntry(removed, null);
+            EntryPlacementSnapshot after = CaptureEntryPlacementSnapshot(removed, removed.IsExtended);
+            List<OriginalChildrenSnapshot> originalChildrenAfter = parent == null ? null : CaptureOriginalChildren(parent);
+            SelectedEntry = null;
+            RefreshModeEntries();
+            if (parent != null)
+            {
+                undoRedoService.Record(
+                    () =>
+                    {
+                        RestoreOriginalChildren(originalChildrenBefore);
+                        RestoreEntryPlacementSnapshot(removed, before);
+                        SelectedEntry = removed;
+                    },
+                    () =>
+                    {
+                        RestoreOriginalChildren(originalChildrenAfter);
+                        RestoreEntryPlacementSnapshot(removed, after);
+                        SelectedEntry = null;
+                    });
+            }
+            else
+            {
+                undoRedoService.Record(
+                    () =>
+                    {
+                        RestoreEntryPlacementSnapshot(removed, before);
+                        SelectedEntry = removed;
+                    },
+                    () =>
+                    {
+                        RestoreEntryPlacementSnapshot(removed, after);
+                        SelectedEntry = null;
+                    });
+            }
+            StatusText = "Elemento quitado de la simulación. Guarda para aplicar el cambio.";
+        }
+
+        private void MoveUp_Click(object sender, RoutedEventArgs e)
+        {
+            MoveSelected(-1);
+        }
+
+        private void MoveDown_Click(object sender, RoutedEventArgs e)
+        {
+            MoveSelected(1);
+        }
+
+        private void ResetChanges_Click(object sender, RoutedEventArgs e)
+        {
+            if (!undoRedoService.CanUndo)
+            {
+                return;
+            }
+
+            MessageBoxResult result = MessageBox.Show(this,
+                "Se descartarán todos los cambios sin guardar y se volverán a cargar los menús guardados. "
+                + "El Registro no se modificará. ¿Quieres continuar?",
+                "Restablecer cambios", MessageBoxButton.YesNo, MessageBoxImage.Warning);
+            if (result != MessageBoxResult.Yes)
+            {
+                return;
+            }
+
+            Dictionary<MenuEditorMode, ObservableCollection<MenuEntry>> reloadedEntries =
+                new Dictionary<MenuEditorMode, ObservableCollection<MenuEntry>>();
+            try
+            {
+                foreach (MenuEditorMode mode in Enum.GetValues(typeof(MenuEditorMode)))
+                {
+                    reloadedEntries[mode] = new ObservableCollection<MenuEntry>(RegistryMenuEntry.Load(mode));
+                }
+            }
+            catch (Exception error)
+            {
+                MessageBox.Show(this, "No se pudieron volver a cargar los menús.\n\n" + error.Message,
+                    "Error al restablecer", MessageBoxButton.OK, MessageBoxImage.Error);
+                StatusText = "No se pudieron restablecer los cambios.";
+                return;
+            }
+
+            foreach (KeyValuePair<MenuEditorMode, ObservableCollection<MenuEntry>> pair in reloadedEntries)
+            {
+                entriesByMode[pair.Key] = pair.Value;
+            }
+
+            classicHandlers.Reset();
+            externalCommands.Reset();
+            undoRedoService.Clear();
+            SelectedEntry = null;
+            SetMode(MenuEditorMode.Extended);
+            StatusText = "Cambios restablecidos desde el Registro. No se modificó el Registro.";
+        }
+
+        private void ClassicHandlers_Click(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                string? extension = extendedBaseMode == MenuEditorMode.File && previewFileByExtension
+                    && TryNormalizePreviewExtension(PreviewExtension, out string suffix) ? suffix : null;
+                var handlers = classicHandlers.Load(extendedBaseMode, isDesktopContext, extension);
+                var dialog = new ClassicHandlersDialog(handlers)
+                {
+                    Owner = this,
+                    Title = "Extensiones clásicas · " + CurrentContextName(extendedBaseMode) + " " + extension
+                };
+                if (dialog.ShowDialog() == true)
+                {
+                    classicHandlers.Stage(handlers, undoRedoService);
+                }
+            }
+            catch (Exception error)
+            {
+                MessageBox.Show(this, error.Message, "Extensiones clásicas", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+        }
+
+        private void ToggleAssociationExtended_Click(object sender, RoutedEventArgs e)
+        {
+            var entry = SelectedEntry as ExternalCommandMenuEntry;
+            var setting = entry?.VisibilitySetting;
+            if (setting == null || !entry!.CanShowHide || !setting.CanChangeExtended)
+            {
+                return;
+            }
+
+            bool previous = setting.IsExtended;
+            entry.SetExtended(!previous);
+            undoRedoService.Record(() => entry.SetExtended(previous), () => entry.SetExtended(!previous));
+        }
+
+        private void AssociationPosition_Click(object sender, RoutedEventArgs e)
+        {
+            var entry = SelectedEntry as ExternalCommandMenuEntry;
+            var setting = entry?.VisibilitySetting;
+            string? position = ((RadioButton)sender).Tag as string;
+            if (setting == null || !entry!.CanMove || setting.Position == position)
+            {
+                return;
+            }
+
+            string? previous = setting.Position;
+            entry.SetPosition(position);
+            undoRedoService.Record(() => entry.SetPosition(previous), () => entry.SetPosition(position));
+        }
+
+        private void ToggleVisibility_Click(object sender, RoutedEventArgs e)
+        {
+            var entry = SelectedEntry as ExternalCommandMenuEntry;
+            var setting = entry?.VisibilitySetting;
+            if (setting == null || !entry!.CanShowHide)
+            {
+                return;
+            }
+
+            bool previous = setting.IsHidden;
+            entry.SetHidden(!previous);
+            undoRedoService.Record(() => entry.SetHidden(previous), () => entry.SetHidden(!previous));
+        }
+
+        private void Save_Click(object sender, RoutedEventArgs e)
+        {
+            SaveChanges();
+        }
+
+        private void OpenRegistry_Click(object sender, RoutedEventArgs e)
+        {
+            RegistryEditor.OpenRegedit();
+        }
+
+        private void Settings_Click(object sender, RoutedEventArgs e)
+        {
+            SettingsDialog dialog = new SettingsDialog(ShowPreviewIcons) { Owner = this };
+            if (dialog.ShowDialog() != true)
+            {
+                return;
+            }
+
+            try
+            {
+                AppSettingsStore.SaveShowPreviewIcons(dialog.ShowPreviewIcons);
+                ShowPreviewIcons = dialog.ShowPreviewIcons;
+            }
+            catch (Exception error)
+            {
+                MessageBox.Show(this, "No se pudo guardar la configuración.\n\n" + error.Message,
+                    "Error de configuración", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+        }
+
+        private void About_Click(object sender, RoutedEventArgs e)
+        {
+            string version = typeof(MainWindow).Assembly.GetName().Version?.ToString() ?? "";
+            MessageBox.Show(this, "ShellEd\nEditor de menús contextuales de Windows\nVersión " + version,
+                "Acerca de ShellEd", MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+    }
+}

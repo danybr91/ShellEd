@@ -107,6 +107,7 @@
                             <TextBlock Text="{Binding AdministratorButtonText}" />
                         </StackPanel>
                     </Button>
+                    <Button Content="Extensiones clásicas" Click="ClassicHandlers_Click" />
                     <Button Content="Configuración" Click="Settings_Click" />
                     <Button Content="Ver registro" Click="OpenRegistry_Click" />
                     <Button Content="Acerca de" Click="About_Click" />
@@ -391,19 +392,55 @@
                     </StackPanel>
 
                 <Grid x:Name="FormArea" HorizontalAlignment="Stretch">
-                    <TextBlock Text="{Binding SelectionDescription}" FontSize="12" Foreground="{StaticResource Muted}"
-                               HorizontalAlignment="Center" VerticalAlignment="Center" TextWrapping="Wrap" TextAlignment="Center">
-                        <TextBlock.Style>
-                            <Style TargetType="TextBlock">
-                                <Setter Property="Visibility" Value="Visible" />
+                    <StackPanel VerticalAlignment="Center" Margin="16">
+                        <StackPanel.Style>
+                            <Style TargetType="StackPanel">
                                 <Style.Triggers>
                                     <DataTrigger Binding="{Binding CanEditSelection}" Value="True">
                                         <Setter Property="Visibility" Value="Collapsed" />
                                     </DataTrigger>
                                 </Style.Triggers>
                             </Style>
-                        </TextBlock.Style>
-                    </TextBlock>
+                        </StackPanel.Style>
+                        <TextBlock Text="{Binding SelectionDescription}" FontSize="12" Foreground="{StaticResource Muted}"
+                                   TextWrapping="Wrap" TextAlignment="Center" />
+                        <StackPanel Margin="0,16,0,0" MaxWidth="350">
+                            <StackPanel.Style>
+                                <Style TargetType="StackPanel">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding SelectedEntry.VisibilitySetting, FallbackValue={x:Null}}" Value="{x:Null}">
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </StackPanel.Style>
+                            <CheckBox Content="Extendida (solo con Mayús)" HorizontalAlignment="Center"
+                                      IsChecked="{Binding SelectedEntry.VisibilitySetting.IsExtended, Mode=OneWay}"
+                                      IsEnabled="{Binding SelectedEntry.VisibilitySetting.CanChangeExtended}"
+                                      Click="ToggleAssociationExtended_Click" />
+                            <TextBlock Text="Posición en el menú" Margin="0,16,0,5" FontWeight="SemiBold" />
+                            <UniformGrid Columns="3">
+                                <RadioButton Content="Arriba" Tag="Top" Style="{StaticResource ModeSelectorRadio}"
+                                             IsChecked="{Binding SelectedEntry.VisibilitySetting.AtTop, Mode=OneWay}" Click="AssociationPosition_Click" />
+                                <RadioButton Content="Predeterminada" Style="{StaticResource ModeSelectorRadio}"
+                                             IsChecked="{Binding SelectedEntry.VisibilitySetting.Automatic, Mode=OneWay}" Click="AssociationPosition_Click" />
+                                <RadioButton Content="Abajo" Tag="Bottom" Style="{StaticResource ModeSelectorRadio}"
+                                             IsChecked="{Binding SelectedEntry.VisibilitySetting.AtBottom, Mode=OneWay}" Click="AssociationPosition_Click" />
+                            </UniformGrid>
+                            <Button HorizontalAlignment="Center" Margin="0,14,0,0" Padding="12,6" Click="ToggleVisibility_Click">
+                                <Button.Style>
+                                    <Style TargetType="Button">
+                                        <Setter Property="Content" Value="Ocultar" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding SelectedEntry.VisibilitySetting.IsHidden}" Value="True">
+                                                <Setter Property="Content" Value="Mostrar" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Button.Style>
+                            </Button>
+                        </StackPanel>
+                    </StackPanel>
                     <ScrollViewer HorizontalAlignment="Stretch" VerticalScrollBarVisibility="Auto">
                         <ScrollViewer.Style>
                             <Style TargetType="ScrollViewer">
