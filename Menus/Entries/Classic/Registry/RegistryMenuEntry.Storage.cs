@@ -125,6 +125,13 @@ namespace ShellEd
                         continue;
                     }
 
+                    // Los submenús dentro de otro no se admiten: quedan entre los elementos que ShellEd conserva sin mostrar.
+                    bool inSubmenu = !extendedOnly.HasValue;
+                    if (inSubmenu && (HasSubmenu(key) || HasValue(key, "SubCommands") || HasValue(key, SubmenuReferenceValue)))
+                    {
+                        continue;
+                    }
+
                     bool isExtended = HasValue(key, "Extended");
                     if (extendedOnly.HasValue && isExtended != extendedOnly.Value)
                     {

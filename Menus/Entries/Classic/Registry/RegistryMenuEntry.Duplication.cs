@@ -40,10 +40,12 @@ namespace ShellEd
             MenuEntryRegistryLocation source = key == null
                 ? location.Clone()
                 : CreateLocation(location.ScopePath, location.KeyName, location.IsExtended, key);
-            // Los elementos editables se copian aparte; aquí solo quedan los que ShellEd no puede mostrar.
+            // Los elementos editables se copian aparte; aquí solo quedan los que ShellEd no puede mostrar, sin los submenús.
+            MenuRegistryKeySnapshot children = GetChildrenSnapshot(source.Snapshot);
             source.OriginalChildren = (location.OriginalChildren ?? new List<string>())
                 .Except(Children.SelectMany(child => child.RegistryMetadata?.Locations ?? new List<MenuEntryRegistryLocation>())
                     .Select(child => child.KeyName), StringComparer.OrdinalIgnoreCase)
+                .Where(name => children?.SubKeys.TryGetValue(name, out MenuRegistryKeySnapshot child) == true && !IsSubmenu(child))
                 .ToList();
             if (String.IsNullOrWhiteSpace(source.OriginalName))
             {
@@ -57,12 +59,8 @@ namespace ShellEd
         private static void RestoreCopySource(RegistryKey key, MenuEntryRegistryLocation source, string newPath)
         {
             MenuRegistryKeySnapshot snapshot = source.Snapshot.Clone();
-            MenuRegistryKeySnapshot children = null;
-            if (snapshot.SubKeys.TryGetValue(SubmenuReferenceValue, out MenuRegistryKeySnapshot extended))
-            {
-                extended.SubKeys.TryGetValue("Shell", out children);
-            }
-            if (children != null || snapshot.SubKeys.TryGetValue("shell", out children))
+            MenuRegistryKeySnapshot children = GetChildrenSnapshot(snapshot);
+            if (children != null)
             {
                 children.Values.Remove("");
                 foreach (string name in children.SubKeys.Keys
@@ -74,6 +72,22 @@ namespace ShellEd
 
             RestoreSnapshot(key, snapshot);
             UpdateSubmenuReferences(key, source.ScopePath + "\\" + source.KeyName, newPath);
+        }
+
+        private static MenuRegistryKeySnapshot GetChildrenSnapshot(MenuRegistryKeySnapshot menu)
+        {
+            if (menu.SubKeys.TryGetValue(SubmenuReferenceValue, out MenuRegistryKeySnapshot extended)
+                && extended.SubKeys.TryGetValue("Shell", out MenuRegistryKeySnapshot children))
+            {
+                return children;
+            }
+            return menu.SubKeys.TryGetValue("shell", out children) ? children : null;
+        }
+
+        private static bool IsSubmenu(MenuRegistryKeySnapshot entry)
+        {
+            return GetChildrenSnapshot(entry) != null || entry.Values.ContainsKey("SubCommands")
+                || entry.Values.ContainsKey(SubmenuReferenceValue);
         }
     }
 }

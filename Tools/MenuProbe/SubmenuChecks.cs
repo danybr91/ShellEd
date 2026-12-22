@@ -1,4 +1,6 @@
 using Microsoft.Win32;
+using System;
+using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Linq;
 using System.Windows;
@@ -7,35 +9,45 @@ using static ShellEd.Probe.Program;
 
 namespace ShellEd.Probe
 {
-    /// <summary>Un solo nivel de submenú: no se crean ni se mueven otros, y los que ya existan se conservan.</summary>
+    /// <summary>Un solo nivel de submenú: los anidados no se muestran ni se crean, y los que existan no se alteran.</summary>
     internal static class SubmenuChecks
     {
         private const string Files = @"Software\Classes\*\shell\";
-        private const string Nested = Files + @"Con anidado\shell\b-anidado\shell\hoja\command";
+        private const string Children = Files + @"Con anidado\shell\";
+        private const string Nested = Children + "b-anidado";
 
         public static void Run()
         {
             using var registry = new TestRegistry();
+            AddCommand(Files + "Suelta");
             AddCommand(Files + @"Simple\shell\uno");
-            AddCommand(Files + @"Con anidado\shell\a-primero");
-            AddCommand(Files + @"Con anidado\shell\b-anidado\shell\hoja");
-            AddCommand(Files + @"Con anidado\shell\c-ultimo");
+            AddCommand(Children + "a-primero");
+            AddCommand(Nested + @"\shell\hoja\shell\fondo");
+            AddCommand(Children + "c-ultimo");
+            AddCommand(Files + @"Solo anidado\ExtendedSubCommandsKey\Shell\interior\ExtendedSubCommandsKey\Shell\hoja");
+            SetValue(Children + "d-lista", "SubCommands", "uno;dos");
+            SetValue(Children + "e-referencia", "ExtendedSubCommandsKey", "Otra clave");
+            AddCommand(Children + "e-referencia");
+            // Ajenos a ShellEd: sirven para comprobar que no se tocan.
+            SetValue(Nested, "Icon", "%SystemRoot%\\system32\\shell32.dll,-4", RegistryValueKind.ExpandString);
+            SetValue(Nested, "Dato", new byte[] { 1, 2, 3 }, RegistryValueKind.Binary);
             foreach (var (key, name) in new[]
             {
-                ("Simple", "Simple"), (@"Simple\shell\uno", "uno"), ("Con anidado", "Con anidado"),
+                ("Suelta", "Suelta"), ("Simple", "Simple"), (@"Simple\shell\uno", "uno"), ("Con anidado", "Con anidado"),
                 (@"Con anidado\shell\a-primero", "primero"), (@"Con anidado\shell\b-anidado", "anidado"),
-                (@"Con anidado\shell\b-anidado\shell\hoja", "hoja"), (@"Con anidado\shell\c-ultimo", "ultimo")
+                (@"Con anidado\shell\c-ultimo", "ultimo"), ("Solo anidado", "Solo anidado")
             })
             {
-                using var entry = Registry.CurrentUser.CreateSubKey(Files + key);
-                entry.SetValue("MUIVerb", name);
+                SetValue(Files + key, "MUIVerb", name);
             }
+            string nested = Dump(Nested), list = Dump(Children + "d-lista"), reference = Dump(Children + "e-referencia");
+            const string Inner = Files + @"Solo anidado\ExtendedSubCommandsKey";
+            string only = Dump(Inner);
+            bool IsIntact() => Dump(Nested) == nested && Dump(Children + "d-lista") == list
+                && Dump(Children + "e-referencia") == reference && Dump(Inner) == only;
 
             var driver = new WindowDriver();
             driver.Show();
-            Check("Un menú sencillo se puede duplicar", CanDuplicate(driver, "Simple"));
-            Check("Un menú con submenús no se puede duplicar", !CanDuplicate(driver, "Con anidado"));
-            Check("Los menús del primer nivel se pueden mover", driver.Window.CanMoveSelection);
             Check("En el primer nivel se ofrece «Añadir menú»", IsMenuOffered(driver));
             driver.Call("AddNewEntry", NewMenu());
             Check("En el primer nivel se crea un menú", driver.Entries.Any(entry => entry.Name == "Nuevo menú"));
@@ -43,72 +55,113 @@ namespace ShellEd.Probe
             driver.ClearHistory();
 
             driver.Open("Con anidado");
-            Check("Se muestra el submenú anidado", driver.Names() == "primero,anidado,ultimo");
+            Check("Los submenús anidados no están en la lista", driver.Names() == "primero,ultimo");
+            Check("Tampoco en la vista previa", string.Join(",", driver.Get<ObservableCollection<MenuEntry>>("previewMenuEntries")
+                .Where(entry => !entry.IsSeparator).Select(entry => entry.Name)) == "primero,ultimo");
             Check("Dentro de un submenú no se ofrece «Añadir menú»", !IsMenuOffered(driver));
             driver.Call("AddNewEntry", NewMenu());
-            Check("Dentro de un submenú no se crea otro", driver.Entries.Count == 3 && !driver.Window.CanUndo);
-            Check("El anidado no se puede duplicar", !CanDuplicate(driver, "anidado"));
-            Check("El anidado no se puede mover", !driver.Window.CanMoveSelection);
-            driver.Call("DuplicateSelectedEntry");
-            driver.Call("MoveSelected", 1);
-            driver.Call("MoveSelected", -1);
-            Drag(driver, "anidado", "primero");
-            Drag(driver, "primero", "anidado");
-            Check("Duplicar, mover o arrastrar el anidado no hace nada",
-                driver.Names() == "primero,anidado,ultimo" && !driver.Window.CanUndo);
+            Check("Dentro de un submenú no se crea otro", driver.Entries.Count == 2 && !driver.Window.CanUndo);
 
-            Check("Un comando del submenú se puede duplicar y mover",
-                CanDuplicate(driver, "primero") && driver.Window.CanMoveSelection);
-            driver.Call("MoveSelected", 1);
-            Check("Al mover un comando, el anidado no cambia de sitio", driver.Names() == "ultimo,anidado,primero");
-            driver.Call("UndoLastChange");
-            Drag(driver, "ultimo", "primero");
-            Check("Al arrastrar un comando, el anidado no cambia de sitio", driver.Names() == "ultimo,anidado,primero");
-            driver.Call("UndoLastChange");
-            driver.ClearHistory();
-
-            driver.Open("anidado");
-            Check("El anidado se puede abrir", driver.Names() == "hoja");
-            driver.Selected = driver.Find("hoja");
-            driver.Selected.Name = "hoja cambiada";
-            driver.Call("CloseSubmenu");
             driver.Find("primero").Name = "primero cambiado";
-            RegistryMenuEntry.SaveAll(driver.Get<System.Collections.Generic.Dictionary<MenuEditorMode,
-                ObservableCollection<MenuEntry>>>("entriesByMode"), false);
-            using (var leaf = Registry.CurrentUser.OpenSubKey(Nested))
-            using (var name = Registry.CurrentUser.OpenSubKey(Nested.Replace(@"\command", string.Empty)))
+            Save(driver);
+            Check("Al guardar un cambio en el menú no se alteran",
+                ReadName(Children + "a-primero") == "primero cambiado" && IsIntact());
+            driver.Selected = driver.Find("ultimo");
+            driver.Call("MoveSelected", -1);
+            Check("Un comando del submenú se puede mover", driver.Names() == "ultimo,primero cambiado");
+            Save(driver);
+            Check("Al reordenar no se alteran", IsIntact());
+            driver.Call("DuplicateSelectedEntry");
+            Save(driver);
+            Check("Al duplicar un comando no se alteran", driver.Entries.Count == 3 && IsIntact());
+            foreach (var entry in driver.Entries.ToList()) driver.Entries.Remove(entry);
+            Save(driver);
+            Check("Al quitar todo lo visible se conservan y el menú sigue siendo válido", IsIntact()
+                && Registry.CurrentUser.OpenSubKey(Children + "a-primero") == null
+                && MenuEntryValidator.TryValidate(new[] { Modes(driver)[MenuEditorMode.File] }, out _));
+            driver.Call("CloseSubmenu");
+            driver.Show();
+
+            AddCommand(Children + "a-primero");
+            driver.Call("ReloadEntriesFromRegistry");
+            driver.Show();
+            driver.ClearHistory();
+            driver.Selected = driver.Find("Con anidado");
+            driver.Call("DuplicateSelectedEntry");
+            Save(driver);
+            var copy = driver.Find("Con anidado - copia").RegistryMetadata?.Locations[0];
+            using (var children = Registry.CurrentUser.OpenSubKey($@"Software\Classes\{copy?.ScopePath}\{copy?.KeyName}\shell"))
             {
-                Check("Al guardar se conserva el anidado con su comando", leaf?.GetValue("") as string == "notepad.exe \"%1\"");
-                Check("El contenido del anidado se puede editar", name?.GetValue("MUIVerb") as string == "hoja cambiada");
+                Check("La copia de un menú no lleva los submenús anidados",
+                    children?.SubKeyCount == 1 && children.OpenSubKey(children.GetSubKeyNames()[0] + @"\command") != null);
             }
+            Check("Al duplicar el menú no se altera el original", IsIntact());
+
+            driver.Find("Suelta").Name = "Suelta cambiada";
+            Save(driver);
+            Check("Al guardar otra entrada no se alteran", IsIntact());
+            driver.Selected = driver.Find("Simple");
+            driver.Call("MoveSelected", 1);
+            Save(driver);
+            Check("Al reordenar el primer nivel no se alteran", IsIntact());
+            Modes(driver)[MenuEditorMode.File].Remove(driver.Find("Suelta cambiada"));
+            Save(driver);
+            Check("Al quitar otra entrada no se alteran", IsIntact() && Registry.CurrentUser.OpenSubKey(Files + "Suelta") == null);
+
+            string whole = Dump(Files + "Con anidado");
+            Modes(driver)[MenuEditorMode.File].Remove(driver.Find("Con anidado"));
+            Save(driver);
+            var removed = RemovedEntryStore.Load().Where(entry => entry.Name == "Con anidado").ToList();
+            Check("Al quitar el menú, desaparece entero con una sola copia",
+                removed.Count == 1 && Registry.CurrentUser.OpenSubKey(Files + "Con anidado") == null);
+            RemovedEntryStore.Restore(removed[0]);
+            Check("Al recuperarlo vuelve completo, con sus anidados", Dump(Files + "Con anidado") == whole && IsIntact());
             driver.ClearHistory();
         }
 
-        private static void AddCommand(string path)
+        private static void AddCommand(string path) => SetValue(path + @"\command", "", "notepad.exe \"%1\"");
+
+        private static void SetValue(string path, string name, object value, RegistryValueKind kind = RegistryValueKind.String)
         {
-            using var command = Registry.CurrentUser.CreateSubKey(path + @"\command");
-            command.SetValue("", "notepad.exe \"%1\"");
+            using var key = Registry.CurrentUser.CreateSubKey(path);
+            key.SetValue(name, value, kind);
+        }
+
+        private static string ReadName(string path)
+        {
+            using var key = Registry.CurrentUser.OpenSubKey(path);
+            return key?.GetValue("MUIVerb") as string;
+        }
+
+        /// <summary>Contenido completo de una clave, para comprobar que sigue igual.</summary>
+        private static string Dump(string path)
+        {
+            using var key = Registry.CurrentUser.OpenSubKey(path);
+            if (key == null) return null;
+            var values = key.GetValueNames().OrderBy(name => name, StringComparer.Ordinal).Select(name =>
+            {
+                object value = key.GetValue(name, null, RegistryValueOptions.DoNotExpandEnvironmentNames);
+                return $"{name}={key.GetValueKind(name)}:{(value is byte[] bytes ? Convert.ToHexString(bytes) : value)}";
+            });
+            return string.Join(";", values) + "{" + string.Join("|", key.GetSubKeyNames().OrderBy(name => name, StringComparer.Ordinal)
+                .Select(name => name + ":" + Dump(path + "\\" + name))) + "}";
+        }
+
+        private static Dictionary<MenuEditorMode, ObservableCollection<MenuEntry>> Modes(WindowDriver driver) =>
+            driver.Get<Dictionary<MenuEditorMode, ObservableCollection<MenuEntry>>>("entriesByMode");
+
+        private static void Save(WindowDriver driver)
+        {
+            RegistryMenuEntry.SaveAll(Modes(driver), false);
+            driver.ClearHistory();
         }
 
         private static RegistryMenuEntry NewMenu() => new() { Name = "Nuevo menú", Kind = MenuEntryKind.Menu };
-
-        private static bool CanDuplicate(WindowDriver driver, string name)
-        {
-            driver.Selected = driver.Find(name);
-            return driver.Window.CanDuplicateSelection;
-        }
 
         private static bool IsMenuOffered(WindowDriver driver)
         {
             driver.Call("AddEntryMenu_Opened", null, null);
             return ((MenuItem)driver.Window.FindName("AddMenuItem")).Visibility == Visibility.Visible;
-        }
-
-        private static void Drag(WindowDriver driver, string source, string target)
-        {
-            var (from, to) = (driver.Find(source), driver.Find(target));
-            driver.Call("PreviewMenuControl_MoveRequested", null,
-                new MenuEntryMoveRequestedEventArgs(from, to, driver.Entries.IndexOf(from) < driver.Entries.IndexOf(to)));
         }
     }
 }

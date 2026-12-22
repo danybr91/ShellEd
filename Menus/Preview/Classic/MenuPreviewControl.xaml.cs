@@ -20,9 +20,6 @@ namespace ShellEd
         public static readonly DependencyProperty ShowIconsProperty = DependencyProperty.Register(
             nameof(ShowIcons), typeof(bool), typeof(MenuPreviewControl), new PropertyMetadata(false));
 
-        public static readonly DependencyProperty IsSubmenuProperty = DependencyProperty.Register(
-            nameof(IsSubmenu), typeof(bool), typeof(MenuPreviewControl), new PropertyMetadata(false));
-
         private Point dragStartPoint;
         private MenuEntry? dragCandidate;
         private MenuEntry? dropIndicatorEntry;
@@ -51,13 +48,6 @@ namespace ShellEd
         {
             get { return (bool)GetValue(ShowIconsProperty); }
             set { SetValue(ShowIconsProperty, value); }
-        }
-
-        /// <summary>Indica si se muestra el contenido de un submenú, donde no se pueden mover otros submenús.</summary>
-        public bool IsSubmenu
-        {
-            get { return (bool)GetValue(IsSubmenuProperty); }
-            set { SetValue(IsSubmenuProperty, value); }
         }
 
         private void MenuList_MouseDoubleClick(object sender, MouseButtonEventArgs e)
@@ -177,9 +167,9 @@ namespace ShellEd
             }
         }
 
-        private bool CanMove(IMenuEntry? entry)
+        private static bool CanMove(IMenuEntry? entry)
         {
-            return SubmenuRules.CanReorder(entry, IsSubmenu);
+            return entry?.CanReorder == true;
         }
     }
 }

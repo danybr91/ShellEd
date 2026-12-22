@@ -229,7 +229,6 @@
                                               ItemsSource="{Binding PreviewMenuEntries}"
                                               SelectedItem="{Binding SelectedEntry, Mode=TwoWay}"
                                               ShowIcons="{Binding ShowPreviewIcons}"
-                                              IsSubmenu="{Binding IsInSubmenu}"
                                               Visibility="{Binding IsClassicMenu, Converter={StaticResource BooleanToVisibilityConverter}}"
                                               HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
                                               EntryActivated="PreviewMenuControl_EntryActivated"
@@ -438,7 +437,6 @@
                                 </Button>
                                 <Button Click="Duplicate_Click" Padding="6,0" FontSize="10" Margin="0,0,4,0"
                                         Height="34"
-                                        Visibility="{Binding CanDuplicateSelection, Converter={StaticResource BooleanToVisibilityConverter}}"
                                         ToolTip="Duplicar entrada" AutomationProperties.Name="Duplicar">
                                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
                                         <TextBlock Text="&#xE8C8;" FontFamily="Segoe MDL2 Assets" FontSize="16" Margin="0,0,5,0" />
@@ -446,8 +444,7 @@
                                     </StackPanel>
                                 </Button>
                                 <UniformGrid Columns="2" Width="114" Height="34"
-                                             VerticalAlignment="Center"
-                                             Visibility="{Binding CanMoveSelection, Converter={StaticResource BooleanToVisibilityConverter}}">
+                                             VerticalAlignment="Center">
                                     <Button Click="MoveUp_Click" Padding="4,0" FontSize="10" Margin="0"
                                             ToolTip="Subir entrada" AutomationProperties.Name="Subir">
                                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
