@@ -733,7 +733,7 @@ namespace ShellEd
         {
             try
             {
-                RegistryEditor.OpenRegedit();
+                RegeditLauncher.OpenRegedit();
             }
             catch (Win32Exception error) when (error.NativeErrorCode == 1223)
             {

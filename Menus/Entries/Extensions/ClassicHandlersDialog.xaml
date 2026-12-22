@@ -4,7 +4,7 @@
         Title="Extensiones clásicas" Width="700" Height="560" MinWidth="530" MinHeight="360"
         WindowStartupLocation="CenterOwner" ShowInTaskbar="False" FontFamily="Segoe UI" Background="#F3F4F6">
     <Window.Resources>
-        <ResourceDictionary Source="../../HandlerTableStyles.xaml" />
+        <ResourceDictionary Source="../../../Styles/HandlerTableStyles.xaml" />
     </Window.Resources>
     <DockPanel Margin="20">
         <StackPanel DockPanel.Dock="Top">

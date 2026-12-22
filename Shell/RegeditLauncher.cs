@@ -4,7 +4,7 @@ using System.Diagnostics;
 
 namespace ShellEd
 {
-    internal static class RegistryEditor
+    internal static class RegeditLauncher
     {
         private const string HKCU_PREFIX = @"Software\Classes";
         private const string DIRECTORY_KEY = @"Directory";
