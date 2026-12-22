@@ -9,6 +9,7 @@ namespace ShellEd
     {
         public static IList<MenuEntry> Compose(IList<MenuEntry> shellEntries, IList<MenuEntry> editableEntries)
         {
+            IList<MenuEntry> editableOrder = editableEntries;
             List<List<MenuEntry>> shellGroups = new List<List<MenuEntry>>();
             List<MenuEntry> shellGroup = new List<MenuEntry>();
 
@@ -133,7 +134,23 @@ namespace ShellEd
                 result.AddRange(group);
             }
 
+            PlaceUnsavedCopies(result, editableOrder);
             return result;
+        }
+
+        /// <summary>Coloca las copias sin guardar, que Windows aún no conoce, detrás de la entrada que las precede.</summary>
+        private static void PlaceUnsavedCopies(List<MenuEntry> result, IList<MenuEntry> editableOrder)
+        {
+            for (int index = 1; index < editableOrder.Count; index++)
+            {
+                MenuEntry entry = editableOrder[index];
+                if (entry.RegistryMetadata != null || (entry as RegistryMenuEntry)?.CopiedFrom == null || !result.Contains(entry)) continue;
+
+                MenuEntry previous = editableOrder.Take(index).LastOrDefault(result.Contains);
+                if (previous == null) continue;
+                result.Remove(entry);
+                result.Insert(result.IndexOf(previous) + 1, entry);
+            }
         }
 
     }

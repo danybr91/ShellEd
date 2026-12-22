@@ -125,7 +125,7 @@ namespace ShellEd
 
         private static void UpdateSubmenuReferences(RegistryKey key, string oldPath, string newPath)
         {
-            if (key.GetValue(SubmenuReferenceValue) is string path && path.StartsWith(oldPath + "\\", StringComparison.OrdinalIgnoreCase))
+            if (key.GetValue(SubmenuReferenceValue) is string path && (path + "\\").StartsWith(oldPath + "\\", StringComparison.OrdinalIgnoreCase))
             {
                 key.SetValue(SubmenuReferenceValue, newPath + path.Substring(oldPath.Length), RegistryValueKind.String);
             }

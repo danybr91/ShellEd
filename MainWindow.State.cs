@@ -2050,9 +2050,83 @@ namespace ShellEd
                 }
             }
 
+            InsertNewEntry(entry, () => GetEditableEntries(entry).Add(entry));
+            StatusText = "Elemento añadido a la simulación. Completa sus datos y guarda para aplicar el cambio.";
+        }
+
+        private void DuplicateSelectedEntry()
+        {
+            if (SelectedEntry is not RegistryMenuEntry { CanEdit: true } source) return;
+
+            if (navigationPath.Count == 0)
+            {
+                if (!ResolvePendingChanges("Hay cambios sin guardar. ¿Quieres guardarlos antes de duplicar la entrada?")) return;
+
+                // Guardar o descartar puede haber sustituido o retirado la entrada elegida.
+                if (!CurrentEntries.Contains(source))
+                {
+                    source = FindByIdentity(CurrentEntries, GetIdentity(source)) as RegistryMenuEntry;
+                }
+                if (source == null)
+                {
+                    SelectWithoutPrompt(null);
+                    StatusText = "No se ha duplicado la entrada porque ya no existe.";
+                    return;
+                }
+            }
+
+            RegistryMenuEntry copy;
+            try
+            {
+                copy = source.Duplicate();
+            }
+            catch (Exception error)
+            {
+                StatusText = "No se pudo duplicar la entrada: " + error.Message;
+                return;
+            }
+
+            copy.Name = CreateCopyName(source.Name, CurrentEntries);
+            List<ObservableCollection<MenuEntry>> targets = new List<ObservableCollection<MenuEntry>> { GetEditableEntries(source) };
+            if (navigationPath.Count == 0)
+            {
+                copy.NewEntryScope = source.RegistryMetadata?.Locations.FirstOrDefault()?.ScopePath ?? source.NewEntryScope;
+                if (!copy.IsExtended)
+                {
+                    // Una entrada de archivos y carpetas está en los dos menús.
+                    targets = GetEntryModes(copy, extendedBaseMode).Select(mode => entriesByMode[mode]).ToList();
+                }
+            }
+
+            InsertNewEntry(copy, () =>
+            {
+                foreach (ObservableCollection<MenuEntry> entries in targets)
+                {
+                    int index = entries.IndexOf(entries.Contains(source) ? source : FindByIdentity(entries, GetIdentity(source)));
+                    entries.Insert(index < 0 ? entries.Count : index + 1, copy);
+                }
+            });
+            ShellDisplayResolver.LoadIconAsync(copy);
+            StatusText = "Entrada duplicada en la simulación. Edita la copia y guarda para aplicar el cambio.";
+        }
+
+        private static string CreateCopyName(string name, IEnumerable<MenuEntry> siblings)
+        {
+            HashSet<string> used = new HashSet<string>(siblings.Select(entry => entry.Name ?? String.Empty), StringComparer.CurrentCultureIgnoreCase);
+            string copyName = name + " - copia";
+            for (int number = 2; used.Contains(copyName); number++)
+            {
+                copyName = name + " - copia (" + number + ")";
+            }
+            return copyName;
+        }
+
+        /// <summary>Inserta y selecciona una entrada nueva, y registra el cambio para poder deshacerlo.</summary>
+        private void InsertNewEntry(MenuEntry entry, Action insert)
+        {
             EntryPlacementSnapshot before = CaptureEntryPlacementSnapshot(entry, entry.IsExtended);
             if (entry.IsExtended) SetExtendedPreview(true);
-            GetEditableEntries(entry).Add(entry);
+            insert();
             RefreshModeEntries();
             SelectWithoutPrompt(entry);
             EntryPlacementSnapshot after = CaptureEntryPlacementSnapshot(entry, entry.IsExtended);
@@ -2070,7 +2144,6 @@ namespace ShellEd
                     RestoreEntryPlacementSnapshot(entry, after);
                     SelectedEntry = entry;
                 });
-            StatusText = "Elemento añadido a la simulación. Completa sus datos y guarda para aplicar el cambio.";
         }
 
         private void OpenSubmenu()

@@ -567,6 +567,11 @@ namespace ShellEd
             StatusText = "Elemento quitado de la simulación. Guarda para aplicar el cambio; podrás recuperarlo en «Entradas quitadas».";
         }
 
+        private void Duplicate_Click(object sender, RoutedEventArgs e)
+        {
+            DuplicateSelectedEntry();
+        }
+
         private void MoveUp_Click(object sender, RoutedEventArgs e)
         {
             MoveSelected(-1);

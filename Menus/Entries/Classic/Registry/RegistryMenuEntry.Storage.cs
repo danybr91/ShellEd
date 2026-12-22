@@ -315,19 +315,21 @@ namespace ShellEd
         {
             MenuEntryRegistryLocation location = entry.RegistryMetadata?.Locations.FirstOrDefault();
             bool isNew = location == null;
+            // Una copia parte de los valores de su original y solo escribe lo que cambia.
+            MenuEntryRegistryLocation source = location ?? (entry as RegistryMenuEntry)?.CopiedFrom;
             string scope = location?.ScopePath ?? entry.NewEntryScope ?? targetScope;
             // Windows ordena los submenús por el nombre de la clave: las nuevas siguen el orden en que se guardan.
             string keyName = location?.KeyName ?? CreateKeyName();
             string relativePath = scope + "\\" + keyName;
             string savedCommandLine = null;
             retained.Add(location?.Identity ?? "HKEY_CLASSES_ROOT\\" + relativePath);
-            bool nameChanged = isNew || !String.Equals(entry.Name, location.ResolvedOriginalName, StringComparison.Ordinal);
-            bool iconChanged = isNew || !String.Equals(entry.Icon, location.OriginalIcon, StringComparison.Ordinal);
-            bool extendedChanged = isNew || entry.IsExtended != location.IsExtended;
-            bool kindChanged = isNew || entry.Kind != location.OriginalKind;
-            bool commandChanged = isNew
-                || !String.Equals(entry.Executable, location.OriginalExecutable, StringComparison.Ordinal)
-                || !String.Equals(entry.Parameters, location.OriginalParameters, StringComparison.Ordinal);
+            bool nameChanged = source == null || !String.Equals(entry.Name, source.ResolvedOriginalName, StringComparison.Ordinal);
+            bool iconChanged = source == null || !String.Equals(entry.Icon, source.OriginalIcon, StringComparison.Ordinal);
+            bool extendedChanged = source == null || entry.IsExtended != source.IsExtended;
+            bool kindChanged = source == null || entry.Kind != source.OriginalKind;
+            bool commandChanged = source == null
+                || !String.Equals(entry.Executable, source.OriginalExecutable, StringComparison.Ordinal)
+                || !String.Equals(entry.Parameters, source.OriginalParameters, StringComparison.Ordinal);
             bool childrenChanged = !isNew && HasChildChanges(entry, location);
 
             if (!isNew && !HasEntryChanges(entry, location) && !HasChildChanges(entry, location))
@@ -337,8 +339,8 @@ namespace ShellEd
 
             if (!isNew)
             {
-                using var source = Registry.ClassesRoot.OpenSubKey(relativePath);
-                if (source == null || !HasEditableCommand(source))
+                using var current = Registry.ClassesRoot.OpenSubKey(relativePath);
+                if (current == null || !HasEditableCommand(current))
                 {
                     throw new InvalidOperationException("La entrada ya no tiene un comando editable. Recarga el menú.");
                 }
@@ -351,6 +353,10 @@ namespace ShellEd
                 {
                     RestoreSnapshot(key, location.Snapshot);
                 }
+                else if (isNew && source != null)
+                {
+                    RestoreCopySource(key, source, relativePath);
+                }
 
                 key.DeleteValue("LegacyDisable", false);
                 if (isNew)
@@ -359,7 +365,7 @@ namespace ShellEd
                 }
                 if (nameChanged)
                 {
-                    WriteDisplayName(key, entry.Name, location, entry.Kind);
+                    WriteDisplayName(key, entry.Name, source, entry.Kind);
                 }
 
                 if (iconChanged)
@@ -376,7 +382,7 @@ namespace ShellEd
                     }
                 }
 
-                if (entry.Kind == MenuEntryKind.Menu && (kindChanged || childrenChanged))
+                if (entry.Kind == MenuEntryKind.Menu && (isNew || kindChanged || childrenChanged))
                 {
                     if (kindChanged)
                     {
@@ -402,7 +408,7 @@ namespace ShellEd
                     using (RegistryKey command = key.CreateSubKey("command"))
                     {
                         savedCommandLine = CommandPreviewService.BuildCommandLine(entry);
-                        command.SetValue("", savedCommandLine, GetCommandValueKind(location));
+                        command.SetValue("", savedCommandLine, GetCommandValueKind(source));
                     }
                 }
 
@@ -418,7 +424,8 @@ namespace ShellEd
                         HasLocalMachine = saveGlobally,
                         IsExtended = entry.IsExtended,
                         IsLegacyShellEd = isNew,
-                        OriginalKind = entry.Kind
+                        OriginalKind = entry.Kind,
+                        OriginalChildren = source?.OriginalChildren
                     };
                     entry.RegistryMetadata = new MenuEntryRegistryMetadata();
                     entry.RegistryMetadata.Locations.Add(location);

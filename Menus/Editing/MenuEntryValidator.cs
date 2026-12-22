@@ -45,7 +45,7 @@ namespace ShellEd
 
                 if (entry.Kind == MenuEntryKind.Command
                     && string.IsNullOrWhiteSpace(entry.Executable)
-                    && entry.RegistryMetadata == null)
+                    && entry.RegistryMetadata == null && entry.CanEdit)
                 {
                     error = "Selecciona el programa de cada entrada de comando.";
                     return false;
@@ -64,7 +64,8 @@ namespace ShellEd
         /// <summary>Indica si el menú conserva en el Registro elementos que ShellEd no puede mostrar.</summary>
         private static bool HasReadOnlyChildren(MenuEntry entry)
         {
-            return entry.RegistryMetadata?.Locations.Any(location => location.OriginalChildren?.Count > 0) == true;
+            return entry.RegistryMetadata?.Locations.Any(location => location.OriginalChildren?.Count > 0) == true
+                || (entry.RegistryMetadata == null && (entry as RegistryMenuEntry)?.CopiedFrom?.OriginalChildren.Count > 0);
         }
     }
 }
