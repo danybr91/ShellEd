@@ -36,4 +36,10 @@ CheckOrder("Preserve default verb", StaticVerbOrdering.MergeOrder(keys, "Open,A,
 CheckOrder("Preserve unrelated verb", saved.Split(',').Last() == "Other");
 CheckOrder("Preserve implicit default", StaticVerbOrdering.MergeOrder(keys, null,
     new[] { "C", "B", "A" }).StartsWith("Open,"));
+CheckOrder("Preserve missing default action", StaticVerbOrdering.MergeOrder(keys, "none",
+    new[] { "C", "B", "A" }) == "none,C,B,A,Open,Other");
+CheckOrder("Reload order without default action", StaticVerbOrdering.OrderNames(keys, "none,C,B,A,Open,Other")
+    .SequenceEqual(new[] { "C", "B", "A", "Open", "Other" }));
+CheckOrder("Move first without default action", StaticVerbOrdering.MergeOrder(new[] { "A", "B", "C" }, null,
+    new[] { "C", "A", "B" }, false) == "C,A,B");
 return failures == 0 ? 0 : 1;

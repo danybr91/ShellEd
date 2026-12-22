@@ -12,24 +12,19 @@ namespace ShellEd
 
         internal static void OpenRegedit()
         {
-            RegistryKey lastEditedKey = null;
-            try
+            using (RegistryKey settings = Registry.CurrentUser.CreateSubKey(
+                @"Software\Microsoft\Windows\CurrentVersion\Applets\Regedit"))
             {
-                lastEditedKey = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Applets\Regedit", true);
-                lastEditedKey.SetValue("LastKey", @"HKEY_CURRENT_USER\" + HKCU_PREFIX + @"\" + DIRECTORY_KEY);
-                lastEditedKey.Close();
-                if (WindowsPrivileges.IsAdministrator())
-                {
-                    Process.Start(REGEDIT_PATH);
-                }
-                else
-                {
-                    ExecuteAsAdmin(REGEDIT_PATH);
-                }
+                settings.SetValue("LastKey", @"HKEY_CURRENT_USER\" + HKCU_PREFIX + @"\" + DIRECTORY_KEY);
             }
-            catch (Exception)
+
+            if (WindowsPrivileges.IsAdministrator())
             {
-                lastEditedKey.Dispose();
+                Process.Start(REGEDIT_PATH);
+            }
+            else
+            {
+                ExecuteAsAdmin(REGEDIT_PATH);
             }
         }
 

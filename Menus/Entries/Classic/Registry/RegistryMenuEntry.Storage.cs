@@ -11,10 +11,14 @@ namespace ShellEd
     {
         private const string ClassesPath = @"Software\Classes\";
         private const string OwnedValue = "ShellEdOwned";
+        private const string SubmenuReferenceValue = "ExtendedSubCommandsKey";
+        internal const string DesktopScope = @"DesktopBackground\shell";
+        internal const string ExtensionScopePrefix = @"SystemFileAssociations\";
         private static readonly Dictionary<MenuEditorMode, List<MenuEntryRegistryLocation>> loadedLocations =
             new Dictionary<MenuEditorMode, List<MenuEntryRegistryLocation>>();
 
-        public static IList<MenuEntry> Load(MenuEditorMode mode)
+        /// <summary>Lee un menú. Del ámbito específico solo carga las entradas creadas con ShellEd.</summary>
+        public static IList<MenuEntry> Load(MenuEditorMode mode, string specificScope = null)
         {
             List<MenuEntry> entries = new List<MenuEntry>();
             List<MenuEntryRegistryLocation> locations = new List<MenuEntryRegistryLocation>();
@@ -24,6 +28,12 @@ namespace ShellEd
                 {
                     ReadEntries(verbs, scope, mode == MenuEditorMode.Extended, entries, locations);
                 }
+            }
+
+            if (specificScope != null && IncludesSpecificScope(mode, specificScope))
+            {
+                using RegistryKey verbs = Registry.ClassesRoot.OpenSubKey(specificScope);
+                ReadEntries(verbs, specificScope, mode == MenuEditorMode.Extended, entries, locations, true);
             }
 
             loadedLocations[mode] = locations;
@@ -61,7 +71,7 @@ namespace ShellEd
                             || location.Identity.StartsWith(parent.Identity + @"\shell\", StringComparison.OrdinalIgnoreCase)));
                     if (!removedWithParent)
                     {
-                        RemoveEntry(location, saveGlobally);
+                        RemovedEntryStore.Remove(location, saveGlobally);
                     }
                 }
             }
@@ -72,6 +82,13 @@ namespace ShellEd
                 loadedLocations[mode] = CollectLocations(entriesByMode[mode]);
             }
             return orderChanged;
+        }
+
+        private static bool IncludesSpecificScope(MenuEditorMode mode, string scope)
+        {
+            return mode == MenuEditorMode.Extended
+                || (mode == MenuEditorMode.File && scope.StartsWith(ExtensionScopePrefix, StringComparison.OrdinalIgnoreCase))
+                || (mode == MenuEditorMode.Background && scope.Equals(DesktopScope, StringComparison.OrdinalIgnoreCase));
         }
 
         private static string[] GetScopes(MenuEditorMode mode)
@@ -90,7 +107,7 @@ namespace ShellEd
         }
 
         private static void ReadEntries(RegistryKey verbs, string scope, bool? extendedOnly,
-            IList<MenuEntry> entries, IList<MenuEntryRegistryLocation> locations)
+            IList<MenuEntry> entries, IList<MenuEntryRegistryLocation> locations, bool ownedOnly = false)
         {
             if (verbs == null)
             {
@@ -101,7 +118,8 @@ namespace ShellEd
             {
                 using (RegistryKey key = verbs.OpenSubKey(keyName))
                 {
-                    if (key == null || HasValue(key, "LegacyDisable") || !HasEditableCommand(key))
+                    if (key == null || HasValue(key, "LegacyDisable") || !HasEditableCommand(key)
+                        || (ownedOnly && key.GetValue(OwnedValue) is not 1))
                     {
                         continue;
                     }
@@ -265,7 +283,7 @@ namespace ShellEd
             }
         }
 
-        private static MenuRegistryKeySnapshot SnapshotKey(RegistryKey key)
+        internal static MenuRegistryKeySnapshot SnapshotKey(RegistryKey key)
         {
             MenuRegistryKeySnapshot snapshot = new MenuRegistryKeySnapshot();
             foreach (string valueName in key.GetValueNames())
@@ -339,7 +357,7 @@ namespace ShellEd
                 }
                 if (nameChanged)
                 {
-                    WriteDisplayName(key, entry.Name, location);
+                    WriteDisplayName(key, entry.Name, location, entry.Kind);
                 }
 
                 if (iconChanged)
@@ -368,6 +386,7 @@ namespace ShellEd
                         WriteChildren(children, entry.Children, mode, scope + "\\" + keyName + "\\" + childPath,
                             saveGlobally, retained);
                     }
+                    WriteSubmenuReference(key, relativePath, childPath);
                 }
                 else if (entry.Kind == MenuEntryKind.Command && (kindChanged || commandChanged)
                     && !String.IsNullOrWhiteSpace(entry.Executable))
@@ -376,6 +395,7 @@ namespace ShellEd
                     {
                         key.DeleteSubKeyTree(@"ExtendedSubCommandsKey\Shell", false);
                         key.DeleteSubKeyTree("shell", false);
+                        key.DeleteValue(SubmenuReferenceValue, false);
                     }
                     using (RegistryKey command = key.CreateSubKey("command"))
                     {
@@ -422,7 +442,9 @@ namespace ShellEd
                 location.OriginalIcon = entry.Icon;
                 location.OriginalExecutable = entry.Executable;
                 location.OriginalParameters = entry.Parameters;
-                location.OriginalChildren = entry.Children.Select(child => child.Name).ToList();
+                location.OriginalChildren = (location.OriginalChildren ?? new List<string>())
+                    .Union(entry.Children.Select(child => child.RegistryMetadata.Locations[0].KeyName), StringComparer.OrdinalIgnoreCase)
+                    .ToList();
                 if (entry.Kind == MenuEntryKind.Command)
                 {
                     location.OriginalCommandLine = savedCommandLine;
@@ -450,6 +472,19 @@ namespace ShellEd
             }
         }
 
+        /// <summary>Indica a Windows dónde está el contenido del menú; sin este valor no lo despliega.</summary>
+        private static void WriteSubmenuReference(RegistryKey key, string relativePath, string childPath)
+        {
+            using RegistryKey merged = Registry.ClassesRoot.OpenSubKey(relativePath);
+            if (merged != null && (HasValue(merged, "SubCommands") || HasValue(merged, SubmenuReferenceValue)))
+            {
+                return;
+            }
+
+            string parentPath = childPath == "shell" ? relativePath : relativePath + "\\" + SubmenuReferenceValue;
+            key.SetValue(SubmenuReferenceValue, parentPath, RegistryValueKind.String);
+        }
+
         private static void WriteChildren(RegistryKey children, IEnumerable<MenuEntry> entries, MenuEditorMode mode,
             string scope, bool saveGlobally, ISet<string> retained)
         {
@@ -475,14 +510,15 @@ namespace ShellEd
             }
         }
 
-        private static void WriteDisplayName(RegistryKey key, string name, MenuEntryRegistryLocation location)
+        private static void WriteDisplayName(RegistryKey key, string name, MenuEntryRegistryLocation location, MenuEntryKind kind)
         {
             if (location != null && String.Equals(name, location.ResolvedOriginalName, StringComparison.Ordinal))
             {
                 return;
             }
 
-            bool usedMuiVerb = location?.Snapshot?.Values.ContainsKey("MUIVerb") == true;
+            bool usedMuiVerb = location?.Snapshot?.Values.ContainsKey("MUIVerb") == true
+                || (location == null && kind == MenuEntryKind.Menu);
             string valueName = usedMuiVerb ? "MUIVerb" : "";
             key.SetValue(valueName, name ?? String.Empty, RegistryValueKind.String);
         }
@@ -499,7 +535,7 @@ namespace ShellEd
             }
         }
 
-        private static void RestoreSnapshot(RegistryKey key, MenuRegistryKeySnapshot snapshot)
+        internal static void RestoreSnapshot(RegistryKey key, MenuRegistryKeySnapshot snapshot)
         {
             foreach (KeyValuePair<string, MenuRegistryValueSnapshot> value in snapshot.Values)
             {
@@ -593,28 +629,6 @@ namespace ShellEd
             }
 
             return MenuEntryRegistrySource.CurrentUser;
-        }
-
-        private static void RemoveEntry(MenuEntryRegistryLocation location, bool saveGlobally)
-        {
-            string path = ClassesPath + location.ScopePath + "\\" + location.KeyName;
-            if (saveGlobally)
-            {
-                Registry.LocalMachine.DeleteSubKeyTree(path, false);
-                return;
-            }
-
-            if (location.HasLocalMachine)
-            {
-                using (RegistryKey key = Registry.CurrentUser.CreateSubKey(path))
-                {
-                    key.SetValue("LegacyDisable", String.Empty, RegistryValueKind.String);
-                }
-            }
-            else
-            {
-                Registry.CurrentUser.DeleteSubKeyTree(path, false);
-            }
         }
 
         private static List<MenuEntryRegistryLocation> CollectLocations(IEnumerable<MenuEntry> entries)

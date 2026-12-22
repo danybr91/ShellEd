@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 
 namespace ShellEd
 {
@@ -29,7 +30,8 @@ namespace ShellEd
                     return false;
                 }
 
-                if (entry.Kind == MenuEntryKind.Menu && entry.Children.Count == 0)
+                if (entry.Kind == MenuEntryKind.Menu && entry.Children.Count == 0
+                    && !HasReadOnlyChildren(entry))
                 {
                     error = "Añade al menos una entrada dentro de cada menú.";
                     return false;
@@ -57,6 +59,12 @@ namespace ShellEd
 
             error = string.Empty;
             return true;
+        }
+
+        /// <summary>Indica si el menú conserva en el Registro elementos que ShellEd no puede mostrar.</summary>
+        private static bool HasReadOnlyChildren(MenuEntry entry)
+        {
+            return entry.RegistryMetadata?.Locations.Any(location => location.OriginalChildren?.Count > 0) == true;
         }
     }
 }

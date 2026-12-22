@@ -24,7 +24,7 @@ namespace ShellEd
         {
             Children = new ObservableCollection<MenuEntry>();
             Kind = MenuEntryKind.Command;
-            Parameters = "%v";
+            Parameters = "\"%v\"";
         }
 
         public string Name

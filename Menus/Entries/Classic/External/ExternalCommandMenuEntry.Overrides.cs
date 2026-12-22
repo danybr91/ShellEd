@@ -144,18 +144,11 @@ namespace ShellEd
             }
         }
 
-        private static RegistryKey Target(bool global) => global ? Registry.LocalMachine : Registry.CurrentUser;
-
         internal sealed class Session
         {
             private readonly Dictionary<string, CommandVisibility> settings = new(StringComparer.OrdinalIgnoreCase);
             internal void Attach(IList<MenuEntry> entries, MenuEditorMode mode, bool desktop, string? extension, bool global, bool extended)
             {
-                if (global)
-                {
-                    return;
-                }
-
                 var scopes = GetMenuScopes(mode, desktop, extension).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
                 var verbs = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
                 foreach (string scope in scopes)
@@ -193,7 +186,7 @@ namespace ShellEd
                         continue;
                     }
 
-                    using var target = Target(global).OpenSubKey(@"Software\Classes\" + relative);
+                    using var target = Registry.CurrentUser.OpenSubKey(@"Software\Classes\" + relative);
                     bool windowsHidden = target?.GetValue(Marker) is 2 && target.GetValue("ProgrammaticAccessOnly") != null;
                     bool hidden = windowsHidden || (target?.GetValue(Marker) is 1 && target.GetValue(Disabled) is "");
                     if (verbs[verb] != 1)
@@ -231,7 +224,7 @@ namespace ShellEd
                             || (!windowsVerb && (verb.Equals("open", StringComparison.OrdinalIgnoreCase)
                                 || verb.Equals(shell.GetValue("") as string, StringComparison.OrdinalIgnoreCase)))
                             || key.GetValue(Disabled) != null || key.GetValue("ProgrammaticAccessOnly") != null
-                            || (global && target == null) || (windowsVerb && target != null))
+                            || (windowsVerb && target != null))
                         {
                             continue;
                         }
@@ -240,8 +233,9 @@ namespace ShellEd
                     entry.Origin = @"HKEY_CLASSES_ROOT\" + relative;
                     if (!settings.TryGetValue(relative, out var setting))
                     {
-                        using var other = Target(!global).OpenSubKey(@"Software\Classes\" + relative);
-                        bool canChangeExtended = other?.GetValue("Extended") == null;
+                        using var machine = Registry.LocalMachine.OpenSubKey(@"Software\Classes\" + relative);
+                        // Si Mayús está definido para todo el equipo, solo un administrador puede quitarlo.
+                        bool canChangeExtended = global || machine?.GetValue("Extended") == null;
                         setting = new CommandVisibility(relative, hidden, key.GetValue("Extended") != null,
                             !windowsVerb && canChangeExtended, target?.GetValue("Position") as string, windowsVerb);
                         settings.Add(relative, setting);
@@ -294,6 +288,17 @@ namespace ShellEd
                 setting.OriginalHidden = setting.IsHidden;
             }
 
+            private static void RemoveMachineExtended(string path)
+            {
+                using (var machine = Registry.LocalMachine.OpenSubKey(path))
+                {
+                    if (machine?.GetValue("Extended") == null) return;
+                }
+
+                using var writable = Registry.LocalMachine.OpenSubKey(path, true);
+                writable?.DeleteValue("Extended", false);
+            }
+
             internal bool Save()
             {
                 bool changed = false;
@@ -321,6 +326,11 @@ namespace ShellEd
                         throw new InvalidOperationException("La entrada ha cambiado. Restablece los cambios y vuelve a intentarlo.");
                     }
 
+                    if (setting.IsExtended != setting.OriginalExtended && !setting.IsExtended)
+                    {
+                        RemoveMachineExtended(path);
+                    }
+
                     using var created = existing == null ? Registry.CurrentUser.CreateSubKey(path) : null;
                     var key = existing ?? created!;
                     key.SetValue(OverrideMarker, 1, RegistryValueKind.DWord);
@@ -332,7 +342,7 @@ namespace ShellEd
                         }
                         else
                         {
-                            key.DeleteValue("Extended");
+                            key.DeleteValue("Extended", false);
                         }
                         setting.OriginalExtended = setting.IsExtended;
                     }

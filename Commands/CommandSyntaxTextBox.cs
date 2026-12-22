@@ -161,40 +161,6 @@ namespace ShellEd
             ApplySyntaxHighlighting();
         }
 
-        /// <summary>Deshace hasta encontrar un cambio de texto, saltando operaciones de formato.</summary>
-        public void UndoTextChange()
-        {
-            string currentText = GetEditorText();
-            while (CanUndo)
-            {
-                Undo();
-                if (!String.Equals(currentText, GetEditorText(), StringComparison.Ordinal))
-                {
-                    ApplySyntaxHighlighting();
-                    return;
-                }
-            }
-
-            ApplySyntaxHighlighting();
-        }
-
-        /// <summary>Rehace hasta encontrar un cambio de texto, saltando operaciones de formato.</summary>
-        public void RedoTextChange()
-        {
-            string currentText = GetEditorText();
-            while (CanRedo)
-            {
-                Redo();
-                if (!String.Equals(currentText, GetEditorText(), StringComparison.Ordinal))
-                {
-                    ApplySyntaxHighlighting();
-                    return;
-                }
-            }
-
-            ApplySyntaxHighlighting();
-        }
-
         private string GetEditorText()
         {
             string text = new TextRange(Document.ContentStart, Document.ContentEnd).Text;

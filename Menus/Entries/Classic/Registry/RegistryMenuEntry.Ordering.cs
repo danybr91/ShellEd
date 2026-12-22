@@ -8,6 +8,8 @@ namespace ShellEd
 {
     public sealed partial class RegistryMenuEntry
     {
+        private const string NeverDefaultValue = "NeverDefault";
+
         private static bool SaveStaticVerbOrder(
             IDictionary<MenuEditorMode, ObservableCollection<MenuEntry>> entriesByMode)
         {
@@ -17,20 +19,37 @@ namespace ShellEd
                 if (!loadedLocations.TryGetValue(mode, out var locations)) continue;
                 var current = Descendants(entriesByMode[mode]).Where(entry => entry.CanReorder && entry.RegistryMetadata != null)
                     .SelectMany(entry => entry.RegistryMetadata.Locations).ToList();
-                foreach (string scope in locations.Select(location => location.ScopePath).Distinct(StringComparer.OrdinalIgnoreCase))
+                foreach (string scope in locations.Concat(current).Select(location => location.ScopePath).Distinct(StringComparer.OrdinalIgnoreCase))
                 {
                     var original = locations.Where(location => StringComparer.OrdinalIgnoreCase.Equals(location.ScopePath, scope))
                         .Select(location => location.KeyName).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-                    var desired = current.Where(location => StringComparer.OrdinalIgnoreCase.Equals(location.ScopePath, scope)
-                            && original.Contains(location.KeyName, StringComparer.OrdinalIgnoreCase))
+                    var desired = current.Where(location => StringComparer.OrdinalIgnoreCase.Equals(location.ScopePath, scope))
                         .Select(location => location.KeyName).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
                     var previous = original.Where(name => desired.Contains(name, StringComparer.OrdinalIgnoreCase)).ToList();
-                    if (desired.Count < 2 || previous.SequenceEqual(desired, StringComparer.OrdinalIgnoreCase)) continue;
+                    var known = desired.Where(name => original.Contains(name, StringComparer.OrdinalIgnoreCase)).ToList();
+                    bool hasNewEntries = known.Count != desired.Count;
+                    if (desired.Count < 2 || (!hasNewEntries
+                        && previous.SequenceEqual(known, StringComparer.OrdinalIgnoreCase))) continue;
 
                     using var source = Registry.ClassesRoot.OpenSubKey(scope);
                     if (source == null) continue;
                     string registered = source.GetValue("") as string;
-                    string order = StaticVerbOrdering.MergeOrder(source.GetSubKeyNames(), registered, desired);
+                    // Solo se registran las entradas que gestiona ShellEd: nombrar otras puede hacer visibles las que Windows oculta.
+                    var managed = Descendants(entriesByMode[mode]).Where(entry => entry.RegistryMetadata != null)
+                        .SelectMany(entry => entry.RegistryMetadata.Locations)
+                        .Where(location => StringComparer.OrdinalIgnoreCase.Equals(location.ScopePath, scope))
+                        .Select(location => location.KeyName).Concat(SplitOrder(registered));
+                    string[] allNames = source.GetSubKeyNames();
+                    bool hasDefaultVerb = HasDefaultVerb(source, allNames, registered);
+                    string[] names = allNames.Where(name => managed.Contains(name, StringComparer.OrdinalIgnoreCase)
+                        || (hasDefaultVerb && name.Equals("open", StringComparison.OrdinalIgnoreCase))).ToArray();
+                    var registryOrder = StaticVerbOrdering.OrderNames(names, registered)
+                        .Where(name => desired.Contains(name, StringComparer.OrdinalIgnoreCase));
+                    if (hasNewEntries && registryOrder.SequenceEqual(desired, StringComparer.OrdinalIgnoreCase)) continue;
+
+                    string order = StaticVerbOrdering.MergeOrder(names, registered, desired,
+                        HasDefaultAction(scope) && hasDefaultVerb);
+                    if (HasDefaultAction(scope) && !hasDefaultVerb) PreventDefaultAction(source, scope, names);
                     if (StringComparer.OrdinalIgnoreCase.Equals(order, registered))
                     {
                         changed = true;
@@ -43,6 +62,43 @@ namespace ShellEd
                 }
             }
             return changed;
+        }
+
+        private static string[] SplitOrder(string order)
+        {
+            return (order ?? String.Empty).Split(new[] { ',', ' ' }, StringSplitOptions.RemoveEmptyEntries);
+        }
+
+        /// <summary>Indica si el ámbito ya tiene un verbo que Windows usa como acción predeterminada.</summary>
+        private static bool HasDefaultVerb(RegistryKey scope, string[] names, string registered)
+        {
+            string verb = SplitOrder(registered).FirstOrDefault() ?? "open";
+            if (!names.Contains(verb, StringComparer.OrdinalIgnoreCase)) return false;
+            using var key = scope.OpenSubKey(verb);
+            return key?.GetValue(NeverDefaultValue) == null;
+        }
+
+        /// <summary>Evita que Windows use la primera entrada ordenada como acción del doble clic.</summary>
+        private static void PreventDefaultAction(RegistryKey source, string scope, IEnumerable<string> names)
+        {
+            foreach (string name in names)
+            {
+                using (var key = source.OpenSubKey(name))
+                {
+                    if (key == null || key.GetValue(NeverDefaultValue) != null) continue;
+                }
+
+                using var target = Registry.CurrentUser.CreateSubKey(ClassesPath + scope + "\\" + name);
+                target.SetValue(NeverDefaultValue, String.Empty, RegistryValueKind.String);
+            }
+        }
+
+        /// <summary>Indica si el primer verbo del ámbito puede ser la acción del doble clic.</summary>
+        private static bool HasDefaultAction(string scope)
+        {
+            return !scope.Equals(@"Directory\Background\shell", StringComparison.OrdinalIgnoreCase)
+                && !scope.Equals(DesktopScope, StringComparison.OrdinalIgnoreCase)
+                && scope.IndexOf(@"\shell\", StringComparison.OrdinalIgnoreCase) < 0;
         }
 
         private static IEnumerable<MenuEntry> Descendants(IEnumerable<MenuEntry> entries)

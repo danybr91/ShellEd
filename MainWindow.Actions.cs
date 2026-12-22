@@ -208,7 +208,15 @@ namespace ShellEd
 
         private void FilePreviewKind_Click(object sender, RoutedEventArgs e)
         {
+            bool previousByExtension = previewFileByExtension;
             previewFileByExtension = ReferenceEquals(sender, ExtensionFileContextRadio);
+            if (!SwitchSpecificScope())
+            {
+                previewFileByExtension = previousByExtension;
+                UpdateContextSelectorState(extendedBaseMode, isDesktopContext);
+                return;
+            }
+
             useSecondaryMenuType = previewFileByExtension;
             OnPropertyChanged(nameof(IsExtensionFilePreview));
             OnPropertyChanged(nameof(PreviewHeading));
@@ -219,14 +227,15 @@ namespace ShellEd
         {
             if (e.Key == Key.Enter)
             {
-                ApplyPreviewExtension();
+                ApplyPreviewExtension(true);
                 e.Handled = true;
             }
         }
 
         private void PreviewExtension_LostKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e)
         {
-            ApplyPreviewExtension();
+            // El posible aviso se muestra cuando termina el cambio de foco.
+            Dispatcher.BeginInvoke(new Action(() => ApplyPreviewExtension(false)));
         }
 
         private void ChoosePreviewFile_Click(object sender, RoutedEventArgs e)
@@ -252,15 +261,15 @@ namespace ShellEd
                 return;
             }
 
+            string previousFilePath = previewFilePath;
             previewFilePath = dialog.FileName;
-            PreviewExtension = extension;
-            previewFileByExtension = true;
-            useSecondaryMenuType = true;
-            ExtensionFileContextRadio.IsChecked = true;
+            if (!SelectPreviewExtension(extension))
+            {
+                previewFilePath = previousFilePath;
+                return;
+            }
+
             OnPropertyChanged(nameof(PreviewFilePath));
-            OnPropertyChanged(nameof(IsExtensionFilePreview));
-            OnPropertyChanged(nameof(PreviewHeading));
-            RefreshPreviewMenu();
         }
 
         private void ChoosePreviewFolder_Click(object sender, RoutedEventArgs e)
@@ -359,13 +368,14 @@ namespace ShellEd
                 MenuEntry entry = SelectedEntry;
                 string previousExecutable = entry.Executable;
                 string previousIcon = entry.Icon;
-                string executablePath = dialog.FileName;
+                string executablePath = QuoteIfNeeded(dialog.FileName);
+                string iconPath = dialog.FileName;
 
                 isSelectingExecutable = true;
                 try
                 {
                     entry.Executable = executablePath;
-                    entry.Icon = executablePath;
+                    entry.Icon = iconPath;
                 }
                 finally
                 {
@@ -385,7 +395,7 @@ namespace ShellEd
                         () =>
                         {
                             entry.Executable = executablePath;
-                            entry.Icon = executablePath;
+                            entry.Icon = iconPath;
                         });
                 }
             }
@@ -461,53 +471,25 @@ namespace ShellEd
             }
         }
 
+        private static string QuoteIfNeeded(string path)
+        {
+            return path.Any(Char.IsWhiteSpace) && !path.Contains('"') ? "\"" + path + "\"" : path;
+        }
+
         private void ExecutablePath_LostFocus(object sender, RoutedEventArgs e)
         {
             if (SelectedEntry != null)
             {
+                string executable = SelectedEntry.Executable?.Trim();
+                string original = SelectedEntry.RegistryMetadata?.Locations.FirstOrDefault()?.OriginalExecutable;
+                if (SelectedEntry.CanEdit && !String.IsNullOrEmpty(executable)
+                    && !String.Equals(executable, original, StringComparison.Ordinal)
+                    && File.Exists(Environment.ExpandEnvironmentVariables(executable)))
+                {
+                    SelectedEntry.Executable = QuoteIfNeeded(executable);
+                }
                 ShellDisplayResolver.LoadIconAsync(SelectedEntry);
             }
-        }
-
-        private void Edit_Click(object sender, RoutedEventArgs e)
-        {
-            EditSelected();
-        }
-
-        private void EntriesList_MouseDoubleClick(object sender, MouseButtonEventArgs e)
-        {
-            if (SelectedEntry?.CanEdit != true)
-            {
-                return;
-            }
-
-            if (SelectedEntry.Kind == MenuEntryKind.Menu)
-            {
-                OpenSubmenu();
-            }
-            else
-            {
-                EditSelected();
-            }
-        }
-
-        private void EntriesList_KeyDown(object sender, KeyEventArgs e)
-        {
-            if (e.Key != Key.Enter || SelectedEntry == null)
-            {
-                return;
-            }
-
-            if (SelectedEntry.Kind == MenuEntryKind.Menu)
-            {
-                OpenSubmenu();
-            }
-            else
-            {
-                EditSelected();
-            }
-
-            e.Handled = true;
         }
 
         private void Remove_Click(object sender, RoutedEventArgs e)
@@ -576,7 +558,7 @@ namespace ShellEd
                         SelectedEntry = null;
                     });
             }
-            StatusText = "Elemento quitado de la simulación. Guarda para aplicar el cambio.";
+            StatusText = "Elemento quitado de la simulación. Guarda para aplicar el cambio; podrás recuperarlo en «Entradas quitadas».";
         }
 
         private void MoveUp_Click(object sender, RoutedEventArgs e)
@@ -611,7 +593,7 @@ namespace ShellEd
             {
                 foreach (MenuEditorMode mode in Enum.GetValues(typeof(MenuEditorMode)))
                 {
-                    reloadedEntries[mode] = new ObservableCollection<MenuEntry>(RegistryMenuEntry.Load(mode));
+                    reloadedEntries[mode] = new ObservableCollection<MenuEntry>(RegistryMenuEntry.Load(mode, specificScope));
                 }
             }
             catch (Exception error)
@@ -727,7 +709,46 @@ namespace ShellEd
 
         private void OpenRegistry_Click(object sender, RoutedEventArgs e)
         {
-            RegistryEditor.OpenRegedit();
+            try
+            {
+                RegistryEditor.OpenRegedit();
+            }
+            catch (Win32Exception error) when (error.NativeErrorCode == 1223)
+            {
+                // Se canceló el permiso de Windows.
+            }
+            catch (Exception error)
+            {
+                MessageBox.Show(this, "No se pudo abrir el Editor del Registro.\n\n" + error.Message,
+                    "Ver registro", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+        }
+
+        private void CloseSubmenu_Click(object sender, RoutedEventArgs e)
+        {
+            CloseSubmenu();
+        }
+
+        private void RemovedEntries_Click(object sender, RoutedEventArgs e)
+        {
+            if (!ResolvePendingChanges("Hay cambios sin guardar. ¿Quieres guardarlos antes de ver las entradas quitadas?"))
+            {
+                return;
+            }
+
+            try
+            {
+                RemovedEntriesDialog dialog = new RemovedEntriesDialog { Owner = this };
+                dialog.ShowDialog();
+                ReloadEntriesFromRegistry();
+                RefreshPreviewMenu();
+                if (dialog.HasRestoredEntries) StatusText = "Entradas recuperadas en el menú.";
+            }
+            catch (Exception error)
+            {
+                MessageBox.Show(this, "No se pudieron consultar las entradas quitadas.\n\n" + error.Message,
+                    "Entradas quitadas", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
         }
 
         private void Settings_Click(object sender, RoutedEventArgs e)

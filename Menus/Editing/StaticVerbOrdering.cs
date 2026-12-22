@@ -18,7 +18,7 @@ namespace ShellEd
         }
 
         internal static string MergeOrder(IEnumerable<string> names, string registeredOrder,
-            IList<string> requested)
+            IList<string> requested, bool keepDefault = true)
         {
             var original = OrderNames(names, registeredOrder);
             var requestedNames = requested.Where(name => original.Contains(name, Comparer))
@@ -33,6 +33,14 @@ namespace ShellEd
 
             string defaultVerb = (registeredOrder ?? string.Empty)
                 .Split(new[] { ',', ' ' }, StringSplitOptions.RemoveEmptyEntries).FirstOrDefault();
+            if (defaultVerb != null && !original.Contains(defaultVerb, Comparer))
+            {
+                // Un primer valor sin verbo, como «none», indica a Windows que no hay acción predeterminada.
+                return string.Join(",", new[] { defaultVerb }.Concat(result));
+            }
+
+            if (!keepDefault) return string.Join(",", result);
+
             defaultVerb = original.FirstOrDefault(name => Comparer.Equals(name, defaultVerb))
                 ?? original.FirstOrDefault(name => Comparer.Equals(name, "open")) ?? original.FirstOrDefault();
             if (defaultVerb != null)
