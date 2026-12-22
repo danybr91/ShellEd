@@ -225,7 +225,9 @@ namespace ShellEd
                 if (entry is not WindowsMenuEntry || entry.IsSeparator) return false;
                 if (Guid.TryParse(entry.Verb, out Guid id)) return IsHidden(id.ToString("B"));
 
-                var targets = names.Where(item => item.Value.Equals(entry.Name, StringComparison.CurrentCultureIgnoreCase))
+                // Windows añade puntos suspensivos a algunos títulos, como el de Microsoft Defender.
+                string title = entry.Name?.TrimEnd('.', '…') ?? string.Empty;
+                var targets = names.Where(item => item.Value.TrimEnd('.', '…').Equals(title, StringComparison.CurrentCultureIgnoreCase))
                     .Select(item => item.Key).ToList();
                 if (targets.Any(target => !IsPath(target) && IsHidden(target))) return true;
 

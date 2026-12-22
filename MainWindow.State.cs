@@ -102,13 +102,12 @@ namespace ShellEd
             if (item is not MenuEntry entry || (!showExtendedEntries && entry.IsExtended)) return false;
             if (!entry.IsSeparator) return true;
 
+            // De varios separadores seguidos se conserva el primero, siempre que haya entradas visibles a ambos lados.
             int index = previewMenuEntries.IndexOf(entry);
             int previous = index - 1;
-            int next = index + 1;
             while (previous >= 0 && !showExtendedEntries && previewMenuEntries[previous].IsExtended) previous--;
-            while (next < previewMenuEntries.Count && !showExtendedEntries && previewMenuEntries[next].IsExtended) next++;
-            return previous >= 0 && next < previewMenuEntries.Count && !previewMenuEntries[previous].IsSeparator
-                && !previewMenuEntries[next].IsSeparator;
+            return previous >= 0 && !previewMenuEntries[previous].IsSeparator
+                && previewMenuEntries.Skip(index + 1).Any(next => !next.IsSeparator && (showExtendedEntries || !next.IsExtended));
         }
 
         public IList<ModernMenuEntry> ModernPreviewEntries
@@ -1266,18 +1265,16 @@ namespace ShellEd
                         var preview = MenuPreviewComposer.Compose(shellEntries, CurrentEntries.Where(IsPreviewEntryVisible).ToList());
                         externalCommands.Attach(preview, target, isDesktopContext, association, saveGlobally, includeExtended);
                         extensions.RememberTitles(preview);
-                        // Que falte el identificador en el Escritorio no indica que la entrada sobre: Explorer no lo comparte.
-                        bool requiresVerb = target != MenuEditorMode.Background || !isDesktopContext;
+                        // Windows no da identificador a algunas entradas válidas, como la de Microsoft Defender: solo sobran las que tampoco tienen nombre.
                         for (int index = preview.Count - 1; index >= 0; index--)
                         {
                             if (preview[index] is WindowsMenuEntry entry && !entry.IsSeparator
-                                && ((requiresVerb && entry.Origin == null && string.IsNullOrWhiteSpace(entry.Verb)) || extensions.IsHiddenEntry(entry, target, isDesktopContext, association)))
+                                && ((entry.Origin == null && string.IsNullOrWhiteSpace(entry.Verb) && string.IsNullOrWhiteSpace(entry.Name)) || extensions.IsHiddenEntry(entry, target, isDesktopContext, association)))
                             {
                                 preview.RemoveAt(index);
                             }
                         }
-                        FillPreview(preview);
-                        NormalizePreviewSeparators();
+                        FillPreview(WindowsMenuEntry.NormalizeSeparators(preview));
                     }
                 }
                 catch (Exception error)
@@ -1311,6 +1308,8 @@ namespace ShellEd
                 {
                     previewMenuEntries.Add(entry);
                 }
+                // Al añadir un separador aún faltan las entradas siguientes, y el filtro lo da por el último.
+                PreviewMenuEntries.Refresh();
             });
             SyncPreviewSelection();
         }
@@ -1330,7 +1329,11 @@ namespace ShellEd
                 return;
             }
 
-            RunPreviewRefresh(() => UpdateRootPreview(editableEntries));
+            RunPreviewRefresh(() =>
+            {
+                UpdateRootPreview(editableEntries);
+                PreviewMenuEntries.Refresh();
+            });
             SyncPreviewSelection();
         }
 
@@ -1419,6 +1422,7 @@ namespace ShellEd
             {
                 MenuEntryOrdering.ApplyOrder(previewMenuEntries, desired);
                 NormalizePreviewSeparators();
+                PreviewMenuEntries.Refresh();
             });
             SyncPreviewSelection();
         }
