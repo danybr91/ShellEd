@@ -378,6 +378,8 @@ namespace ShellEd
                 UpdateEntryVisibilityButtons();
                 OnPropertyChanged(nameof(HasSelection));
                 OnPropertyChanged(nameof(CanEditSelection));
+                OnPropertyChanged(nameof(CanDuplicateSelection));
+                OnPropertyChanged(nameof(CanMoveSelection));
                 OnPropertyChanged(nameof(CanToggleExtendedEntry));
                 OnPropertyChanged(nameof(SelectionDescription));
                 OnPropertyChanged(nameof(SelectedEntryScope));
@@ -520,6 +522,16 @@ namespace ShellEd
         public bool CanEditSelection
         {
             get { return SelectedEntry?.CanEdit == true; }
+        }
+
+        public bool CanDuplicateSelection
+        {
+            get { return SubmenuRules.CanDuplicate(SelectedEntry, IsInSubmenu); }
+        }
+
+        public bool CanMoveSelection
+        {
+            get { return CanEditSelection && SubmenuRules.CanReorder(SelectedEntry, IsInSubmenu); }
         }
 
         public bool CanToggleExtendedEntry
@@ -1547,7 +1559,7 @@ namespace ShellEd
         private bool IsEntryShownForOrdering(MenuEntry entry)
         {
             return entry != null && previewMenuEntries.Contains(entry)
-                && (showExtendedEntries || !entry.IsExtended);
+                && (showExtendedEntries || !entry.IsExtended) && SubmenuRules.CanReorder(entry, IsInSubmenu);
         }
 
         private static List<MenuEntry> CaptureCollectionOrder(ObservableCollection<MenuEntry> collection)
@@ -1727,8 +1739,8 @@ namespace ShellEd
 
         private bool CanDropEntry(MenuEntry source, MenuEntry target)
         {
-            return source != null && target != null && !ReferenceEquals(source, target)
-                && source.CanReorder && target.CanReorder;
+            return !ReferenceEquals(source, target)
+                && SubmenuRules.CanReorder(source, IsInSubmenu) && SubmenuRules.CanReorder(target, IsInSubmenu);
         }
 
         private string GetDefaultScope(MenuEditorMode mode)
@@ -2027,6 +2039,8 @@ namespace ShellEd
 
         private void AddNewEntry(MenuEntry entry)
         {
+            if (!SubmenuRules.CanAdd(entry, IsInSubmenu)) return;
+
             if (navigationPath.Count == 0)
             {
                 if (extendedBaseMode == MenuEditorMode.File && previewFileByExtension && specificScope == null)
@@ -2056,7 +2070,7 @@ namespace ShellEd
 
         private void DuplicateSelectedEntry()
         {
-            if (SelectedEntry is not RegistryMenuEntry { CanEdit: true } source) return;
+            if (!CanDuplicateSelection || SelectedEntry is not RegistryMenuEntry source) return;
 
             if (navigationPath.Count == 0)
             {
@@ -2179,14 +2193,14 @@ namespace ShellEd
 
         private void MoveSelected(int offset)
         {
-            if (!CanEditSelection)
+            if (!CanMoveSelection)
             {
                 return;
             }
 
             ObservableCollection<MenuEntry> target = GetEditableEntries(SelectedEntry);
             IList<MenuEntry> visibleEntries = target
-                .Where(entry => entry.CanReorder && IsEntryShownForOrdering(entry)).ToList();
+                .Where(IsEntryShownForOrdering).ToList();
             int currentIndex = visibleEntries.IndexOf(SelectedEntry);
             int newIndex = currentIndex + offset;
             if (currentIndex < 0 || newIndex < 0 || newIndex >= visibleEntries.Count)

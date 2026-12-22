@@ -351,6 +351,11 @@ namespace ShellEd
             AddEntryButton.ContextMenu.IsOpen = true;
         }
 
+        private void AddEntryMenu_Opened(object sender, RoutedEventArgs e)
+        {
+            AddMenuItem.Visibility = IsInSubmenu ? Visibility.Collapsed : Visibility.Visible;
+        }
+
         private void AddCommand_Click(object sender, RoutedEventArgs e)
         {
             AddNewEntry(new RegistryMenuEntry { Name = "Nueva entrada", Executable = String.Empty });

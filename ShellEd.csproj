@@ -20,6 +20,7 @@
   <ItemGroup>
     <Compile Remove="Tools\**\*.cs" />
     <Resource Include="Assets\ShellEd.ico" />
+    <InternalsVisibleTo Include="MenuProbe" />
   </ItemGroup>
 
 </Project>
