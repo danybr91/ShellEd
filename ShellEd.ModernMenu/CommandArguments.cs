@@ -11,9 +11,10 @@ namespace ShellEd
     internal static class CommandArguments
     {
         public const string BatchFileMessage =
-            "El menú moderno no puede abrir archivos .bat o .cmd directamente. Usa un programa .exe.";
+            "El menú moderno no admite archivos .bat ni .cmd: Windows los abre con cmd, que puede tomar como órdenes "
+            + "caracteres del nombre de un archivo, como & o %. Usa un programa .exe.";
 
-        /// <summary>Windows abre estos archivos con cmd, que interpretaría caracteres como & en el nombre de un archivo.</summary>
+        /// <summary>Aunque se abran sin pedirlo, Windows usa cmd, que cambia los % del nombre incluso entre comillas y toma & como otra orden.</summary>
         public static bool IsBatchFile(string executable)
         {
             string extension = Path.GetExtension((executable ?? string.Empty).Trim().Trim('"').TrimEnd(' ', '.'));

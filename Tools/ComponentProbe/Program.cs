@@ -25,6 +25,9 @@ namespace ShellEd.Probe
 
             if (args.Length == 0 || args[0] == "logica") LogicChecks.Run();
             if (args.Length == 0 || args[0] == "com") ComChecks.Run();
+            if (args.Length == 0 || args[0] == "fallos") FaultChecks.Run();
+            if (args.Length > 0 && args[0] == "tiempos") TimeChecks.Run();
+            if (args.Length > 0 && args[0] == "ajustes") TimeChecks.CompareSettings(args.Skip(1));
             Console.WriteLine(failures == 0 ? "Todo correcto." : $"Fallos: {failures}.");
             return failures == 0 ? 0 : 1;
         }

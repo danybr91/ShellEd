@@ -35,8 +35,14 @@ namespace ShellEd.ModernMenu
                 {
                     MessageBoxW(IntPtr.Zero, $"No se pudo abrir «{node.Title}».\n\n{error.Message}", "ShellEd", MessageError | MessageForeground);
                 }
+                finally
+                {
+                    ProcessLifetime.Release();
+                }
             });
             thread.SetApartmentState(ApartmentState.STA);
+            // El permiso de administrador o el aviso de error pueden estar abiertos más tiempo del que Windows espera.
+            ProcessLifetime.Hold();
             thread.Start();
         }
 

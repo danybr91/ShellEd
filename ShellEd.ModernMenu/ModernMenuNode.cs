@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text.Json;
@@ -26,10 +27,53 @@ namespace ShellEd
 
         public string ToJson() => JsonSerializer.Serialize(this, ModernMenuJson.Default.ModernMenuNode);
 
+        /// <summary>
+        /// Lee el contenido a mano: el lector automático obliga a .NET a compilar mucho código, y retrasaría la primera
+        /// apertura del menú en cada entrada.
+        /// </summary>
         public static ModernMenuNode Parse(string json)
         {
-            ModernMenuNode node = JsonSerializer.Deserialize(json, ModernMenuJson.Default.ModernMenuNode);
-            return string.IsNullOrWhiteSpace(node?.Title) ? throw new JsonException("La entrada no tiene título.") : node;
+            using JsonDocument document = JsonDocument.Parse(json);
+            try
+            {
+                ModernMenuNode node = Read(document.RootElement);
+                return string.IsNullOrWhiteSpace(node.Title) ? throw new JsonException("La entrada no tiene título.") : node;
+            }
+            catch (InvalidOperationException error)
+            {
+                throw new JsonException("La entrada tiene un dato que no es del tipo esperado.", error);
+            }
+        }
+
+        private static ModernMenuNode Read(JsonElement source)
+        {
+            var node = new ModernMenuNode();
+            foreach (JsonProperty property in source.EnumerateObject())
+            {
+                JsonElement value = property.Value;
+                if (value.ValueKind == JsonValueKind.Null) continue;
+                switch (property.Name)
+                {
+                    case "title": node.Title = value.GetString(); break;
+                    case "icon": node.Icon = value.GetString(); break;
+                    case "executable": node.Executable = value.GetString(); break;
+                    case "parameters": node.Parameters = value.GetString(); break;
+                    case "places": node.Places = ReadTexts(value); break;
+                    case "extensions": node.Extensions = ReadTexts(value); break;
+                    case "children":
+                        node.Children = new List<ModernMenuNode>();
+                        foreach (JsonElement child in value.EnumerateArray()) node.Children.Add(Read(child));
+                        break;
+                }
+            }
+            return node;
+        }
+
+        private static List<string> ReadTexts(JsonElement source)
+        {
+            var texts = new List<string>();
+            foreach (JsonElement text in source.EnumerateArray()) texts.Add(text.GetString());
+            return texts;
         }
 
         /// <summary>Lee el archivo sin impedir que ShellEd lo sustituya a la vez.</summary>

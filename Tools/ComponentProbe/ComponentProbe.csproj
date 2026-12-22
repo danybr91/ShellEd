@@ -8,6 +8,8 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../ShellEd.ModernMenu/ShellEd.ModernMenu.csproj" />
+    <ProjectReference Include="../ComponentFaults/ComponentFaults.csproj" ReferenceOutputAssembly="false" SkipGetTargetFrameworkProperties="true" GlobalPropertiesToRemove="RuntimeIdentifier;SelfContained" />
+    <AssemblyMetadata Include="FaultFolder" Value="$(MSBuildThisFileDirectory)../ComponentFaults/bin/$(Configuration)/$(TargetFramework)" />
     <AssemblyMetadata Include="ComponentFolder" Value="$(MSBuildThisFileDirectory)../../ShellEd.ModernMenu/bin/$(Configuration)/$(TargetFramework)" />
   </ItemGroup>
 </Project>

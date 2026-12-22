@@ -18,6 +18,7 @@ namespace ShellEd.ModernMenu
             using var timer = new Timer(_ => Process.GetCurrentProcess().Kill(), null, LimitMilliseconds, Timeout.Infinite);
             try
             {
+                ProcessLifetime.KeepAlive();
                 return action();
             }
             catch (Exception error)
