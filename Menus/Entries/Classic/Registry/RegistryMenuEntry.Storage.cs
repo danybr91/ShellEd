@@ -175,10 +175,8 @@ namespace ShellEd
                 }
                 else
                 {
-                    using (RegistryKey command = key.OpenSubKey("command"))
-                    {
-                        ParseCommand(Convert.ToString(command?.GetValue("")), entry);
-                    }
+                    // Sin expandir las variables, para que al guardar no parezca que el comando ha cambiado.
+                    ParseCommand(ReadCommandLine(key), entry);
                 }
             }
 
@@ -456,7 +454,7 @@ namespace ShellEd
                     .ToList();
                 if (entry.Kind == MenuEntryKind.Command)
                 {
-                    location.OriginalCommandLine = savedCommandLine;
+                    location.OriginalCommandLine = savedCommandLine ?? source?.OriginalCommandLine;
                 }
             }
         }
