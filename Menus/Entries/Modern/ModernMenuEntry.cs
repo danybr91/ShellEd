@@ -8,6 +8,8 @@ namespace ShellEd
             Name = verb;
             ItemType = itemType;
             ClassId = classId;
+            Origin = package;
+            Verb = classId;
         }
 
         public string Package { get; }

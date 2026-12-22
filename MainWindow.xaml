@@ -225,17 +225,21 @@
                     </Border>
                 </Grid>
                 <Grid Grid.Row="1">
-                    <local:MenuPreviewControl x:Name="PreviewMenuControl"
-                                              ItemsSource="{Binding PreviewMenuEntries}"
-                                              SelectedItem="{Binding SelectedEntry, Mode=TwoWay}"
-                                              ShowIcons="{Binding ShowPreviewIcons}"
-                                              Visibility="{Binding IsClassicMenu, Converter={StaticResource BooleanToVisibilityConverter}}"
-                                              HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
-                                              EntryActivated="PreviewMenuControl_EntryActivated"
-                                              MoveRequested="PreviewMenuControl_MoveRequested" />
-                    <local:ModernMenuPreviewControl ItemsSource="{Binding ModernPreviewEntries}"
-                                                    ShowIcons="{Binding ShowPreviewIcons}"
-                                                    Visibility="{Binding IsModernMenu, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                    <DockPanel LastChildFill="True">
+                        <TextBlock DockPanel.Dock="Top" Text="Extensiones de aplicaciones" FontWeight="SemiBold" Foreground="{StaticResource Ink}"
+                                   Margin="2,0,2,6" Visibility="{Binding IsModernMenu, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                        <TextBlock DockPanel.Dock="Bottom" FontSize="11" Foreground="{StaticResource Muted}" Margin="2,8,2,0" TextWrapping="Wrap"
+                                   Text="El resto del menú moderno lo controla Windows. Las entradas atenuadas son de otras aplicaciones: puedes ocultarlas desde «Extensiones». Windows decide el orden final."
+                                   Visibility="{Binding IsModernMenu, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                        <local:MenuPreviewControl x:Name="PreviewMenuControl"
+                                                  ItemsSource="{Binding PreviewMenuEntries}"
+                                                  SelectedItem="{Binding SelectedEntry, Mode=TwoWay}"
+                                                  ShowIcons="{Binding ShowPreviewIcons}"
+                                                  IsModern="{Binding IsModernMenu}"
+                                                  HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
+                                                  EntryActivated="PreviewMenuControl_EntryActivated"
+                                                  MoveRequested="PreviewMenuControl_MoveRequested" />
+                    </DockPanel>
                     <Border Background="#EFFFFFFF" Panel.ZIndex="1"
                             Visibility="{Binding IsPreviewLoading, Converter={StaticResource BooleanToVisibilityConverter}}">
                         <StackPanel Width="180" HorizontalAlignment="Center" VerticalAlignment="Center">
@@ -417,7 +421,7 @@
                             <Button DockPanel.Dock="Right" Click="ResetChanges_Click" VerticalAlignment="Center"
                                     Height="34" Margin="6,0,6,0" Padding="8,0"
                                     IsEnabled="{Binding CanUndo}"
-                                    ToolTip="Descartar cambios sin guardar y volver a cargar el estado del Registro"
+                                    ToolTip="Descartar cambios sin guardar y volver a cargar los menús"
                                     AutomationProperties.Name="Restablecer todos los cambios">
                                 <StackPanel Orientation="Horizontal">
                                     <TextBlock Text="&#xE72C;" FontFamily="Segoe MDL2 Assets" FontSize="14" Margin="0,0,6,0" />
@@ -543,13 +547,13 @@
                         <TextBox Text="{Binding SelectedEntry.Name, UpdateSourceTrigger=PropertyChanged}" Margin="0,4,0,12" Padding="8,6"
                                  LostKeyboardFocus="EditorTextBox_LostKeyboardFocus" />
 
-                        <StackPanel Orientation="Horizontal">
+                        <StackPanel Orientation="Horizontal" Visibility="{Binding IsClassicMenu, Converter={StaticResource BooleanToVisibilityConverter}}">
                             <TextBlock Text="Visibilidad" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource Ink}" />
                             <TextBlock Text=" (Mayús para alternar " FontSize="12" Foreground="{StaticResource Muted}" />
                             <TextBlock Text="⇧" FontSize="13" Foreground="{StaticResource Muted}" />
                             <TextBlock Text=")" FontSize="12" Foreground="{StaticResource Muted}" />
                         </StackPanel>
-                        <UniformGrid Columns="2" Margin="0,4,0,12">
+                        <UniformGrid Columns="2" Margin="0,4,0,12" Visibility="{Binding IsClassicMenu, Converter={StaticResource BooleanToVisibilityConverter}}">
                             <RadioButton x:Name="NormalEntryRadio" Content="Normal" Tag="Normal"
                                          GroupName="EntryVisibility" IsEnabled="{Binding CanToggleExtendedEntry}"
                                          Click="EntryVisibilityMode_Click" Style="{StaticResource ModeSelectorRadio}"

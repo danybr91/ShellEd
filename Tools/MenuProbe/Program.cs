@@ -20,6 +20,7 @@ namespace ShellEd.Probe
             ["rechazo"] = ModernPackageChecks.RunRejected,
             ["entradas"] = ModernServiceChecks.RunEntries,
             ["renovacion"] = ModernServiceChecks.RunRenewal,
+            ["editor"] = ModernEditorChecks.Run,
             ["almacen"] = ModernServiceChecks.RunStorage
         };
 

@@ -51,6 +51,12 @@ namespace ShellEd
                     return false;
                 }
 
+                if (entry is OwnModernMenuEntry { IsMenu: false } && CommandArguments.IsBatchFile(System.Environment.ExpandEnvironmentVariables(entry.Executable)))
+                {
+                    error = "«" + entry.Name + "»: " + CommandArguments.BatchFileMessage;
+                    return false;
+                }
+
                 if (!TryValidateEntries(entry.Children, out error))
                 {
                     return false;

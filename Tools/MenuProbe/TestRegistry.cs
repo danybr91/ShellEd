@@ -24,6 +24,8 @@ namespace ShellEd.Probe
             classes = user.CreateSubKey(@"Software\Classes");
             Override(CurrentUser, user.Handle.DangerousGetHandle());
             Override(ClassesRoot, classes.Handle.DangerousGetHandle());
+            // Las ventanas de prueba no deben proponer el certificado.
+            AppSettingsStore.SaveModernCertificateOffered();
         }
 
         public void Dispose()

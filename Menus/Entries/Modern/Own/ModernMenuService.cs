@@ -23,6 +23,7 @@ namespace ShellEd
         private readonly IModernPackageRegistrar registrar;
         private readonly ModernPackageReserve reserve;
         private readonly string componentSource;
+        private readonly Lock sync = new();
 
         public ModernMenuService()
         {
@@ -66,6 +67,7 @@ namespace ShellEd
         /// </summary>
         public void InstallCertificate(IProgress<double> progress, CancellationToken cancellation)
         {
+            using var _ = sync.EnterScope();
             using X509Certificate2 certificate = reserve.Create(progress, cancellation);
             try
             {
@@ -81,6 +83,7 @@ namespace ShellEd
         /// <summary>Quita el certificado. Las entradas ya instaladas siguen funcionando, pero no se pueden agregar otras.</summary>
         public void RemoveCertificate()
         {
+            using var _ = sync.EnterScope();
             trust.Replace(null, trust.Find().Select(item => item.Thumbprint).ToList());
             DeleteUnusedReserves();
         }
@@ -94,6 +97,7 @@ namespace ShellEd
         /// </summary>
         public IList<string> Save(IReadOnlyList<(int Slot, ModernMenuNode Node)> entries)
         {
+            using var scope = sync.EnterScope();
             var loaded = storage.Load(out _).ToDictionary(item => item.Slot, item => item.Node);
             var used = storage.GetUsedSlots();
             var kept = entries.Where(entry => entry.Slot > 0).Select(entry => entry.Slot).ToHashSet();
@@ -151,6 +155,7 @@ namespace ShellEd
         /// <summary>Devuelve al menú una entrada quitada, en un hueco libre.</summary>
         public void Restore(RemovedMenuEntry entry)
         {
+            using var scope = sync.EnterScope();
             var entries = storage.Load(out _).ToList();
             entries.Add((0, RemovedModernEntryStore.Read(storage, entry.Id)));
             Save(entries);
@@ -160,6 +165,7 @@ namespace ShellEd
         /// <summary>Actualiza el componente instalado si esta versión de ShellEd trae otro.</summary>
         public void UpdateComponent()
         {
+            using var _ = sync.EnterScope();
             if (Directory.Exists(storage.Component)) DeployComponent();
         }
 

@@ -1,0 +1,12 @@
+<Window x:Class="ShellEd.ProgressDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="ShellEd" Width="380" SizeToContent="Height"
+        ResizeMode="NoResize" WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
+        FontFamily="Segoe UI" Background="#F3F4F6" Closing="Window_Closing">
+    <StackPanel Margin="20">
+        <TextBlock x:Name="Message" Foreground="#202124" TextWrapping="Wrap" />
+        <ProgressBar x:Name="Bar" Height="6" Margin="0,14,0,0" Maximum="1" IsIndeterminate="True" />
+        <Button x:Name="CancelButton" Content="Cancelar" IsCancel="True" Padding="14,6" Margin="0,16,0,0" HorizontalAlignment="Right" />
+    </StackPanel>
+</Window>

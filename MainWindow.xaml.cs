@@ -38,6 +38,15 @@ namespace ShellEd
                 }
             }
 
+            try
+            {
+                LoadModernEntries();
+            }
+            catch (Exception error)
+            {
+                StatusText = "No se pudieron leer las entradas del menú moderno: " + error.Message;
+            }
+
             SetContextTarget(MenuEditorMode.File);
             Activated += (sender, e) => UpdateWindowsMenu();
         }

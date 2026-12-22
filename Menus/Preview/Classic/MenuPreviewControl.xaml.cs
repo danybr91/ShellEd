@@ -20,6 +20,9 @@ namespace ShellEd
         public static readonly DependencyProperty ShowIconsProperty = DependencyProperty.Register(
             nameof(ShowIcons), typeof(bool), typeof(MenuPreviewControl), new PropertyMetadata(false));
 
+        public static readonly DependencyProperty IsModernProperty = DependencyProperty.Register(
+            nameof(IsModern), typeof(bool), typeof(MenuPreviewControl), new PropertyMetadata(false));
+
         private Point dragStartPoint;
         private MenuEntry? dragCandidate;
         private MenuEntry? dropIndicatorEntry;
@@ -48,6 +51,13 @@ namespace ShellEd
         {
             get { return (bool)GetValue(ShowIconsProperty); }
             set { SetValue(ShowIconsProperty, value); }
+        }
+
+        /// <summary>Dibuja el menú con el aspecto del moderno.</summary>
+        public bool IsModern
+        {
+            get { return (bool)GetValue(IsModernProperty); }
+            set { SetValue(IsModernProperty, value); }
         }
 
         private void MenuList_MouseDoubleClick(object sender, MouseButtonEventArgs e)

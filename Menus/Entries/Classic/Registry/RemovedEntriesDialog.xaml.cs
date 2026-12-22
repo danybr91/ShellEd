@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Security;
 using System.Windows;
 using System.Windows.Controls;
@@ -9,8 +10,12 @@ namespace ShellEd
     /// <summary>Muestra las entradas quitadas y permite recuperarlas.</summary>
     public partial class RemovedEntriesDialog : Window
     {
-        public RemovedEntriesDialog()
+        private readonly ModernMenuService modernMenu;
+
+        /// <param name="modernMenu">Menú moderno, o null si esta versión de Windows no lo tiene.</param>
+        internal RemovedEntriesDialog(ModernMenuService modernMenu)
         {
+            this.modernMenu = modernMenu;
             InitializeComponent();
             RefreshList();
         }
@@ -19,7 +24,9 @@ namespace ShellEd
 
         private void RefreshList()
         {
-            IList<RemovedMenuEntry> entries = RemovedEntryStore.Load();
+            IList<RemovedMenuEntry> entries = RemovedEntryStore.Load()
+                .Concat(modernMenu?.LoadRemoved() ?? Enumerable.Empty<RemovedMenuEntry>())
+                .OrderByDescending(entry => entry.RemovedAt).ToList();
             Entries.ItemsSource = entries;
             EmptyMessage.Visibility = entries.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         }
@@ -38,7 +45,15 @@ namespace ShellEd
 
             try
             {
-                RemovedEntryStore.Restore(entry);
+                if (entry.IsModern)
+                {
+                    if (!ModernCertificateDialog.Ensure(this, modernMenu)) return;
+                    ProgressDialog.Run(this, "Recuperando la entrada…", () => modernMenu.Restore(entry));
+                }
+                else
+                {
+                    RemovedEntryStore.Restore(entry);
+                }
                 HasRestoredEntries = true;
                 RefreshList();
             }

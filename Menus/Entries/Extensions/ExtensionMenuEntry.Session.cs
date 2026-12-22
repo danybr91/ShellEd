@@ -3,6 +3,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.InteropServices;
+using System.Text.RegularExpressions;
 
 namespace ShellEd
 {
@@ -154,7 +155,14 @@ namespace ShellEd
             {
                 if (menuItems.TryGetValue(entry.ClassId, out var item)) return item.Name;
                 using var owned = Registry.CurrentUser.OpenSubKey(Owned);
-                return owned?.GetValue(entry.ClassId) as string ?? ModernMenuPreviewControl.FormatIdentifier(entry.Name);
+                return owned?.GetValue(entry.ClassId) as string ?? FormatIdentifier(entry.Name);
+            }
+
+            /// <summary>Separa las palabras de un identificador para que se pueda leer como un título.</summary>
+            private static string FormatIdentifier(string identifier)
+            {
+                string words = Regex.Replace(identifier, @"([A-Z]+)([A-Z][a-z])", "$1 $2");
+                return Regex.Replace(words, @"([a-z0-9])([A-Z])", "$1 $2");
             }
 
             private static string DescribeScope(string scope)

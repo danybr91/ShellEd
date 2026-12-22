@@ -43,7 +43,13 @@ namespace ShellEd
                 return "La ruta del ejecutable contiene espacios. Escríbela entre comillas dobles.";
             }
 
-            if (!ExecutableExists(executablePath))
+            bool isModern = entry is OwnModernMenuEntry;
+            if (isModern && CommandArguments.IsBatchFile(expandedExecutablePath))
+            {
+                return CommandArguments.BatchFileMessage;
+            }
+
+            if (!ExecutableExists(executablePath, isModern))
             {
                 return "No se encuentra el ejecutable. Comprueba la ruta completa y sus espacios.";
             }
@@ -87,7 +93,7 @@ namespace ShellEd
                 && executable.Substring(1, executable.Length - 2).IndexOf('"') < 0;
         }
 
-        private static bool ExecutableExists(string executable)
+        private static bool ExecutableExists(string executable, bool onlyPrograms)
         {
             string expandedExecutable = Environment.ExpandEnvironmentVariables(executable);
             if (File.Exists(expandedExecutable))
@@ -95,7 +101,7 @@ namespace ShellEd
                 return true;
             }
 
-            string[] extensions = GetExecutableExtensions(expandedExecutable);
+            string[] extensions = GetExecutableExtensions(expandedExecutable, onlyPrograms);
             if (LooksLikePath(expandedExecutable))
             {
                 return FileExistsWithExtensions(expandedExecutable, extensions);
@@ -115,12 +121,15 @@ namespace ShellEd
             return false;
         }
 
-        private static string[] GetExecutableExtensions(string executable)
+        private static string[] GetExecutableExtensions(string executable, bool onlyPrograms)
         {
             if (Path.HasExtension(executable))
             {
                 return Array.Empty<string>();
             }
+
+            // El menú moderno abre el programa sin el intérprete de comandos, que es quien prueba otras extensiones.
+            if (onlyPrograms) return new[] { ".exe" };
 
             string pathExtensions = Environment.GetEnvironmentVariable("PATHEXT");
             if (String.IsNullOrWhiteSpace(pathExtensions))

@@ -47,6 +47,8 @@ namespace ShellEd.Probe
                 && Dump(Children + "e-referencia") == reference && Dump(Inner) == only;
 
             var driver = new WindowDriver();
+            driver.Set("isModernMenu", false);
+            driver.Call("SetMode", MenuEditorMode.Extended);
             driver.Show();
             Check("En el primer nivel se ofrece «Añadir menú»", IsMenuOffered(driver));
             driver.Call("AddNewEntry", NewMenu());

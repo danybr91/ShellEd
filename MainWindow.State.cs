@@ -35,7 +35,6 @@ namespace ShellEd
         private Task<(IList<ModernMenuEntry> Entries, int Unreadable)> modernCatalogTask;
         private readonly DispatcherTimer packageChangeTimer = new() { Interval = TimeSpan.FromSeconds(1.5) };
         private PackageChangeWatcher packageWatcher;
-        private IList<ModernMenuEntry> modernPreviewEntries = new List<ModernMenuEntry>();
         private bool isModernMenu;
         private readonly bool saveGlobally;
         private readonly Dictionary<string, object> selectedEntryValues = new Dictionary<string, object>();
@@ -111,16 +110,6 @@ namespace ShellEd
             while (previous >= 0 && !showExtendedEntries && previewMenuEntries[previous].IsExtended) previous--;
             return previous >= 0 && !previewMenuEntries[previous].IsSeparator
                 && previewMenuEntries.Skip(index + 1).Any(next => !next.IsSeparator && (showExtendedEntries || !next.IsExtended));
-        }
-
-        public IList<ModernMenuEntry> ModernPreviewEntries
-        {
-            get => modernPreviewEntries;
-            private set
-            {
-                modernPreviewEntries = value;
-                OnPropertyChanged();
-            }
         }
 
         public bool SupportsModernMenu { get; } = WindowsMenuSupport.SupportsModernMenu();
@@ -346,21 +335,26 @@ namespace ShellEd
 
         private async Task RefreshModernPreviewAsync(int requestId, MenuEditorMode target, bool desktop)
         {
-            ModernPreviewEntries = new List<ModernMenuEntry>();
             string extension = GetModernPreviewExtension();
+            bool IsCurrent() => requestId == previewRequestId && IsLoaded && IsModernMenu && navigationPath.Count == 0;
             try
             {
                 var result = await GetTitledModernCatalogAsync();
-                if (requestId == previewRequestId && IsLoaded && IsModernMenu)
+                if (IsCurrent())
                 {
-                    ModernPreviewEntries = extensions.GetModernPreview(result.Entries.Where(entry => entry.Matches(target, desktop, extension)));
+                    FillPreview(ComposeModernPreview(
+                        extensions.GetModernPreview(result.Entries.Where(entry => entry.Matches(target, desktop, extension))), CurrentEntries));
                     if (result.Unreadable > 0) StatusText = $"No se pudieron leer {result.Unreadable} manifiestos.";
+                    if (unreadableModernEntries > 0) StatusText = $"No se pudieron leer {unreadableModernEntries} entradas propias. Sus archivos se conservan.";
                 }
             }
             catch (Exception error)
             {
-                if (requestId == previewRequestId && IsLoaded)
-                    StatusText = "No se pudo leer el menú moderno: " + error.Message;
+                if (IsCurrent())
+                {
+                    FillPreview(CurrentEntries);
+                    StatusText = "No se pudieron leer las extensiones de otras aplicaciones: " + error.Message;
+                }
             }
             finally
             {
@@ -406,6 +400,10 @@ namespace ShellEd
                     {
                         value = FindByIdentity(CurrentEntries, GetIdentity(value));
                     }
+                    else if (value is OwnModernMenuEntry && CurrentEntries?.Contains(value) != true)
+                    {
+                        value = null;
+                    }
                 }
 
                 if (selectedEntry != null)
@@ -439,6 +437,7 @@ namespace ShellEd
             get
             {
                 MenuEntry root = navigationPath.Count > 0 ? navigationPath[0] : SelectedEntry;
+                if (root is OwnModernMenuEntry modern) return "Se aplica a: " + ModernMenuScope.Describe(modern.Scope);
                 string scope = root?.RegistryMetadata?.Locations.FirstOrDefault()?.ScopePath ?? root?.NewEntryScope;
                 return scope == null ? String.Empty : "Se aplica a: " + MenuScopeDescription.Describe(scope);
             }
@@ -490,7 +489,7 @@ namespace ShellEd
             else if (CurrentEntries?.Contains(entry) != true)
             {
                 SelectWithoutPrompt(entry.Origin == null ? null
-                    : previewMenuEntries.FirstOrDefault(candidate => candidate.Origin == entry.Origin));
+                    : previewMenuEntries.FirstOrDefault(candidate => candidate.Origin == entry.Origin && candidate.Verb == entry.Verb));
             }
         }
 
@@ -916,7 +915,7 @@ namespace ShellEd
             EntryPlacementSnapshot snapshot = new EntryPlacementSnapshot { IsExtended = isExtended };
             string identity = GetSynchronizedEntryIdentity(entry);
             HashSet<ObservableCollection<MenuEntry>> visited = new HashSet<ObservableCollection<MenuEntry>>();
-            foreach (ObservableCollection<MenuEntry> entries in entriesByMode.Values)
+            foreach (ObservableCollection<MenuEntry> entries in AllEntries)
             {
                 CaptureEntryPlacements(entries, entry, identity, snapshot.Placements, visited);
             }
@@ -957,7 +956,7 @@ namespace ShellEd
         {
             string identity = GetSynchronizedEntryIdentity(entry);
             HashSet<ObservableCollection<MenuEntry>> visited = new HashSet<ObservableCollection<MenuEntry>>();
-            foreach (ObservableCollection<MenuEntry> entries in entriesByMode.Values)
+            foreach (ObservableCollection<MenuEntry> entries in AllEntries)
             {
                 RemoveSynchronizedEntry(entries, entry, identity, visited);
             }
@@ -1035,6 +1034,12 @@ namespace ShellEd
                 if (SelectedEntry == null)
                 {
                     return "Selecciona o crea una entrada para editarla";
+                }
+
+                if (SelectedEntry is ModernMenuEntry)
+                {
+                    return SelectedEntry.Name + "\n\n" + SelectedEntry.Origin
+                        + "\n\nEsta entrada es de otra aplicación y no se puede editar. Puedes ocultarla o mostrarla desde «Extensiones».";
                 }
 
                 if (!SelectedEntry.CanEdit && !SelectedEntry.IsSeparator)
@@ -1270,6 +1275,8 @@ namespace ShellEd
 
         private ObservableCollection<MenuEntry> CreateModeEntries(MenuEditorMode mode)
         {
+            if (IsModernMenu) return new ObservableCollection<MenuEntry>(GetVisibleModernEntries());
+
             if (mode == MenuEditorMode.Extended)
             {
                 IEnumerable<MenuEntry> extended = entriesByMode[MenuEditorMode.Extended]
@@ -1287,6 +1294,8 @@ namespace ShellEd
             {
                 return CurrentEntries;
             }
+
+            if (IsModernMenu) return modernEntries;
 
             bool isExtended = entry == null || entry.IsExtended;
             return entriesByMode[isExtended ? MenuEditorMode.Extended : extendedBaseMode];
@@ -1335,7 +1344,7 @@ namespace ShellEd
             }
 
             MenuEditorMode target = currentMode == MenuEditorMode.Extended ? extendedBaseMode : currentMode;
-            if (IsModernMenu)
+            if (IsModernMenu && navigationPath.Count == 0)
             {
                 int requestId = ++previewRequestId;
                 IsPreviewLoading = true;
@@ -1411,7 +1420,7 @@ namespace ShellEd
                         for (int index = preview.Count - 1; index >= 0; index--)
                         {
                             if (preview[index] is WindowsMenuEntry entry && !entry.IsSeparator
-                                && ((entry.Origin == null && string.IsNullOrWhiteSpace(entry.Verb) && string.IsNullOrWhiteSpace(entry.Name)) || extensions.IsHiddenEntry(entry, target, isDesktopContext, association)))
+                                && (ModernMenuSlots.IsOwnClass(entry.Verb) || (entry.Origin == null && string.IsNullOrWhiteSpace(entry.Verb) && string.IsNullOrWhiteSpace(entry.Name)) || extensions.IsHiddenEntry(entry, target, isDesktopContext, association)))
                             {
                                 preview.RemoveAt(index);
                             }
@@ -1869,19 +1878,23 @@ namespace ShellEd
 
         private bool SaveChanges()
         {
-            if (!MenuEntryValidator.TryValidate(entriesByMode.Values, out string validationError))
+            if (!MenuEntryValidator.TryValidate(AllEntries, out string validationError))
             {
                 MessageBox.Show(this, validationError, "Revisa los menús", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return false;
             }
 
+            // Al cambiar de menú se guardan o descartan los cambios, así que solo puede haberlos en el que está a la vista.
+            if (IsModernMenu && !SaveModernEntries()) return false;
+            bool saveMachine = saveGlobally && IsClassicMenu;
+
             try
             {
-                bool orderChanged = RegistryMenuEntry.SaveAll(entriesByMode, saveGlobally);
+                bool orderChanged = IsClassicMenu && RegistryMenuEntry.SaveAll(entriesByMode, saveGlobally);
                 bool visibilityChanged = extensions.Save(out bool needsExplorerRestart);
                 visibilityChanged |= externalCommands.Save();
                 undoRedoService.Clear();
-                if (saveGlobally || orderChanged)
+                if (saveMachine || orderChanged)
                 {
                     try
                     {
@@ -1895,7 +1908,7 @@ namespace ShellEd
                     }
                 }
 
-                if (visibilityChanged || orderChanged || saveGlobally)
+                if (visibilityChanged || orderChanged || saveMachine)
                 {
                     RefreshPreviewMenu();
                 }
@@ -1904,7 +1917,9 @@ namespace ShellEd
                     RefreshPreviewLocally();
                 }
                 undoRedoService.Clear();
-                StatusText = saveGlobally
+                StatusText = IsModernMenu
+                    ? "Cambios guardados en el menú moderno de este usuario."
+                    : saveGlobally
                     ? "Cambios guardados en el Registro global. La visibilidad y la posición de otros programas se guardan para este usuario."
                     : "Cambios guardados en el Registro de este usuario. Explorer puede mantener su propio orden para entradas estáticas.";
                 if (needsExplorerRestart) OfferExplorerRestart();
@@ -1977,7 +1992,7 @@ namespace ShellEd
                 level = menu.Children;
             }
 
-            if (SelectedEntry is RegistryMenuEntry) SelectWithoutPrompt(null);
+            if (SelectedEntry?.CanEdit == true) SelectWithoutPrompt(null);
             CurrentEntries = level;
             if (selectedIdentity != null) SelectWithoutPrompt(FindByIdentity(level, selectedIdentity));
             NotifyNavigationChanged();
@@ -2089,9 +2104,11 @@ namespace ShellEd
                 {
                     return;
                 }
+
+                if (IsModernMenu && !EnsureModernCertificate()) return;
             }
 
-            if (currentMode == MenuEditorMode.Extended)
+            if (currentMode == MenuEditorMode.Extended && IsClassicMenu)
             {
                 entry.IsExtended = navigationPath.Count > 0 && navigationPath[navigationPath.Count - 1].IsExtended;
                 if (navigationPath.Count == 0)
@@ -2106,6 +2123,11 @@ namespace ShellEd
 
         private void DuplicateSelectedEntry()
         {
+            if (SelectedEntry is OwnModernMenuEntry modern)
+            {
+                DuplicateModernEntry(modern);
+                return;
+            }
             if (SelectedEntry is not RegistryMenuEntry { CanEdit: true } source) return;
 
             if (navigationPath.Count == 0)

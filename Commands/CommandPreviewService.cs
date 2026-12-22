@@ -46,7 +46,9 @@ namespace ShellEd
 
             string commandLine = BuildCommandLine(entry);
             string parameters = entry.Parameters ?? String.Empty;
-            string registryLineTitle = HasOriginalCommand(entry)
+            string registryLineTitle = entry is OwnModernMenuEntry
+                ? "Comando que se guardará"
+                : HasOriginalCommand(entry)
                 ? "Línea original que se conservará en el Registro"
                 : "Línea que se guardará en el Registro";
             CommandPreviewExample registryLine = new CommandPreviewExample(registryLineTitle);

@@ -7,8 +7,21 @@
         <BooleanToVisibilityConverter x:Key="BooleanToVisibilityConverter" />
     </UserControl.Resources>
 
-    <Border Background="White" BorderBrush="#C8CCD2" BorderThickness="1" Padding="2" VerticalAlignment="Top"
-            Effect="{StaticResource MenuShadow}">
+    <Border BorderBrush="#C8CCD2" BorderThickness="1" VerticalAlignment="Top" Effect="{StaticResource MenuShadow}">
+        <Border.Style>
+            <Style TargetType="Border">
+                <Setter Property="Background" Value="White" />
+                <Setter Property="Padding" Value="2" />
+                <Style.Triggers>
+                    <DataTrigger Binding="{Binding IsModern, RelativeSource={RelativeSource AncestorType={x:Type local:MenuPreviewControl}}}" Value="True">
+                        <Setter Property="Background" Value="#FAFAFA" />
+                        <Setter Property="Padding" Value="5" />
+                        <Setter Property="CornerRadius" Value="8" />
+                    </DataTrigger>
+                </Style.Triggers>
+            </Style>
+        </Border.Style>
+        <Grid>
         <ListBox x:Name="MenuList"
                  ItemsSource="{Binding ItemsSource, RelativeSource={RelativeSource AncestorType={x:Type local:MenuPreviewControl}}}"
                  SelectedItem="{Binding SelectedItem, RelativeSource={RelativeSource AncestorType={x:Type local:MenuPreviewControl}}, Mode=TwoWay}"
@@ -48,6 +61,9 @@
                             <Style TargetType="Grid">
                                 <Setter Property="Height" Value="26" />
                                 <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsModern, RelativeSource={RelativeSource AncestorType={x:Type local:MenuPreviewControl}}}" Value="True">
+                                        <Setter Property="Height" Value="32" />
+                                    </DataTrigger>
                                     <DataTrigger Binding="{Binding IsSeparator}" Value="True">
                                         <Setter Property="Height" Value="7" />
                                     </DataTrigger>
@@ -130,5 +146,22 @@
                 </DataTemplate>
             </ListBox.ItemTemplate>
         </ListBox>
+            <TextBlock Text="No hay entradas para este elemento." Foreground="#596579" Margin="12,8" IsHitTestVisible="False">
+                <TextBlock.Style>
+                    <Style TargetType="TextBlock">
+                        <Setter Property="Visibility" Value="Collapsed" />
+                        <Style.Triggers>
+                            <MultiDataTrigger>
+                                <MultiDataTrigger.Conditions>
+                                    <Condition Binding="{Binding IsModern, RelativeSource={RelativeSource AncestorType={x:Type local:MenuPreviewControl}}}" Value="True" />
+                                    <Condition Binding="{Binding HasItems, ElementName=MenuList}" Value="False" />
+                                </MultiDataTrigger.Conditions>
+                                <Setter Property="Visibility" Value="Visible" />
+                            </MultiDataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </TextBlock.Style>
+            </TextBlock>
+        </Grid>
     </Border>
 </UserControl>

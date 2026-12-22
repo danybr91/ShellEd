@@ -103,6 +103,7 @@ namespace ShellEd
         {
             WatchPackages();
             RefreshPreviewMenu();
+            StartModernMenu();
         }
 
         private void MenuPresentation_Click(object sender, RoutedEventArgs e)
@@ -358,12 +359,14 @@ namespace ShellEd
 
         private void AddCommand_Click(object sender, RoutedEventArgs e)
         {
-            AddNewEntry(new RegistryMenuEntry { Name = "Nueva entrada", Executable = String.Empty });
+            AddNewEntry(IsModernMenu ? CreateModernEntry("Nueva entrada", MenuEntryKind.Command)
+                : new RegistryMenuEntry { Name = "Nueva entrada", Executable = String.Empty });
         }
 
         private void AddMenu_Click(object sender, RoutedEventArgs e)
         {
-            AddNewEntry(new RegistryMenuEntry { Name = "Nuevo menú", Kind = MenuEntryKind.Menu });
+            AddNewEntry(IsModernMenu ? CreateModernEntry("Nuevo menú", MenuEntryKind.Menu)
+                : new RegistryMenuEntry { Name = "Nuevo menú", Kind = MenuEntryKind.Menu });
         }
 
         private void BrowseExecutable_Click(object sender, RoutedEventArgs e)
@@ -611,6 +614,7 @@ namespace ShellEd
                 {
                     reloadedEntries[mode] = new ObservableCollection<MenuEntry>(RegistryMenuEntry.Load(mode, specificScope));
                 }
+                LoadModernEntries();
             }
             catch (Exception error)
             {
@@ -630,7 +634,7 @@ namespace ShellEd
             undoRedoService.Clear();
             SelectedEntry = null;
             SetMode(MenuEditorMode.Extended);
-            StatusText = "Cambios restablecidos desde el Registro. No se modificó el Registro.";
+            StatusText = "Cambios restablecidos. No se modificó nada en Windows.";
         }
 
         private void Extensions_Click(object sender, RoutedEventArgs e)
@@ -776,8 +780,9 @@ namespace ShellEd
 
             try
             {
-                RemovedEntriesDialog dialog = new RemovedEntriesDialog { Owner = this };
+                RemovedEntriesDialog dialog = new RemovedEntriesDialog(SupportsModernMenu ? modernMenu : null) { Owner = this };
                 dialog.ShowDialog();
+                LoadModernEntries();
                 ReloadEntriesFromRegistry();
                 RefreshPreviewMenu();
                 if (dialog.HasRestoredEntries) StatusText = "Entradas recuperadas en el menú.";
@@ -791,7 +796,7 @@ namespace ShellEd
 
         private void Settings_Click(object sender, RoutedEventArgs e)
         {
-            SettingsDialog dialog = new SettingsDialog(ShowPreviewIcons) { Owner = this };
+            SettingsDialog dialog = new SettingsDialog(ShowPreviewIcons, SupportsModernMenu ? modernMenu : null) { Owner = this };
             if (dialog.ShowDialog() != true)
             {
                 return;

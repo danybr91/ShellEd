@@ -23,6 +23,8 @@ namespace ShellEd
                 && slot >= 1 && slot <= Count ? slot : 0;
         }
 
+        public static bool IsOwnClass(string classId) => Guid.TryParse(classId, out Guid id) && GetSlot(id) > 0;
+
         public static string GetDataFileName(int slot) => GetClassId(slot).ToString("D") + ".json";
     }
 }

@@ -176,7 +176,7 @@ namespace ShellEd.Probe
         private static (int, ModernMenuNode)[] New(params string[] titles) =>
             titles.Select(title => (0, new ModernMenuNode { Title = title, Executable = "notepad.exe" })).ToArray();
 
-        private sealed class Context
+        internal sealed class Context
         {
             public Context(string root)
             {
@@ -197,7 +197,7 @@ namespace ShellEd.Probe
             public string Titles() => string.Join(",", Storage.Load(out _).Select(entry => $"{entry.Slot}:{entry.Node.Title}"));
         }
 
-        private sealed class FakeTrust : IModernCertificateTrust
+        internal sealed class FakeTrust : IModernCertificateTrust
         {
             public List<X509Certificate2> Items { get; } = new();
             public bool Reject { get; set; }
@@ -214,7 +214,7 @@ namespace ShellEd.Probe
             }
         }
 
-        private sealed class FakeRegistrar : IModernPackageRegistrar
+        internal sealed class FakeRegistrar : IModernPackageRegistrar
         {
             public SortedDictionary<int, string> Packages { get; } = new();
             public List<string> Log { get; } = new();

@@ -1,0 +1,151 @@
+using System;
+using System.Collections.Generic;
+using System.Collections.ObjectModel;
+using System.Linq;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Threading;
+
+namespace ShellEd
+{
+    /// <summary>Entradas propias del menú moderno.</summary>
+    public partial class MainWindow
+    {
+        /// <summary>Todas las entradas propias, en su orden. Cada menú muestra las que le corresponden.</summary>
+        private readonly ObservableCollection<MenuEntry> modernEntries = new ObservableCollection<MenuEntry>();
+        private ModernMenuService modernMenu = new ModernMenuService();
+        private int unreadableModernEntries;
+
+        private IEnumerable<ObservableCollection<MenuEntry>> AllEntries => entriesByMode.Values.Append(modernEntries);
+
+        private void LoadModernEntries()
+        {
+            modernEntries.Clear();
+            if (!SupportsModernMenu) return;
+            foreach (var (slot, node) in modernMenu.Load(out unreadableModernEntries))
+            {
+                OwnModernMenuEntry entry = OwnModernMenuEntry.FromNode(node, slot);
+                modernEntries.Add(entry);
+                LoadModernIcons(entry);
+            }
+        }
+
+        private static void LoadModernIcons(MenuEntry entry)
+        {
+            ShellDisplayResolver.LoadIconAsync(entry);
+            foreach (MenuEntry child in entry.Children) ShellDisplayResolver.LoadIconAsync(child);
+        }
+
+        private IEnumerable<MenuEntry> GetVisibleModernEntries()
+        {
+            string extension = GetModernPreviewExtension();
+            return modernEntries.OfType<OwnModernMenuEntry>()
+                .Where(entry => ModernMenuScope.Matches(entry.Scope, extendedBaseMode, isDesktopContext, extension));
+        }
+
+        private OwnModernMenuEntry CreateModernEntry(string name, MenuEntryKind kind)
+        {
+            var entry = new OwnModernMenuEntry { Name = name, Kind = kind, Executable = string.Empty };
+            string extension = extendedBaseMode == MenuEditorMode.File && previewFileByExtension ? GetModernPreviewExtension() : null;
+            if (navigationPath.Count == 0) ModernMenuScope.Assign(entry.Scope, extendedBaseMode, isDesktopContext, extension);
+            return entry;
+        }
+
+        /// <summary>Junta las extensiones de otros programas con las entradas propias, donde Windows suele colocarlas.</summary>
+        private static List<MenuEntry> ComposeModernPreview(IEnumerable<ModernMenuEntry> extensions, IEnumerable<MenuEntry> own)
+        {
+            var preview = extensions.Cast<MenuEntry>().ToList();
+            int index = preview.FindIndex(entry => entry is ModernMenuEntry extension && (extension.ItemType.StartsWith('.')
+                || string.Compare(extension.Package, ModernPackageBuilder.GetPackageName(1), StringComparison.OrdinalIgnoreCase) > 0));
+            preview.InsertRange(index < 0 ? preview.Count : index, own);
+            return preview;
+        }
+
+        /// <summary>Guarda las entradas propias. Si falla, el menú queda como estaba y se conservan los cambios en la ventana.</summary>
+        private bool SaveModernEntries()
+        {
+            IList<string> errors = null;
+            try
+            {
+                var entries = modernEntries.Cast<OwnModernMenuEntry>().ToList();
+                var nodes = entries.Select(entry => (entry.Slot, entry.ToNode())).ToList();
+                ProgressDialog.Run(this, "Guardando el menú moderno…", () => errors = modernMenu.Save(nodes));
+                if (errors.Count == 0)
+                {
+                    // El orden del menú es el de los huecos, así que cambian de entrada al ordenar.
+                    var slots = modernMenu.Load(out _).Select(item => item.Slot).ToList();
+                    for (int index = 0; index < entries.Count; index++) entries[index].Slot = slots[index];
+                    return true;
+                }
+            }
+            catch (Exception error)
+            {
+                MessageBox.Show(this, "No se pudieron guardar los cambios del menú moderno.\n\n" + error.Message,
+                    "Error al guardar", MessageBoxButton.OK, MessageBoxImage.Error);
+                StatusText = "No se pudieron guardar los cambios.";
+                return false;
+            }
+
+            undoRedoService.Clear();
+            ReloadModernMenu();
+            MessageBox.Show(this, "No se pudieron quitar estas entradas, que siguen en el menú:\n\n" + string.Join("\n", errors),
+                "Menú moderno", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return true;
+        }
+
+        private void ReloadModernMenu()
+        {
+            LoadModernEntries();
+            if (IsModernMenu) SetMode(currentMode);
+        }
+
+        private void DuplicateModernEntry(OwnModernMenuEntry source)
+        {
+            if (navigationPath.Count == 0)
+            {
+                if (!ResolvePendingChanges("Hay cambios sin guardar. ¿Quieres guardarlos antes de duplicar la entrada?")) return;
+                if (!modernEntries.Contains(source))
+                {
+                    SelectWithoutPrompt(null);
+                    StatusText = "No se ha duplicado la entrada porque ya no existe.";
+                    return;
+                }
+                if (!EnsureModernCertificate()) return;
+            }
+
+            OwnModernMenuEntry copy = source.Duplicate();
+            copy.Name = CreateCopyName(source.Name, CurrentEntries);
+            ObservableCollection<MenuEntry> entries = GetEditableEntries(source);
+            InsertNewEntry(copy, () => entries.Insert(entries.IndexOf(source) + 1, copy));
+            LoadModernIcons(copy);
+            StatusText = "Entrada duplicada en la simulación. Edita la copia y guarda para aplicar el cambio.";
+        }
+
+        private bool EnsureModernCertificate()
+        {
+            if (ModernCertificateDialog.Ensure(this, modernMenu)) return true;
+            StatusText = "Para añadir entradas al menú moderno hace falta el certificado de ShellEd.";
+            return false;
+        }
+
+        /// <summary>Al abrir ShellEd: actualiza el componente si hace falta y propone el certificado, una sola vez.</summary>
+        private async void StartModernMenu()
+        {
+            if (!SupportsModernMenu) return;
+            try
+            {
+                if (!AppSettingsStore.LoadModernCertificateOffered() && modernMenu.GetCertificateState() == ModernCertificateState.Missing)
+                {
+                    await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+                    AppSettingsStore.SaveModernCertificateOffered();
+                    if (IsLoaded) ModernCertificateDialog.Ensure(this, modernMenu);
+                }
+                await Task.Run(modernMenu.UpdateComponent);
+            }
+            catch (Exception error)
+            {
+                StatusText = "No se pudo preparar el menú moderno: " + error.Message;
+            }
+        }
+    }
+}
