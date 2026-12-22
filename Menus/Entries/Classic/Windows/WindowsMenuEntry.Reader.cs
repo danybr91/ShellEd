@@ -31,6 +31,7 @@ namespace ShellEd
         private const uint ContextMenuItem = 0x00000080;
         private const uint ContextMenuExtendedVerbs = 0x00000100;
 
+        private static readonly object readLock = new object();
         private static readonly Guid ShellFolderId = new Guid("000214E6-0000-0000-C000-000000000046");
         private static readonly Guid ShellViewId = new Guid("000214E3-0000-0000-C000-000000000046");
         private static readonly Guid ContextMenuId = new Guid("000214E4-0000-0000-C000-000000000046");
@@ -66,6 +67,22 @@ namespace ShellEd
         [DllImport("ole32.dll")]
         private static extern void CoTaskMemFree(IntPtr memory);
 
+        /// <summary>Evita consultas simultáneas: extensiones como la de Notepad++ comparten su estado y, si se cruzan dos, repiten su entrada.</summary>
+        private static IList<MenuEntry> ReadExclusively(Func<IList<MenuEntry>> read)
+        {
+            bool entered = false;
+            try
+            {
+                // Una extensión bloqueada no debe impedir para siempre las consultas siguientes.
+                Monitor.TryEnter(readLock, TimeSpan.FromSeconds(10), ref entered);
+                return read();
+            }
+            finally
+            {
+                if (entered) Monitor.Exit(readLock);
+            }
+        }
+
         public static Task<IList<MenuEntry>> ReadFolderBackgroundAsync(string folderPath, IntPtr owner, bool includeExtended, bool isDesktop)
         {
             TaskCompletionSource<IList<MenuEntry>> completion =
@@ -75,7 +92,7 @@ namespace ShellEd
             {
                 try
                 {
-                    completion.SetResult(ReadFolderBackground(folderPath, owner, includeExtended, isDesktop));
+                    completion.SetResult(ReadExclusively(() => ReadFolderBackground(folderPath, owner, includeExtended, isDesktop)));
                 }
                 catch (Exception error)
                 {
@@ -108,7 +125,7 @@ namespace ShellEd
             {
                 try
                 {
-                    completion.SetResult(ReadFileByExtension(extension, sampleFilePath, owner, includeExtended));
+                    completion.SetResult(ReadExclusively(() => ReadFileByExtension(extension, sampleFilePath, owner, includeExtended)));
                 }
                 catch (Exception error)
                 {
@@ -183,7 +200,7 @@ namespace ShellEd
             {
                 try
                 {
-                    completion.SetResult(ReadItem(itemPath, owner, includeExtended));
+                    completion.SetResult(ReadExclusively(() => ReadItem(itemPath, owner, includeExtended)));
                 }
                 catch (Exception error)
                 {

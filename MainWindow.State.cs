@@ -1257,8 +1257,14 @@ namespace ShellEd
                     }
 
                     IList<MenuEntry> normalEntries = await ReadShellEntries(false);
+                    if (requestId != previewRequestId) return;
                     IList<MenuEntry> shellEntries = await ReadShellEntries(includeExtended);
                     WindowsMenuEntry.MarkExtendedEntries(shellEntries, normalEntries);
+                    // La primera consulta de un proceso puede llegar sin las extensiones modernas, que parecerían exclusivas de Mayús.
+                    if (requestId == previewRequestId && shellEntries.Any(entry => entry.IsExtended && Guid.TryParse(entry.Verb, out _)))
+                    {
+                        WindowsMenuEntry.MarkExtendedEntries(shellEntries, await ReadShellEntries(false));
+                    }
 
                     if (requestId == previewRequestId && IsLoaded && navigationPath.Count == 0)
                     {
