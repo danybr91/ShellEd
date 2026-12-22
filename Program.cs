@@ -10,10 +10,15 @@ namespace ShellEd
         ///  The main entry point for the application.
         /// </summary>
         [STAThread]
-        static void Main()
+        static int Main(string[] arguments)
         {
+            if (arguments.Length > 0 && arguments[0] == ModernCertificateTrust.Argument)
+            {
+                return ModernCertificateTrust.RunElevated(arguments);
+            }
+
             Application app = new Application();
-            app.Run(new MainWindow());
+            return app.Run(new MainWindow());
         }
     }
 }

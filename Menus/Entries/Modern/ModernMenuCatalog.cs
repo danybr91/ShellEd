@@ -1,9 +1,7 @@
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.IO;
 using System.Linq;
-using System.Text;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
@@ -30,53 +28,16 @@ namespace ShellEd
         internal static async Task<(IList<ModernMenuEntry> Entries, int Unreadable)> LoadAsync(CancellationToken cancellation)
         {
             const string script = """
-                $ErrorActionPreference = 'Stop'
-                [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false)
                 $packages = @(Get-AppxPackage | Where-Object { $_.InstallLocation } | Select-Object Name, InstallLocation)
                 ConvertTo-Json -InputObject $packages -Compress
                 """;
-            string executable = Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe");
-            var start = new ProcessStartInfo(executable)
-            {
-                UseShellExecute = false,
-                CreateNoWindow = true,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                StandardOutputEncoding = Encoding.UTF8,
-                StandardErrorEncoding = Encoding.UTF8
-            };
-            start.ArgumentList.Add("-NoProfile");
-            start.ArgumentList.Add("-NonInteractive");
-            start.ArgumentList.Add("-EncodedCommand");
-            start.ArgumentList.Add(Convert.ToBase64String(Encoding.Unicode.GetBytes(script)));
+            string json = await WindowsPowerShell.RunAsync(script, cancellation).ConfigureAwait(false);
 
-            using var process = Process.Start(start) ?? throw new IOException("No se pudo consultar la lista de paquetes.");
-            Task<string> output = process.StandardOutput.ReadToEndAsync();
-            Task<string> errors = process.StandardError.ReadToEndAsync();
-            try
-            {
-                await process.WaitForExitAsync(cancellation).ConfigureAwait(false);
-            }
-            catch (OperationCanceledException)
-            {
-                if (!process.HasExited)
-                {
-                    process.Kill();
-                }
-                throw;
-            }
-
-            string json = await output.ConfigureAwait(false);
-            string error = await errors.ConfigureAwait(false);
-            if (process.ExitCode != 0)
-            {
-                throw new IOException("No se pudieron consultar los paquetes. " + error.Trim());
-            }
-
-            var packages = JsonSerializer.Deserialize<List<Package>>(json.TrimStart('\uFEFF')) ?? new List<Package>();
+            var packages = JsonSerializer.Deserialize<List<Package>>(json) ?? new List<Package>();
             var entries = new List<ModernMenuEntry>();
             int unreadable = 0;
-            foreach (var package in packages)
+            // Las entradas propias se leen de sus archivos.
+            foreach (var package in packages.Where(package => !ModernPackageBuilder.IsOwnPackage(package.Name)))
             {
                 cancellation.ThrowIfCancellationRequested();
                 try

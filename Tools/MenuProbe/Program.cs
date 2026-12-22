@@ -14,7 +14,13 @@ namespace ShellEd.Probe
         private static readonly Dictionary<string, Action> Groups = new(StringComparer.OrdinalIgnoreCase)
         {
             ["submenus"] = SubmenuChecks.Run,
-            ["catalogo"] = CatalogChecks.Run
+            ["catalogo"] = CatalogChecks.Run,
+            ["certificado"] = ModernPackageChecks.RunCertificate,
+            ["reserva"] = ModernPackageChecks.RunReserve,
+            ["rechazo"] = ModernPackageChecks.RunRejected,
+            ["entradas"] = ModernServiceChecks.RunEntries,
+            ["renovacion"] = ModernServiceChecks.RunRenewal,
+            ["almacen"] = ModernServiceChecks.RunStorage
         };
 
         private static int failures;

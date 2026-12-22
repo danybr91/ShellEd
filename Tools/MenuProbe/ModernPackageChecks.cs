@@ -1,0 +1,185 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.IO.Compression;
+using System.Linq;
+using System.Runtime.InteropServices;
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
+using System.Threading;
+using static ShellEd.Probe.Program;
+
+namespace ShellEd.Probe
+{
+    /// <summary>Certificado, firma y registro, con un almacén en memoria y sin instalar nada en el equipo.</summary>
+    internal static class ModernPackageChecks
+    {
+        [DllImport("crypt32.dll", SetLastError = true)]
+        private static extern IntPtr CertOpenStore(IntPtr provider, uint encoding, IntPtr key, uint flags, IntPtr data);
+
+        public static void RunCertificate()
+        {
+            using X509Certificate2 first = ModernCertificate.Create();
+            using X509Certificate2 second = ModernCertificate.Create();
+            Check("Dura 10 años", first.NotAfter > DateTime.Now.AddYears(10).AddDays(-2) && first.NotAfter < DateTime.Now.AddYears(10).AddDays(2));
+            Check("Se reconoce como propio, también sin la clave", ModernCertificate.IsOwn(first) && ModernCertificate.IsOwn(Public(first)));
+            using (RSACng key = first.GetRSAPrivateKey() as RSACng)
+            {
+                Check("La clave no se guarda en el equipo", key != null && key.Key.IsEphemeral);
+            }
+
+            using X509Certificate2 authority = CreateOther(ModernCertificate.Subject, true);
+            using X509Certificate2 stranger = CreateOther("CN=Otra empresa", false);
+            using X509Certificate2 general = CreateOther(ModernCertificate.Subject, false);
+            Check("No se acepta uno que pueda avalar a otros", !ModernCertificate.IsOwn(authority));
+            Check("No se acepta uno de otro nombre ni con otros usos", !ModernCertificate.IsOwn(stranger) && !ModernCertificate.IsOwn(general));
+
+            using X509Store store = CreateStore();
+            store.Add(Public(stranger));
+            string[] Prepare(X509Certificate2 certificate, params string[] previous) =>
+                ModernCertificateTrust.CreateArguments(certificate, previous).Split(' ');
+            string Thumbprints() => string.Join(",", store.Certificates.Select(item => item.Thumbprint).Order());
+            string Expect(params X509Certificate2[] items) => string.Join(",", items.Select(item => item.Thumbprint).Order());
+
+            ModernCertificateTrust.Apply(store, Prepare(first));
+            Check("Se instala sin su clave", Thumbprints() == Expect(stranger, first) && !store.Certificates.Any(item => item.HasPrivateKey));
+            ModernCertificateTrust.Apply(store, Prepare(second, first.Thumbprint));
+            Check("Al renovar queda solo el nuevo", Thumbprints() == Expect(stranger, second));
+            Check("No se quita un certificado ajeno aunque se pida",
+                Fails(() => ModernCertificateTrust.Apply(store, Prepare(null, stranger.Thumbprint))) && Thumbprints() == Expect(stranger, second));
+            Check("No se instala uno que no sea de ShellEd",
+                Fails(() => ModernCertificateTrust.Apply(store, Prepare(authority, second.Thumbprint))) && Thumbprints() == Expect(stranger, second));
+            Check("Si el anterior no está, no cambia nada",
+                Fails(() => ModernCertificateTrust.Apply(store, Prepare(first, first.Thumbprint))) && Thumbprints() == Expect(stranger, second));
+            Check("Una orden incompleta no cambia nada",
+                Fails(() => ModernCertificateTrust.Apply(store, new[] { ModernCertificateTrust.Argument })) && Thumbprints() == Expect(stranger, second));
+            ModernCertificateTrust.Apply(store, Prepare(null, second.Thumbprint));
+            Check("Se puede quitar sin tocar los demás", Thumbprints() == Expect(stranger));
+        }
+
+        public static void RunReserve()
+        {
+            using var folder = new TestFolder();
+            var storage = new ModernMenuStorage(folder.Path);
+            var reserve = new ModernPackageReserve(storage);
+            string[] keysBefore = KeyFiles();
+            var steps = new List<double>();
+            var clock = Stopwatch.StartNew();
+            using X509Certificate2 certificate = reserve.Create(new Steps(steps), CancellationToken.None);
+            Console.WriteLine($"     200 paquetes firmados en {clock.Elapsed.TotalSeconds:0.0} s, "
+                + $"{Directory.GetFiles(storage.Reserves, "*.msix", SearchOption.AllDirectories).Sum(file => new FileInfo(file).Length) / 1024} KB");
+            Check("La reserva está completa", reserve.Exists(certificate.Thumbprint) && steps.Count == ModernMenuSlots.Count && steps[^1] == 1);
+            Check("El certificado devuelto ya no tiene clave", !certificate.HasPrivateKey);
+            Check("No queda ningún archivo de clave", KeyFiles().Except(keysBefore).Count() == 0);
+
+            foreach (int slot in new[] { 1, 200 })
+            {
+                using ZipArchive package = ZipFile.OpenRead(reserve.GetPackage(certificate.Thumbprint, slot));
+                using var reader = new StreamReader(package.GetEntry("AppxManifest.xml").Open());
+                string manifest = reader.ReadToEnd();
+                Check($"El paquete {slot} tiene su identidad y su clase, y está firmado", package.GetEntry("AppxSignature.p7x") != null
+                    && manifest.Contains($"Name=\"ShellEd.Menu.{slot:D3}\"")
+                    && manifest.Contains(ModernMenuSlots.GetClassId(slot).ToString("D"), StringComparison.OrdinalIgnoreCase));
+            }
+
+            // Windows rechaza el paquete porque nadie confía en el certificado, pero la firma tiene que ser correcta.
+            string script = """
+                $s = Get-AuthenticodeSignature -LiteralPath $env:PAQUETE
+                "$($s.Status) $($s.SignerCertificate.Thumbprint)"
+                """;
+            string Signature(string path) => WindowsPowerShell.RunAsync(script, CancellationToken.None,
+                new Dictionary<string, string> { ["PAQUETE"] = path }).GetAwaiter().GetResult().Trim();
+            string sample = reserve.GetPackage(certificate.Thumbprint, 7);
+            string signature = Signature(sample);
+            Check($"La firma es de este certificado ({signature.Split(' ')[0]})",
+                signature.EndsWith(certificate.Thumbprint) && !signature.StartsWith("HashMismatch") && !signature.StartsWith("NotSigned"));
+            string altered = Path.Combine(folder.Path, "alterado.msix");
+            byte[] bytes = File.ReadAllBytes(sample);
+            bytes[60] ^= 1;
+            File.WriteAllBytes(altered, bytes);
+            Check($"Un paquete alterado se detecta ({Signature(altered).Split(' ')[0]})", Signature(altered).Split(' ')[0] != signature.Split(' ')[0]);
+
+            using var cancelled = new CancellationTokenSource();
+            Check("Al cancelar no queda una reserva a medias", Fails(() => reserve.Create(new Cancel(cancelled), cancelled.Token))
+                && Directory.GetDirectories(storage.Reserves).Length == 1);
+            reserve.DeleteExcept(Array.Empty<string>());
+            Check("Las reservas sin certificado se borran", Directory.GetDirectories(storage.Reserves).Length == 0);
+        }
+
+        /// <summary>Pide a Windows que registre un paquete en el que no confía: tiene que rechazarlo sin dejar nada.</summary>
+        public static void RunRejected()
+        {
+            using var folder = new TestFolder();
+            var storage = new ModernMenuStorage(folder.Path);
+            var reserve = new ModernPackageReserve(storage, 1);
+            var registrar = new ModernPackageRegistrar(storage);
+            using X509Certificate2 certificate = reserve.Create(null, CancellationToken.None);
+            string message = null;
+            try
+            {
+                registrar.Register(new Dictionary<int, string> { [1] = reserve.GetPackage(certificate.Thumbprint, 1) });
+            }
+            catch (InvalidOperationException error)
+            {
+                message = error.Message;
+            }
+            Check("Windows rechaza un paquete sin el certificado instalado, con un mensaje claro: " + message, message?.Contains("no confía") == true);
+            var clock = Stopwatch.StartNew();
+            registrar.Unregister(new[] { 1, 2 });
+            Check($"Quitar un paquete que no está no falla ({clock.ElapsedMilliseconds} ms)", true);
+            string left = WindowsPowerShell.RunAsync("@(Get-AppxPackage -Name 'ShellEd.Menu.*').Count", CancellationToken.None).GetAwaiter().GetResult();
+            Check("No queda ningún paquete registrado", left.Trim() == "0");
+        }
+
+        internal static bool Fails(Action action)
+        {
+            try
+            {
+                action();
+                return false;
+            }
+            catch (Exception)
+            {
+                return true;
+            }
+        }
+
+        private static X509Store CreateStore()
+        {
+            const int Memory = 2;
+            return new X509Store(CertOpenStore(new IntPtr(Memory), 0, IntPtr.Zero, 0, IntPtr.Zero));
+        }
+
+        private static X509Certificate2 Public(X509Certificate2 certificate) => X509CertificateLoader.LoadCertificate(certificate.RawData);
+
+        private static X509Certificate2 CreateOther(string subject, bool authority)
+        {
+            using RSA key = RSA.Create(2048);
+            var request = new CertificateRequest(subject, key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+            if (authority)
+            {
+                request.CertificateExtensions.Add(new X509BasicConstraintsExtension(true, false, 0, true));
+                request.CertificateExtensions.Add(new X509KeyUsageExtension(X509KeyUsageFlags.DigitalSignature, true));
+                request.CertificateExtensions.Add(new X509EnhancedKeyUsageExtension(new OidCollection { new Oid("1.3.6.1.5.5.7.3.3") }, true));
+            }
+            return request.CreateSelfSigned(DateTimeOffset.Now.AddDays(-1), DateTimeOffset.Now.AddDays(1));
+        }
+
+        private static string[] KeyFiles()
+        {
+            string crypto = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Microsoft", "Crypto");
+            return Directory.Exists(crypto) ? Directory.GetFiles(crypto, "*", SearchOption.AllDirectories) : Array.Empty<string>();
+        }
+
+        private sealed class Steps(List<double> steps) : IProgress<double>
+        {
+            public void Report(double value) => steps.Add(value);
+        }
+
+        private sealed class Cancel(CancellationTokenSource source) : IProgress<double>
+        {
+            public void Report(double value) => source.Cancel();
+        }
+    }
+}
