@@ -131,8 +131,8 @@ namespace ShellEd
                         continue;
                     }
 
-                    string childScope = scope + "\\" + keyName + @"\ExtendedSubCommandsKey\Shell";
-                    RegistryMenuEntry entry = ReadEntry(key, keyName, childScope, locations);
+                    string entryPath = scope + "\\" + keyName;
+                    RegistryMenuEntry entry = ReadEntry(key, keyName, entryPath, locations);
                     MenuEntryRegistryLocation location = CreateLocation(scope, keyName, isExtended, key);
                     entry.IsExtended = isExtended;
                     entry.HasSubCommands = HasValue(key, "SubCommands");
@@ -144,7 +144,7 @@ namespace ShellEd
             }
         }
 
-        private static RegistryMenuEntry ReadEntry(RegistryKey key, string keyName, string childScope,
+        private static RegistryMenuEntry ReadEntry(RegistryKey key, string keyName, string entryPath,
             IList<MenuEntryRegistryLocation> locations)
         {
             string rawName = GetRawDisplayName(key);
@@ -168,9 +168,7 @@ namespace ShellEd
                 if (children != null)
                 {
                     entry.Kind = MenuEntryKind.Menu;
-                    string actualChildScope = childScope.EndsWith(@"ExtendedSubCommandsKey\Shell", StringComparison.OrdinalIgnoreCase)
-                        ? childScope
-                        : childScope.Substring(0, childScope.Length - @"ExtendedSubCommandsKey\Shell".Length) + childPath;
+                    string actualChildScope = entryPath + "\\" + childPath;
                     ReadEntries(children, actualChildScope, null, entry.Children, locations);
                 }
                 else
