@@ -109,9 +109,15 @@ namespace ShellEd
             if (sender is RadioButton button) SetMenuPresentation((string)button.Tag == "Modern");
         }
 
+        private void ChangeWindowsMenu_Click(object sender, RoutedEventArgs e) => ChangeWindowsMenu();
+
         private void RefreshPreview_Click(object sender, RoutedEventArgs e)
         {
-            if (IsModernMenu) modernCatalogTask = null;
+            if (IsModernMenu)
+            {
+                modernCatalogTask = null;
+                modernTitleReads.Clear();
+            }
             RefreshPreviewMenu();
         }
 

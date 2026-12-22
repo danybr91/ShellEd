@@ -12,6 +12,8 @@ namespace ShellEd
         private const string StorePath = @"Software\ShellEd\Removed";
         private const string ClassesPath = @"Software\Classes\";
         private const string DisabledValue = "LegacyDisable";
+        private const string DataKey = "Data";
+        private const string UserDataKey = "UserData";
 
         public static void Remove(MenuEntryRegistryLocation location, bool removeGlobally)
         {
@@ -19,8 +21,7 @@ namespace ShellEd
             string name = location.ResolvedOriginalName ?? location.KeyName;
             if (removeGlobally)
             {
-                Delete(Registry.LocalMachine, path, name, true);
-                Delete(Registry.CurrentUser, path, name, false);
+                Delete(path, name, true);
                 return;
             }
 
@@ -36,7 +37,7 @@ namespace ShellEd
             }
             else
             {
-                Delete(Registry.CurrentUser, path, name, false);
+                Delete(path, name, false);
             }
         }
 
@@ -77,33 +78,59 @@ namespace ShellEd
             }
             else
             {
-                using RegistryKey data = Registry.CurrentUser.OpenSubKey(StorePath + "\\" + entry.Id + @"\Data")
+                string recordPath = StorePath + "\\" + entry.Id;
+                using RegistryKey data = Registry.CurrentUser.OpenSubKey(recordPath + "\\" + DataKey)
                     ?? throw new InvalidOperationException("No se encuentra la copia de esta entrada.");
                 RegistryKey root = entry.IsMachine ? Registry.LocalMachine : Registry.CurrentUser;
                 using RegistryKey target = root.CreateSubKey(ClassesPath + entry.Path);
                 RestoreMissing(target, RegistryMenuEntry.SnapshotKey(data));
+
+                using RegistryKey userData = Registry.CurrentUser.OpenSubKey(recordPath + "\\" + UserDataKey);
+                if (userData != null)
+                {
+                    using RegistryKey userTarget = Registry.CurrentUser.CreateSubKey(ClassesPath + entry.Path);
+                    RestoreMissing(userTarget, RegistryMenuEntry.SnapshotKey(userData));
+                }
             }
 
             Registry.CurrentUser.DeleteSubKeyTree(StorePath + "\\" + entry.Id, false);
         }
 
-        private static void Delete(RegistryKey root, string path, string name, bool isMachine)
+        /// <summary>
+        /// Borra la entrada. Al quitarla para todo el equipo, los ajustes de este usuario van en la misma copia:
+        /// por separado parecerían otra entrada que, al recuperarla, no vuelve al menú.
+        /// </summary>
+        private static void Delete(string path, string name, bool includeMachine)
         {
-            using (RegistryKey key = root.OpenSubKey(ClassesPath + path))
+            using (RegistryKey machine = includeMachine ? Registry.LocalMachine.OpenSubKey(ClassesPath + path) : null)
+            using (RegistryKey user = Registry.CurrentUser.OpenSubKey(ClassesPath + path))
             {
-                if (key == null)
+                if (machine == null && user == null)
                 {
                     return;
                 }
 
                 // La copia se escribe antes de borrar: si algo falla, la entrada sigue siendo recuperable.
                 using RegistryKey record = CreateRecord(path, name);
-                record.SetValue("Machine", isMachine ? 1 : 0, RegistryValueKind.DWord);
-                using RegistryKey data = record.CreateSubKey("Data");
-                RegistryMenuEntry.RestoreSnapshot(data, RegistryMenuEntry.SnapshotKey(key));
+                record.SetValue("Machine", machine != null ? 1 : 0, RegistryValueKind.DWord);
+                SaveCopy(record, DataKey, machine ?? user);
+                if (machine != null && user != null)
+                {
+                    SaveCopy(record, UserDataKey, user);
+                }
             }
 
-            root.DeleteSubKeyTree(ClassesPath + path, false);
+            if (includeMachine)
+            {
+                Registry.LocalMachine.DeleteSubKeyTree(ClassesPath + path, false);
+            }
+            Registry.CurrentUser.DeleteSubKeyTree(ClassesPath + path, false);
+        }
+
+        private static void SaveCopy(RegistryKey record, string name, RegistryKey source)
+        {
+            using RegistryKey copy = record.CreateSubKey(name);
+            RegistryMenuEntry.RestoreSnapshot(copy, RegistryMenuEntry.SnapshotKey(source));
         }
 
         private static void Disable(string path, string name)

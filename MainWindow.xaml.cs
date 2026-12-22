@@ -10,7 +10,8 @@ namespace ShellEd
     {
         public MainWindow()
         {
-            isModernMenu = WindowsMenuSupport.UsesModernMenu();
+            UpdateWindowsMenu();
+            isModernMenu = windowsUsesModern;
             saveGlobally = WindowsPrivileges.IsAdministrator();
             extensions = new ExtensionMenuEntry.Session();
             extensions.Changed += RefreshPreviewMenu;
@@ -38,6 +39,7 @@ namespace ShellEd
             }
 
             SetContextTarget(MenuEditorMode.File);
+            Activated += (sender, e) => UpdateWindowsMenu();
         }
     }
 }

@@ -12,6 +12,16 @@ namespace ShellEd
         [DllImport("user32.dll")]
         private static extern IntPtr GetShellWindow();
 
+        [DllImport("user32.dll")]
+        private static extern uint GetWindowThreadProcessId(IntPtr window, out int processId);
+
+        /// <summary>Identificador del Explorador que muestra el Escritorio, o 0 si no está disponible.</summary>
+        internal static int GetShellProcessId()
+        {
+            GetWindowThreadProcessId(GetShellWindow(), out int processId);
+            return processId;
+        }
+
         /// <summary>Reinicia el Explorador de esta sesión de Windows y espera a que el Escritorio esté disponible.</summary>
         internal static async Task RestartAsync()
         {

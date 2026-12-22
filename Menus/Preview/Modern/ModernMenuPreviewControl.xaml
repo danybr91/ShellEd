@@ -6,42 +6,30 @@
     </UserControl.Resources>
     <ScrollViewer VerticalScrollBarVisibility="Auto" Background="Transparent">
         <StackPanel Margin="10">
+            <TextBlock Text="Extensiones de aplicaciones" FontWeight="SemiBold" Foreground="#202124" Margin="2,0,2,6" />
             <Border Background="#FAFAFA" BorderBrush="#CDD2D9" BorderThickness="1" CornerRadius="10"
                     Padding="8">
                 <StackPanel>
-                    <UniformGrid Columns="5" Margin="0,3,0,9"
-                                 Visibility="{Binding ShowItemActions, ElementName=PreviewRoot, Converter={StaticResource BooleanToVisibilityConverter}}">
-                        <TextBlock Text="&#xE8C6;" FontFamily="Segoe MDL2 Assets" FontSize="17" HorizontalAlignment="Center" ToolTip="Cortar" />
-                        <TextBlock Text="&#xE8C8;" FontFamily="Segoe MDL2 Assets" FontSize="17" HorizontalAlignment="Center" ToolTip="Copiar" />
-                        <TextBlock Text="&#xE8AC;" FontFamily="Segoe MDL2 Assets" FontSize="17" HorizontalAlignment="Center" ToolTip="Renombrar" />
-                        <TextBlock Text="&#xE72D;" FontFamily="Segoe MDL2 Assets" FontSize="17" HorizontalAlignment="Center" ToolTip="Compartir" />
-                        <TextBlock Text="&#xE74D;" FontFamily="Segoe MDL2 Assets" FontSize="17" HorizontalAlignment="Center" ToolTip="Eliminar" />
-                    </UniformGrid>
-                    <ItemsControl x:Name="PreviewGroups">
+                    <ItemsControl x:Name="PreviewItems" Focusable="False">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
-                                <Border BorderBrush="#D7DBE1" BorderThickness="0,0,0,1" Padding="4,7">
-                                    <StackPanel>
-                                        <TextBlock Text="{Binding Package}" Foreground="#596579" FontSize="11"
-                                                   TextTrimming="CharacterEllipsis" Margin="3,0,0,3" />
-                                        <ItemsControl ItemsSource="{Binding Commands}">
-                                            <ItemsControl.ItemTemplate>
-                                                <DataTemplate>
-                                                    <TextBlock Text="{Binding}" Foreground="#202124" Padding="8,4"
-                                                               TextTrimming="CharacterEllipsis" />
-                                                </DataTemplate>
-                                            </ItemsControl.ItemTemplate>
-                                        </ItemsControl>
-                                    </StackPanel>
-                                </Border>
+                                <DockPanel Margin="8,6" ToolTip="{Binding Package}">
+                                    <Image DockPanel.Dock="Left" Source="{Binding DisplayIcon}" Width="16" Height="16" Margin="0,0,10,0"
+                                           Visibility="{Binding ShowIcons, ElementName=PreviewRoot, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                                    <TextBlock Text="{Binding Name}" Foreground="#202124" TextTrimming="CharacterEllipsis"
+                                               VerticalAlignment="Center" />
+                                </DockPanel>
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
-                    <TextBlock Text="Mostrar más opciones" Padding="8,6" Foreground="#596579" />
+                    <TextBlock x:Name="EmptyMessage" Text="No hay extensiones visibles para este elemento."
+                               TextWrapping="Wrap" Foreground="#596579" Margin="8,6" />
                 </StackPanel>
             </Border>
-            <TextBlock Text="Vista orientativa. Windows decide los títulos, la visibilidad y el orden."
+            <TextBlock Text="Este es el submenú «Extensiones de aplicaciones» del menú moderno. Usa el botón «Extensiones» para mostrar u ocultar sus entradas. El resto del menú moderno lo controla Windows y no se puede editar aquí."
                        TextWrapping="Wrap" Foreground="#596579" FontSize="11" Margin="2,8,2,0" />
+            <TextBlock Text="El orden es orientativo: lo decide Windows."
+                       TextWrapping="Wrap" Foreground="#596579" FontSize="11" Margin="2,4,2,0" />
         </StackPanel>
     </ScrollViewer>
 </UserControl>

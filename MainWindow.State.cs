@@ -60,7 +60,7 @@ namespace ShellEd
         private bool isChangingContext;
         private bool isRefreshingPreview;
         private bool isLoadingExtensions;
-        private string? extensionTitlesContext;
+        private readonly Dictionary<string, Task> modernTitleReads = new Dictionary<string, Task>(StringComparer.OrdinalIgnoreCase);
         private string specificScope;
         private string statusText;
 
@@ -131,7 +131,83 @@ namespace ShellEd
                 if (value >= 0 && value <= 1) SetMenuPresentation(value == 1);
             }
         }
-        public bool ShowModernItemActions => (currentMode == MenuEditorMode.Extended ? extendedBaseMode : currentMode) != MenuEditorMode.Background;
+
+        /// <summary>Menú elegido en Windows y el que muestra el Explorador, que no cambia hasta que se reinicia.</summary>
+        private bool windowsUsesModern;
+        private bool explorerShowsModern;
+        private int explorerProcessId;
+
+        private bool IsExplorerRestartPending => windowsUsesModern != explorerShowsModern;
+
+        public bool ShowsWindowsMenu => !CanChangeWindowsMenu;
+        public bool CanChangeWindowsMenu => isModernMenu != windowsUsesModern || IsExplorerRestartPending;
+        public string ChangeWindowsMenuText => isModernMenu != windowsUsesModern
+            ? "Usar este menú en Windows"
+            : "Reiniciar el Explorador";
+
+        private void UpdateWindowsMenu()
+        {
+            windowsUsesModern = WindowsMenuSupport.UsesModernMenu();
+            int processId = ExplorerProcess.GetShellProcessId();
+            if (processId != 0 && processId != explorerProcessId)
+            {
+                // Un Explorador recién iniciado ya aplica el menú elegido.
+                explorerProcessId = processId;
+                explorerShowsModern = windowsUsesModern;
+            }
+            NotifyWindowsMenuChanged();
+        }
+
+        private void NotifyWindowsMenuChanged()
+        {
+            OnPropertyChanged(nameof(ShowsWindowsMenu));
+            OnPropertyChanged(nameof(CanChangeWindowsMenu));
+            OnPropertyChanged(nameof(ChangeWindowsMenuText));
+        }
+
+        private async void ChangeWindowsMenu()
+        {
+            const string title = "Menú de Windows";
+            const string closesFolders = "Al reiniciar el Explorador se cerrarán las ventanas de carpetas abiertas.";
+            UpdateWindowsMenu();
+            if (!CanChangeWindowsMenu) return;
+
+            bool modern = isModernMenu;
+            string menu = modern ? "moderno" : "clásico";
+            if (modern == windowsUsesModern)
+            {
+                if (MessageBox.Show(this, closesFolders + "\n\n¿Quieres reiniciarlo ahora?", title,
+                    MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+            }
+            else
+            {
+                try
+                {
+                    IList<string> unexpected = modern ? WindowsMenuSupport.FindUnexpectedOverrides() : new List<string>();
+                    if (unexpected.Count > 0 && MessageBox.Show(this,
+                        "Para activar el menú moderno hay que borrar estas claves del Registro, que contienen algo más que el ajuste del menú clásico:\n\n"
+                        + string.Join("\n", unexpected) + "\n\n¿Quieres borrarlas con todo su contenido?", title,
+                        MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+
+                    if (MessageBox.Show(this,
+                        $"Windows pasará a usar el menú {menu} para tu usuario. Para aplicarlo hay que reiniciar el Explorador. {closesFolders}\n\n"
+                        + "¿Quieres cambiar el menú y reiniciarlo ahora?",
+                        title, MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+
+                    WindowsMenuSupport.SetUsesModernMenu(modern);
+                    UpdateWindowsMenu();
+                }
+                catch (Exception error)
+                {
+                    UpdateWindowsMenu();
+                    MessageBox.Show(this, "No se pudo cambiar el menú de Windows.\n\n" + error.Message, title,
+                        MessageBoxButton.OK, MessageBoxImage.Error);
+                    return;
+                }
+            }
+
+            await RestartExplorerAsync($"Explorador reiniciado. Windows usa ahora el menú {menu}.");
+        }
 
         private void SetMenuPresentation(bool modern)
         {
@@ -148,6 +224,7 @@ namespace ShellEd
             OnPropertyChanged(nameof(IsModernMenu));
             OnPropertyChanged(nameof(IsClassicMenu));
             OnPropertyChanged(nameof(MenuPresentationIndex));
+            NotifyWindowsMenuChanged();
             SetMode(currentMode);
         }
 
@@ -178,46 +255,58 @@ namespace ShellEd
         {
             var catalog = GetModernCatalogAsync();
             string extension = GetModernPreviewExtension() ?? string.Empty;
-            if (extensionTitlesContext != extension)
-            {
-                IntPtr owner = new WindowInteropHelper(this).EnsureHandle();
-                async Task ReadTitles(Func<Task<IList<MenuEntry>>> read)
-                {
-                    try
-                    {
-                        extensions.RememberTitles(await read());
-                    }
-                    catch (Exception)
-                    {
-                        // Sin el título real se muestra el identificador de la extensión.
-                    }
-                }
-
-                await ReadTitles(() => WindowsMenuEntry.ReadFolderAsync(previewFolderPath, owner, true));
-                await ReadTitles(() => WindowsMenuEntry.ReadFolderBackgroundAsync(previewFolderPath, owner, true, false));
-                string file = GetGeneralPreviewFile();
-                if (file != null) await ReadTitles(() => WindowsMenuEntry.ReadFileAsync(file, owner, true));
-                if (extension.Length > 0)
-                {
-                    await ReadTitles(() => WindowsMenuEntry.ReadFileByExtensionAsync(extension, FindPreviewFileForExtension(extension), owner, true));
-                }
-                extensionTitlesContext = extension;
-            }
+            // Los menús generales se leen una sola vez; los de cada extensión, cuando se consultan.
+            await ReadModernTitlesAsync(string.Empty);
+            if (extension.Length > 0) await ReadModernTitlesAsync(extension);
             return await catalog;
+        }
+
+        private Task ReadModernTitlesAsync(string extension)
+        {
+            if (!modernTitleReads.TryGetValue(extension, out Task read))
+            {
+                modernTitleReads[extension] = read = ReadModernTitlesCoreAsync(extension);
+            }
+            return read;
+        }
+
+        private async Task ReadModernTitlesCoreAsync(string extension)
+        {
+            IntPtr owner = new WindowInteropHelper(this).EnsureHandle();
+            async Task ReadTitles(Func<Task<IList<MenuEntry>>> read)
+            {
+                try
+                {
+                    extensions.RememberTitles(await read());
+                }
+                catch (Exception)
+                {
+                    // Sin el título real se muestra el identificador de la extensión.
+                }
+            }
+
+            if (extension.Length > 0)
+            {
+                await ReadTitles(() => WindowsMenuEntry.ReadFileByExtensionAsync(extension, FindPreviewFileForExtension(extension), owner, true));
+                return;
+            }
+
+            await ReadTitles(() => WindowsMenuEntry.ReadFolderAsync(previewFolderPath, owner, true));
+            await ReadTitles(() => WindowsMenuEntry.ReadFolderBackgroundAsync(previewFolderPath, owner, true, false));
+            string file = GetGeneralPreviewFile();
+            if (file != null) await ReadTitles(() => WindowsMenuEntry.ReadFileAsync(file, owner, true));
         }
 
         private async Task RefreshModernPreviewAsync(int requestId, MenuEditorMode target, bool desktop)
         {
-            OnPropertyChanged(nameof(ShowModernItemActions));
             ModernPreviewEntries = new List<ModernMenuEntry>();
             string extension = GetModernPreviewExtension();
             try
             {
-                var result = await GetModernCatalogAsync();
+                var result = await GetTitledModernCatalogAsync();
                 if (requestId == previewRequestId && IsLoaded && IsModernMenu)
                 {
-                    ModernPreviewEntries = result.Entries.Where(entry => entry.Matches(target, desktop, extension)
-                        && !extensions.IsHidden(entry.ClassId)).ToList();
+                    ModernPreviewEntries = extensions.GetModernPreview(result.Entries.Where(entry => entry.Matches(target, desktop, extension)));
                     if (result.Unreadable > 0) StatusText = $"No se pudieron leer {result.Unreadable} manifiestos.";
                 }
             }
@@ -1793,6 +1882,11 @@ namespace ShellEd
                 return;
             }
 
+            await RestartExplorerAsync("Explorador reiniciado. Si has recuperado una extensión, vuelve a abrir ShellEd para verla en la vista previa.");
+        }
+
+        private async Task RestartExplorerAsync(string completedText)
+        {
             try
             {
                 // La vista del Escritorio la proporciona el Explorador: no debe cerrarse mientras se lee.
@@ -1800,8 +1894,9 @@ namespace ShellEd
                 StatusText = "Reiniciando el Explorador de Windows…";
                 await ExplorerProcess.RestartAsync();
                 if (!IsLoaded) return;
+                UpdateWindowsMenu();
                 RefreshPreviewMenu();
-                StatusText = "Explorador reiniciado. Si has recuperado una extensión, vuelve a abrir ShellEd para verla en la vista previa.";
+                StatusText = completedText;
             }
             catch (Exception error)
             {

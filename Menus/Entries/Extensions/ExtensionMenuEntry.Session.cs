@@ -40,7 +40,7 @@ namespace ShellEd
 
             private readonly Dictionary<string, bool> pending = new(StringComparer.OrdinalIgnoreCase);
             private readonly Dictionary<string, string> names = new(StringComparer.OrdinalIgnoreCase);
-            private readonly Dictionary<string, string> menuTitles = new(StringComparer.OrdinalIgnoreCase);
+            private readonly Dictionary<string, MenuEntry> menuItems = new(StringComparer.OrdinalIgnoreCase);
 
             [DllImport("shell32.dll")]
             private static extern void SHChangeNotify(int eventId, uint flags, IntPtr item1, IntPtr item2);
@@ -152,7 +152,7 @@ namespace ShellEd
 
             private string GetModernName(ModernMenuEntry entry)
             {
-                if (menuTitles.TryGetValue(entry.ClassId, out string title)) return title;
+                if (menuItems.TryGetValue(entry.ClassId, out var item)) return item.Name;
                 using var owned = Registry.CurrentUser.OpenSubKey(Owned);
                 return owned?.GetValue(entry.ClassId) as string ?? ModernMenuPreviewControl.FormatIdentifier(entry.Name);
             }
@@ -207,14 +207,30 @@ namespace ShellEd
             /// <summary>Indica si quedará oculta, contando los cambios sin guardar.</summary>
             public bool IsHidden(string target) => pending.TryGetValue(target, out bool hide) ? hide : IsHiddenInRegistry(target);
 
-            /// <summary>Guarda los títulos reales de las extensiones modernas que aparecen en el menú.</summary>
+            /// <summary>
+            /// Extensiones visibles del submenú «Extensiones de aplicaciones», con el título y el icono que muestra Windows.
+            /// Primero van las registradas para todos los elementos y después las de un tipo concreto, por paquete.
+            /// </summary>
+            public IList<ModernMenuEntry> GetModernPreview(IEnumerable<ModernMenuEntry> entries)
+            {
+                return entries.Where(entry => !IsHidden(entry.ClassId) && !IsBlockedForMachine(entry.ClassId))
+                    .OrderBy(entry => entry.ItemType.StartsWith('.'))
+                    .ThenBy(entry => entry.Package, StringComparer.OrdinalIgnoreCase)
+                    .DistinctBy(entry => entry.ClassId, StringComparer.OrdinalIgnoreCase)
+                    .Select(entry => new ModernMenuEntry(entry.Package, GetModernName(entry), entry.ItemType, entry.ClassId)
+                    {
+                        DisplayIcon = menuItems.TryGetValue(entry.ClassId, out var item) ? item.DisplayIcon : null
+                    }).ToList();
+            }
+
+            /// <summary>Guarda el título y el icono reales de las extensiones modernas que aparecen en el menú.</summary>
             public void RememberTitles(IEnumerable<MenuEntry> entries)
             {
                 foreach (var entry in entries)
                 {
                     if (!string.IsNullOrWhiteSpace(entry.Name) && Guid.TryParse(entry.Verb, out Guid id))
                     {
-                        menuTitles[id.ToString("B")] = entry.Name;
+                        menuItems[id.ToString("B")] = entry;
                     }
                 }
             }

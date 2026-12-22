@@ -6,14 +6,15 @@ using System.Windows.Controls;
 
 namespace ShellEd
 {
+    /// <summary>Dibuja el submenú «Extensiones de aplicaciones», la única parte editable del menú moderno.</summary>
     public partial class ModernMenuPreviewControl : UserControl
     {
         public static readonly DependencyProperty ItemsSourceProperty = DependencyProperty.Register(
             nameof(ItemsSource), typeof(IEnumerable<ModernMenuEntry>), typeof(ModernMenuPreviewControl),
             new PropertyMetadata(null, ItemsSourceChanged));
 
-        public static readonly DependencyProperty ShowItemActionsProperty = DependencyProperty.Register(
-            nameof(ShowItemActions), typeof(bool), typeof(ModernMenuPreviewControl), new PropertyMetadata(true));
+        public static readonly DependencyProperty ShowIconsProperty = DependencyProperty.Register(
+            nameof(ShowIcons), typeof(bool), typeof(ModernMenuPreviewControl), new PropertyMetadata(true));
 
         public ModernMenuPreviewControl()
         {
@@ -26,23 +27,18 @@ namespace ShellEd
             set => SetValue(ItemsSourceProperty, value);
         }
 
-        public bool ShowItemActions
+        public bool ShowIcons
         {
-            get => (bool)GetValue(ShowItemActionsProperty);
-            set => SetValue(ShowItemActionsProperty, value);
+            get => (bool)GetValue(ShowIconsProperty);
+            set => SetValue(ShowIconsProperty, value);
         }
 
         private static void ItemsSourceChanged(DependencyObject sender, DependencyPropertyChangedEventArgs e)
         {
             var control = (ModernMenuPreviewControl)sender;
-            control.PreviewGroups.ItemsSource = (e.NewValue as IEnumerable<ModernMenuEntry> ?? Enumerable.Empty<ModernMenuEntry>())
-                .DistinctBy(entry => (entry.Package, entry.ClassId, entry.Name))
-                .GroupBy(entry => entry.Package)
-                .Select(group => new
-                {
-                    Package = group.Key,
-                    Commands = group.Select(entry => FormatIdentifier(entry.Name)).ToList()
-                }).ToList();
+            var entries = (e.NewValue as IEnumerable<ModernMenuEntry> ?? Enumerable.Empty<ModernMenuEntry>()).ToList();
+            control.PreviewItems.ItemsSource = entries;
+            control.EmptyMessage.Visibility = entries.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         }
 
         internal static string FormatIdentifier(string identifier)

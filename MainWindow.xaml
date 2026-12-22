@@ -142,6 +142,7 @@
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" SharedSizeGroup="ColumnTitle" />
                     <RowDefinition Height="*" />
+                    <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
                 <Grid Margin="0,0,0,12">
                     <Grid.ColumnDefinitions>
@@ -208,6 +209,21 @@
                         </StackPanel>
                     </Button>
                 </Grid>
+                <Grid Grid.Row="2" Margin="0,10,0,0" HorizontalAlignment="Right" MinWidth="200" Height="34"
+                      Visibility="{Binding SupportsModernMenu, Converter={StaticResource BooleanToVisibilityConverter}}">
+                    <Button Click="ChangeWindowsMenu_Click" Padding="12,0" Margin="0"
+                            Content="{Binding ChangeWindowsMenuText}"
+                            ToolTip="Cambia el menú contextual de Windows para tu usuario"
+                            Visibility="{Binding CanChangeWindowsMenu, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                    <Border Background="#E6F4EA" BorderBrush="#8CC9A1" BorderThickness="1" Padding="12,0"
+                            Visibility="{Binding ShowsWindowsMenu, Converter={StaticResource BooleanToVisibilityConverter}}">
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+                            <TextBlock Text="&#xE930;" FontFamily="Segoe MDL2 Assets" FontSize="14" Foreground="#146C36"
+                                       VerticalAlignment="Center" Margin="0,0,6,0" />
+                            <TextBlock Text="Windows usa este menú" Foreground="#146C36" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Border>
+                </Grid>
                 <Grid Grid.Row="1">
                     <local:MenuPreviewControl x:Name="PreviewMenuControl"
                                               ItemsSource="{Binding PreviewMenuEntries}"
@@ -218,7 +234,7 @@
                                               EntryActivated="PreviewMenuControl_EntryActivated"
                                               MoveRequested="PreviewMenuControl_MoveRequested" />
                     <local:ModernMenuPreviewControl ItemsSource="{Binding ModernPreviewEntries}"
-                                                    ShowItemActions="{Binding ShowModernItemActions}"
+                                                    ShowIcons="{Binding ShowPreviewIcons}"
                                                     Visibility="{Binding IsModernMenu, Converter={StaticResource BooleanToVisibilityConverter}}" />
                     <Border Background="#EFFFFFFF" Panel.ZIndex="1"
                             Visibility="{Binding IsPreviewLoading, Converter={StaticResource BooleanToVisibilityConverter}}">
