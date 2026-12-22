@@ -1,7 +1,10 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Linq;
+using System.Threading;
 using System.Windows;
+using System.Windows.Threading;
 
 namespace ShellEd.Probe
 {
@@ -10,7 +13,8 @@ namespace ShellEd.Probe
     {
         private static readonly Dictionary<string, Action> Groups = new(StringComparer.OrdinalIgnoreCase)
         {
-            ["submenus"] = SubmenuChecks.Run
+            ["submenus"] = SubmenuChecks.Run,
+            ["catalogo"] = CatalogChecks.Run
         };
 
         private static int failures;
@@ -20,6 +24,7 @@ namespace ShellEd.Probe
         {
             Console.OutputEncoding = System.Text.Encoding.UTF8;
             _ = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+            SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext());
             foreach (string name in args.Length > 0 ? args : Groups.Keys.ToArray())
             {
                 Console.WriteLine($"== {name}");
@@ -34,6 +39,19 @@ namespace ShellEd.Probe
             }
             Console.WriteLine(failures == 0 ? "Todo correcto." : $"Fallos: {failures}.");
             return failures == 0 ? 0 : 1;
+        }
+
+        /// <summary>Atiende la ventana hasta que se cumple la condición o se agota el tiempo.</summary>
+        internal static bool WaitFor(Func<bool> condition, int milliseconds)
+        {
+            var clock = Stopwatch.StartNew();
+            while (!condition())
+            {
+                if (clock.ElapsedMilliseconds > milliseconds) return false;
+                Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.Background);
+                Thread.Sleep(10);
+            }
+            return true;
         }
 
         internal static void Check(string name, bool passed)

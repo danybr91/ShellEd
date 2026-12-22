@@ -18,6 +18,7 @@ using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Threading;
 
 namespace ShellEd
 {
@@ -32,6 +33,8 @@ namespace ShellEd
         private readonly ExternalCommandMenuEntry.Session externalCommands = new();
         private readonly CancellationTokenSource modernCatalogCancellation = new();
         private Task<(IList<ModernMenuEntry> Entries, int Unreadable)> modernCatalogTask;
+        private readonly DispatcherTimer packageChangeTimer = new() { Interval = TimeSpan.FromSeconds(1.5) };
+        private PackageChangeWatcher packageWatcher;
         private IList<ModernMenuEntry> modernPreviewEntries = new List<ModernMenuEntry>();
         private bool isModernMenu;
         private readonly bool saveGlobally;
@@ -248,6 +251,50 @@ namespace ShellEd
                 if (ReferenceEquals(task, modernCatalogTask)) modernCatalogTask = null;
                 throw;
             }
+        }
+
+        /// <summary>Olvida la lista de aplicaciones para que la próxima consulta vuelva a leerla.</summary>
+        private void ForgetModernCatalog()
+        {
+            modernCatalogTask = null;
+            modernTitleReads.Clear();
+        }
+
+        private void WatchPackages()
+        {
+            if (!SupportsModernMenu) return;
+            packageChangeTimer.Tick += (sender, e) =>
+            {
+                packageChangeTimer.Stop();
+                ReloadModernCatalog();
+            };
+            packageWatcher = new PackageChangeWatcher();
+            packageWatcher.Changed += () => Dispatcher.BeginInvoke(new Action(() =>
+            {
+                // Al instalar una aplicación llegan varios avisos seguidos.
+                packageChangeTimer.Stop();
+                packageChangeTimer.Start();
+            }));
+        }
+
+        /// <summary>Vuelve a leer las aplicaciones y actualiza la vista previa solo si han cambiado sus extensiones.</summary>
+        private async void ReloadModernCatalog()
+        {
+            var previous = modernCatalogTask;
+            modernCatalogTask = null;
+            try
+            {
+                var current = await GetModernCatalogAsync();
+                if (previous?.IsCompletedSuccessfully == true
+                    && ModernMenuCatalog.HasSameEntries(previous.Result.Entries, current.Entries)) return;
+            }
+            catch (Exception)
+            {
+                // La vista previa volverá a intentarlo y mostrará el error.
+            }
+
+            modernTitleReads.Clear();
+            if (IsLoaded) RefreshPreviewMenu();
         }
 
         /// <summary>Obtiene el catálogo moderno después de leer los títulos que Windows muestra en sus menús.</summary>

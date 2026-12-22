@@ -20,6 +20,13 @@ namespace ShellEd
             public string InstallLocation { get; set; }
         }
 
+        /// <summary>Indica si dos lecturas contienen las mismas extensiones.</summary>
+        internal static bool HasSameEntries(IEnumerable<ModernMenuEntry> first, IEnumerable<ModernMenuEntry> second)
+        {
+            return first.Select(entry => (entry.Package, entry.ItemType, entry.ClassId)).ToHashSet()
+                .SetEquals(second.Select(entry => (entry.Package, entry.ItemType, entry.ClassId)));
+        }
+
         internal static async Task<(IList<ModernMenuEntry> Entries, int Unreadable)> LoadAsync(CancellationToken cancellation)
         {
             const string script = """

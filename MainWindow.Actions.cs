@@ -101,6 +101,7 @@ namespace ShellEd
 
         private void MainWindow_Loaded(object sender, RoutedEventArgs e)
         {
+            WatchPackages();
             RefreshPreviewMenu();
         }
 
@@ -113,11 +114,8 @@ namespace ShellEd
 
         private void RefreshPreview_Click(object sender, RoutedEventArgs e)
         {
-            if (IsModernMenu)
-            {
-                modernCatalogTask = null;
-                modernTitleReads.Clear();
-            }
+            // El menú clásico también muestra extensiones de las aplicaciones modernas.
+            ForgetModernCatalog();
             RefreshPreviewMenu();
         }
 
@@ -141,6 +139,8 @@ namespace ShellEd
         {
             ++previewRequestId;
             modernCatalogCancellation.Cancel();
+            packageChangeTimer.Stop();
+            packageWatcher?.Dispose();
         }
 
         private void RunAsAdministrator_Click(object sender, RoutedEventArgs e)
