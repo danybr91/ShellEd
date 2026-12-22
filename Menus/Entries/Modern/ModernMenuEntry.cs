@@ -24,7 +24,8 @@ namespace ShellEd
             bool Is(string value) => string.Equals(ItemType, value, System.StringComparison.OrdinalIgnoreCase);
             if (mode == MenuEditorMode.Background)
             {
-                return Is(desktop ? "DesktopBackground" : @"Directory\Background");
+                // El Escritorio también muestra las extensiones del fondo de las carpetas.
+                return Is(@"Directory\Background") || (desktop && Is("DesktopBackground"));
             }
 
             if (mode == MenuEditorMode.Folder)

@@ -609,7 +609,7 @@ namespace ShellEd
                 entriesByMode[pair.Key] = pair.Value;
             }
 
-            classicHandlers.Reset();
+            extensions.Reset();
             externalCommands.Reset();
             undoRedoService.Clear();
             SelectedEntry = null;
@@ -622,21 +622,39 @@ namespace ShellEd
             if (IsModernMenu)
             {
                 var dialog = new ModernHandlersDialog(extendedBaseMode, isDesktopContext,
-                    GetModernPreviewExtension(), GetModernCatalogAsync()) { Owner = this };
-                dialog.ShowDialog();
+                    GetModernPreviewExtension(), GetTitledModernCatalogAsync(), extensions) { Owner = this };
+                if (dialog.ShowDialog() == true) extensions.Stage(dialog.Handlers, undoRedoService);
                 return;
             }
 
             ShowClassicHandlers();
         }
 
-        private void ShowClassicHandlers()
+        private async void ShowClassicHandlers()
         {
+            if (isLoadingExtensions) return;
+            isLoadingExtensions = true;
             try
             {
+                var target = extendedBaseMode;
+                bool desktop = isDesktopContext;
                 string? extension = extendedBaseMode == MenuEditorMode.File && previewFileByExtension
                     && TryNormalizePreviewExtension(PreviewExtension, out string suffix) ? suffix : null;
-                var handlers = classicHandlers.Load(extendedBaseMode, isDesktopContext, extension);
+                var handlers = extensions.LoadClassic(target, desktop, extension).ToList();
+                try
+                {
+                    // El menú clásico también muestra las extensiones de las aplicaciones modernas.
+                    var catalog = await GetTitledModernCatalogAsync();
+                    string type = extension ?? GetModernPreviewExtension();
+                    handlers.InsertRange(0, extensions.LoadModern(catalog.Entries)
+                        .Where(handler => catalog.Entries.Any(entry => entry.ClassId == handler.ClassId && entry.Matches(target, desktop, type))));
+                }
+                catch (Exception error)
+                {
+                    StatusText = "No se pudieron leer las extensiones modernas: " + error.Message;
+                }
+
+                if (!IsLoaded || target != extendedBaseMode || desktop != isDesktopContext) return;
                 var dialog = new ClassicHandlersDialog(handlers)
                 {
                     Owner = this,
@@ -644,12 +662,16 @@ namespace ShellEd
                 };
                 if (dialog.ShowDialog() == true)
                 {
-                    classicHandlers.Stage(handlers, undoRedoService);
+                    extensions.Stage(handlers, undoRedoService);
                 }
             }
             catch (Exception error)
             {
                 MessageBox.Show(this, error.Message, "Extensiones clásicas", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+            finally
+            {
+                isLoadingExtensions = false;
             }
         }
 

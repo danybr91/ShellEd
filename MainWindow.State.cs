@@ -28,7 +28,7 @@ namespace ShellEd
         private readonly List<MenuEntry> navigationPath = new List<MenuEntry>();
         private readonly ObservableCollection<MenuEntry> previewMenuEntries = new ObservableCollection<MenuEntry>();
         private readonly UndoRedoService undoRedoService = new UndoRedoService();
-        private readonly ClassicExtensionMenuEntry.Session classicHandlers;
+        private readonly ExtensionMenuEntry.Session extensions;
         private readonly ExternalCommandMenuEntry.Session externalCommands = new();
         private readonly CancellationTokenSource modernCatalogCancellation = new();
         private Task<(IList<ModernMenuEntry> Entries, int Unreadable)> modernCatalogTask;
@@ -59,6 +59,8 @@ namespace ShellEd
         private bool isRemovingEntry;
         private bool isChangingContext;
         private bool isRefreshingPreview;
+        private bool isLoadingExtensions;
+        private string? extensionTitlesContext;
         private string specificScope;
         private string statusText;
 
@@ -172,6 +174,39 @@ namespace ShellEd
             }
         }
 
+        /// <summary>Obtiene el catálogo moderno después de leer los títulos que Windows muestra en sus menús.</summary>
+        private async Task<(IList<ModernMenuEntry> Entries, int Unreadable)> GetTitledModernCatalogAsync()
+        {
+            var catalog = GetModernCatalogAsync();
+            string extension = GetModernPreviewExtension() ?? string.Empty;
+            if (extensionTitlesContext != extension)
+            {
+                IntPtr owner = new WindowInteropHelper(this).EnsureHandle();
+                async Task ReadTitles(Func<Task<IList<MenuEntry>>> read)
+                {
+                    try
+                    {
+                        extensions.RememberTitles(await read());
+                    }
+                    catch (Exception)
+                    {
+                        // Sin el título real se muestra el identificador de la extensión.
+                    }
+                }
+
+                await ReadTitles(() => WindowsMenuEntry.ReadFolderAsync(previewFolderPath, owner, true));
+                await ReadTitles(() => WindowsMenuEntry.ReadFolderBackgroundAsync(previewFolderPath, owner, true, false));
+                string file = GetGeneralPreviewFile();
+                if (file != null) await ReadTitles(() => WindowsMenuEntry.ReadFileAsync(file, owner, true));
+                if (extension.Length > 0)
+                {
+                    await ReadTitles(() => WindowsMenuEntry.ReadFileByExtensionAsync(extension, FindPreviewFileForExtension(extension), owner, true));
+                }
+                extensionTitlesContext = extension;
+            }
+            return await catalog;
+        }
+
         private async Task RefreshModernPreviewAsync(int requestId, MenuEditorMode target, bool desktop)
         {
             OnPropertyChanged(nameof(ShowModernItemActions));
@@ -182,7 +217,8 @@ namespace ShellEd
                 var result = await GetModernCatalogAsync();
                 if (requestId == previewRequestId && IsLoaded && IsModernMenu)
                 {
-                    ModernPreviewEntries = result.Entries.Where(entry => entry.Matches(target, desktop, extension)).ToList();
+                    ModernPreviewEntries = result.Entries.Where(entry => entry.Matches(target, desktop, extension)
+                        && !extensions.IsHidden(entry.ClassId)).ToList();
                     if (result.Unreadable > 0) StatusText = $"No se pudieron leer {result.Unreadable} manifiestos.";
                 }
             }
@@ -872,7 +908,7 @@ namespace ShellEd
                         ?? SelectedEntry.Verb ?? "Windows o una extensión del Explorador";
                     string description = SelectedEntry.VisibilitySetting != null
                         ? "La visibilidad y la posición se aplican a todo el ámbito de esta entrada para el usuario actual."
-                        : SelectedEntry.IsDefault ? "Acción predeterminada protegida." : "Windows no expone un comando individual compatible para esta entrada.";
+                        : SelectedEntry.IsDefault ? "Acción predeterminada protegida." : "Esta entrada no se puede editar. Si procede de una extensión, puedes ocultarla o mostrarla desde «Extensiones».";
                     if (SelectedEntry.VisibilitySetting is { CanChangeExtended: false, IsWindowsVerb: false })
                     {
                         description += "\nMayús está definido para todo el equipo. Para cambiarlo, ejecuta ShellEd como administrador.";
@@ -1229,15 +1265,17 @@ namespace ShellEd
                     {
                         var preview = MenuPreviewComposer.Compose(shellEntries, CurrentEntries.Where(IsPreviewEntryVisible).ToList());
                         externalCommands.Attach(preview, target, isDesktopContext, association, saveGlobally, includeExtended);
+                        extensions.RememberTitles(preview);
                         for (int index = preview.Count - 1; index >= 0; index--)
                         {
                             if (preview[index] is WindowsMenuEntry entry && !entry.IsSeparator
-                                && entry.Origin == null && string.IsNullOrWhiteSpace(entry.Verb))
+                                && ((entry.Origin == null && string.IsNullOrWhiteSpace(entry.Verb)) || extensions.IsHiddenEntry(entry, target, isDesktopContext, association)))
                             {
                                 preview.RemoveAt(index);
                             }
                         }
                         FillPreview(preview);
+                        NormalizePreviewSeparators();
                     }
                 }
                 catch (Exception error)
@@ -1692,7 +1730,7 @@ namespace ShellEd
             try
             {
                 bool orderChanged = RegistryMenuEntry.SaveAll(entriesByMode, saveGlobally);
-                bool visibilityChanged = classicHandlers.Save();
+                bool visibilityChanged = extensions.Save(out bool needsExplorerRestart);
                 visibilityChanged |= externalCommands.Save();
                 undoRedoService.Clear();
                 if (saveGlobally || orderChanged)
@@ -1721,6 +1759,7 @@ namespace ShellEd
                 StatusText = saveGlobally
                     ? "Cambios guardados en el Registro global. La visibilidad y la posición de otros programas se guardan para este usuario."
                     : "Cambios guardados en el Registro de este usuario. Explorer puede mantener su propio orden para entradas estáticas.";
+                if (needsExplorerRestart) OfferExplorerRestart();
                 return true;
             }
             catch (Exception error)
@@ -1729,6 +1768,32 @@ namespace ShellEd
                     "Error al guardar", MessageBoxButton.OK, MessageBoxImage.Error);
                 StatusText = "No se pudieron guardar todos los cambios.";
                 return false;
+            }
+        }
+
+        private async void OfferExplorerRestart()
+        {
+            const string message = "El cambio se ha guardado, pero el Explorador de Windows no lo aplicará hasta que se reinicie. "
+                + "Al reiniciarlo se cerrarán las ventanas de carpetas abiertas.\n\n¿Quieres reiniciarlo ahora?";
+            if (MessageBox.Show(this, message, "Extensiones", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+            {
+                StatusText = "Cambios guardados. Se verán cuando se reinicie el Explorador de Windows.";
+                return;
+            }
+
+            try
+            {
+                // La vista del Escritorio la proporciona el Explorador: no debe cerrarse mientras se lee.
+                for (int attempt = 0; IsPreviewLoading && attempt < 100; attempt++) await Task.Delay(100);
+                StatusText = "Reiniciando el Explorador de Windows…";
+                await ExplorerProcess.RestartAsync();
+                if (!IsLoaded) return;
+                RefreshPreviewMenu();
+                StatusText = "Explorador reiniciado. Si has recuperado una extensión, vuelve a abrir ShellEd para verla en la vista previa.";
+            }
+            catch (Exception error)
+            {
+                StatusText = "No se pudo reiniciar el Explorador: " + error.Message;
             }
         }
 

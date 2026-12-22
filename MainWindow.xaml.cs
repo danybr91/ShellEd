@@ -12,7 +12,8 @@ namespace ShellEd
         {
             isModernMenu = WindowsMenuSupport.UsesModernMenu();
             saveGlobally = WindowsPrivileges.IsAdministrator();
-            classicHandlers = new ClassicExtensionMenuEntry.Session();
+            extensions = new ExtensionMenuEntry.Session();
+            extensions.Changed += RefreshPreviewMenu;
             previewFilePath = GetInitialPreviewFile(previewFolderPath);
             if (!String.IsNullOrWhiteSpace(previewFilePath))
             {

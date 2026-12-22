@@ -77,6 +77,7 @@ namespace ShellEd
             }
 
             bool orderChanged = SaveStaticVerbOrder(entriesByMode);
+            orderChanged |= SaveSubmenuOrder(entriesByMode);
             foreach (MenuEditorMode mode in Enum.GetValues(typeof(MenuEditorMode)))
             {
                 loadedLocations[mode] = CollectLocations(entriesByMode[mode]);
@@ -315,7 +316,8 @@ namespace ShellEd
             MenuEntryRegistryLocation location = entry.RegistryMetadata?.Locations.FirstOrDefault();
             bool isNew = location == null;
             string scope = location?.ScopePath ?? entry.NewEntryScope ?? targetScope;
-            string keyName = location?.KeyName ?? "ShellEd_" + Guid.NewGuid().ToString("N");
+            // Windows ordena los submenús por el nombre de la clave: las nuevas siguen el orden en que se guardan.
+            string keyName = location?.KeyName ?? CreateKeyName();
             string relativePath = scope + "\\" + keyName;
             string savedCommandLine = null;
             retained.Add(location?.Identity ?? "HKEY_CLASSES_ROOT\\" + relativePath);

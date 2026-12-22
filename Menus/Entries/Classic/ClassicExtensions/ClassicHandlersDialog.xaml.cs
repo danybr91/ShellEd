@@ -5,10 +5,10 @@ namespace ShellEd
 {
     public partial class ClassicHandlersDialog : Window
     {
-        internal ClassicHandlersDialog(IList<ClassicExtensionMenuEntry> handlers)
+        internal ClassicHandlersDialog(IList<ExtensionMenuEntry> handlers)
         {
             InitializeComponent();
-            Heading.Text = "Extensiones clásicas de este usuario";
+            Heading.Text = "Extensiones del menú clásico";
             Registrations.ItemsSource = handlers;
             EmptyMessage.Visibility = handlers.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         }

@@ -64,6 +64,78 @@ namespace ShellEd
             return changed;
         }
 
+        /// <summary>Crea un nombre de clave que queda detrás de los creados antes.</summary>
+        private static string CreateKeyName()
+        {
+            return "ShellEd_" + DateTime.UtcNow.Ticks.ToString("x16") + Guid.NewGuid().ToString("N").Substring(16);
+        }
+
+        /// <summary>Renombra los elementos propios de un submenú, porque Windows los ordena por el nombre de su clave.</summary>
+        private static bool SaveSubmenuOrder(IDictionary<MenuEditorMode, ObservableCollection<MenuEntry>> entriesByMode)
+        {
+            var entries = entriesByMode.Values.SelectMany(Descendants).ToList();
+            var reviewed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            bool changed = false;
+
+            // Los submenús interiores van primero para que las rutas pendientes sigan siendo válidas.
+            foreach (var menu in entries.AsEnumerable().Reverse().Where(entry => entry.Children.Count > 1))
+            {
+                var children = menu.Children.Select(child => child.RegistryMetadata?.Locations.FirstOrDefault()).ToList();
+                if (children.Any(location => location == null || !location.IsLegacyShellEd || !location.HasCurrentUser || location.HasLocalMachine)) continue;
+
+                string scope = children[0].ScopePath;
+                var names = children.Select(location => location.KeyName).ToList();
+                if (!reviewed.Add(scope) || names.SequenceEqual(names.OrderBy(name => name, StringComparer.OrdinalIgnoreCase))) continue;
+
+                using var parent = Registry.CurrentUser.OpenSubKey(ClassesPath + scope, true);
+                if (parent == null) continue;
+                var renamed = new List<string>();
+                foreach (string name in names)
+                {
+                    string newName = CreateKeyName();
+                    string oldPath = scope + "\\" + name;
+                    string newPath = scope + "\\" + newName;
+                    using (var source = parent.OpenSubKey(name))
+                    using (var target = parent.CreateSubKey(newName))
+                    {
+                        RestoreSnapshot(target, SnapshotKey(source));
+                        UpdateSubmenuReferences(target, oldPath, newPath);
+                    }
+                    parent.DeleteSubKeyTree(name);
+                    renamed.Add(newName);
+
+                    foreach (var location in entries.Where(entry => entry.RegistryMetadata != null).SelectMany(entry => entry.RegistryMetadata.Locations))
+                    {
+                        if (location.ScopePath.Equals(scope, StringComparison.OrdinalIgnoreCase)
+                            && location.KeyName.Equals(name, StringComparison.OrdinalIgnoreCase))
+                        {
+                            location.KeyName = newName;
+                        }
+                        else if (location.ScopePath.StartsWith(oldPath + "\\", StringComparison.OrdinalIgnoreCase))
+                        {
+                            location.ScopePath = newPath + location.ScopePath.Substring(oldPath.Length);
+                        }
+                    }
+                }
+                parent.SetValue("", string.Join(",", renamed), RegistryValueKind.String);
+                changed = true;
+            }
+            return changed;
+        }
+
+        private static void UpdateSubmenuReferences(RegistryKey key, string oldPath, string newPath)
+        {
+            if (key.GetValue(SubmenuReferenceValue) is string path && path.StartsWith(oldPath + "\\", StringComparison.OrdinalIgnoreCase))
+            {
+                key.SetValue(SubmenuReferenceValue, newPath + path.Substring(oldPath.Length), RegistryValueKind.String);
+            }
+            foreach (string name in key.GetSubKeyNames())
+            {
+                using var child = key.OpenSubKey(name, true);
+                UpdateSubmenuReferences(child, oldPath, newPath);
+            }
+        }
+
         private static string[] SplitOrder(string order)
         {
             return (order ?? String.Empty).Split(new[] { ',', ' ' }, StringSplitOptions.RemoveEmptyEntries);

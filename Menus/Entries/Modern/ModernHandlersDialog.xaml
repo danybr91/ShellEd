@@ -10,27 +10,37 @@
     <DockPanel Margin="20">
         <StackPanel DockPanel.Dock="Top">
             <TextBlock Text="Menú contextual moderno" FontSize="17" FontWeight="SemiBold" Foreground="#202124" />
-            <TextBlock Text="Vista orientativa para el ámbito seleccionado. Windows determina los títulos, iconos, visibilidad y orden reales."
+            <TextBlock Text="Desmarca una extensión para ocultarla y vuelve a marcarla para restaurarla. El cambio solo afecta a tu usuario, pero se aplica a todos sus elementos y también al menú clásico. Los comandos propios de Windows, como Copiar o Propiedades, no se pueden ocultar. Al ocultar una extensión, Windows puede dejar de mostrar también otra del mismo menú."
                        TextWrapping="Wrap" Foreground="#525E70" Margin="0,6,0,10" />
         </StackPanel>
         <StackPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
             <TextBlock x:Name="Status" TextWrapping="Wrap" Foreground="#525E70" Margin="0,0,0,10" />
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                 <Button Content="Personalizar en Windows" Click="Customize_Click" Padding="14,6" Margin="0,0,8,0" />
-                <Button Content="Cerrar" IsCancel="True" Padding="14,6" />
+                <Button Content="Cancelar" IsCancel="True" Padding="14,6" Margin="0,0,8,0" />
+                <Button Content="Aceptar" Click="Accept_Click" IsDefault="True" Padding="14,6"
+                        Background="#1F4F82" BorderBrush="#1F4F82" Foreground="White" />
             </StackPanel>
         </StackPanel>
         <DockPanel>
             <CheckBox x:Name="CurrentScope" Content="Solo el ámbito seleccionado" IsChecked="True"
                       Checked="Scope_Changed" Unchecked="Scope_Changed" DockPanel.Dock="Top" Margin="0,0,0,8" />
-            <DataGrid x:Name="Registrations" AutoGenerateColumns="False" IsReadOnly="True"
+            <DataGrid x:Name="Registrations" AutoGenerateColumns="False"
                       CanUserAddRows="False" CanUserDeleteRows="False" HeadersVisibility="Column"
                       GridLinesVisibility="Horizontal" Background="White" RowHeight="32">
                 <DataGrid.Columns>
-                    <DataGridTextColumn Header="Identificador" Binding="{Binding Name}" Width="2*" ElementStyle="{StaticResource HandlerCellText}" />
-                    <DataGridTextColumn Header="Paquete" Binding="{Binding Package}" Width="2*" ElementStyle="{StaticResource HandlerCellText}" />
-                    <DataGridTextColumn Header="Ámbito" Binding="{Binding ItemType}" Width="*" ElementStyle="{StaticResource HandlerCellText}" />
-                    <DataGridTextColumn Header="CLSID" Binding="{Binding ClassId}" Width="2*" ElementStyle="{StaticResource HandlerCellText}" />
+                    <DataGridTemplateColumn Header="Mostrar" Width="64">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate>
+                                <CheckBox IsChecked="{Binding Show, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                          HorizontalAlignment="Center" VerticalAlignment="Center"
+                                          AutomationProperties.Name="{Binding Name}" />
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+                    <DataGridTextColumn Header="Extensión" Binding="{Binding Name}" Width="2*" IsReadOnly="True" ElementStyle="{StaticResource HandlerCellText}" />
+                    <DataGridTextColumn Header="Paquete" Binding="{Binding Source}" Width="2*" IsReadOnly="True" ElementStyle="{StaticResource HandlerCellText}" />
+                    <DataGridTextColumn Header="Se aplica a" Binding="{Binding Scope}" Width="2*" IsReadOnly="True" ElementStyle="{StaticResource HandlerCellText}" />
                 </DataGrid.Columns>
             </DataGrid>
         </DockPanel>

@@ -14,18 +14,28 @@ namespace ShellEd
         private readonly bool desktop;
         private readonly string extension;
         private readonly Task<(IList<ModernMenuEntry> Entries, int Unreadable)> catalog;
+        private readonly ExtensionMenuEntry.Session session;
         private IList<ModernMenuEntry> entries = new List<ModernMenuEntry>();
+        private IList<ExtensionMenuEntry> handlers = new List<ExtensionMenuEntry>();
         private int unreadable;
         private bool loaded;
 
         internal ModernHandlersDialog(MenuEditorMode mode, bool desktop, string extension,
-            Task<(IList<ModernMenuEntry> Entries, int Unreadable)> catalog)
+            Task<(IList<ModernMenuEntry> Entries, int Unreadable)> catalog, ExtensionMenuEntry.Session session)
         {
+            this.session = session;
             this.mode = mode;
             this.desktop = desktop;
             this.extension = extension;
             this.catalog = catalog;
             InitializeComponent();
+        }
+
+        internal IList<ExtensionMenuEntry> Handlers => handlers;
+
+        private void Accept_Click(object sender, RoutedEventArgs e)
+        {
+            DialogResult = true;
         }
 
         private async void Window_Loaded(object sender, RoutedEventArgs e)
@@ -36,6 +46,7 @@ namespace ShellEd
                 var result = await catalog;
                 entries = result.Entries;
                 unreadable = result.Unreadable;
+                handlers = session.LoadModern(entries);
                 loaded = true;
                 RefreshList();
             }
@@ -52,10 +63,11 @@ namespace ShellEd
 
         private void RefreshList()
         {
-            var visible = entries.Where(entry => CurrentScope.IsChecked != true || entry.Matches(mode, desktop, extension)).ToList();
+            var matching = entries.Where(entry => CurrentScope.IsChecked != true || entry.Matches(mode, desktop, extension))
+                .Select(entry => entry.ClassId).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var visible = handlers.Where(handler => matching.Contains(handler.ClassId)).ToList();
             Registrations.ItemsSource = visible;
-            Status.Text = $"{visible.Count} registros. Windows decide el orden y la visibilidad efectiva. " +
-                "La personalización nativa depende de la versión de Windows." +
+            Status.Text = $"{visible.Count} {(visible.Count == 1 ? "extensión" : "extensiones")}. Los cambios se aplicarán al pulsar «Guardar cambios» en la ventana principal." +
                 (unreadable > 0 ? $" No se pudieron leer {unreadable} manifiestos." : string.Empty);
         }
 

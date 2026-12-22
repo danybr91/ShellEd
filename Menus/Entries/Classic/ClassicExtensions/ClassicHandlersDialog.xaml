@@ -1,7 +1,7 @@
 <Window x:Class="ShellEd.ClassicHandlersDialog"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Extensiones clásicas" Width="640" Height="490" MinWidth="530" MinHeight="360"
+        Title="Extensiones clásicas" Width="700" Height="560" MinWidth="530" MinHeight="360"
         WindowStartupLocation="CenterOwner" ShowInTaskbar="False" FontFamily="Segoe UI" Background="#F3F4F6">
     <Window.Resources>
         <ResourceDictionary Source="../../HandlerTableStyles.xaml" />
@@ -9,11 +9,11 @@
     <DockPanel Margin="20">
         <StackPanel DockPanel.Dock="Top">
             <TextBlock x:Name="Heading" FontSize="17" FontWeight="SemiBold" Foreground="#202124" />
-            <TextBlock Text="Desmarca una extensión para ocultarla y vuelve a marcarla para restaurarla. El cambio afecta a todos los comandos de esa extensión para este usuario, en todos los ámbitos."
+            <TextBlock Text="Desmarca una extensión para ocultarla y vuelve a marcarla para restaurarla. El cambio solo afecta a tu usuario y a los elementos indicados en «Se aplica a»."
                        TextWrapping="Wrap" Foreground="#525E70" Margin="0,6,0,14" />
         </StackPanel>
         <StackPanel DockPanel.Dock="Bottom">
-            <TextBlock Text="Los cambios se aplicarán al pulsar «Guardar cambios» en la ventana principal. Las integraciones modernas se conservan."
+            <TextBlock Text="Los cambios se aplicarán al pulsar «Guardar cambios» en la ventana principal. Las extensiones de aplicaciones modernas se ocultan en todos los menús. Al ocultar una de ellas, Windows puede dejar de mostrar también otra extensión moderna del mismo menú."
                        TextWrapping="Wrap" Foreground="#525E70" Margin="0,12,0,14" />
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                 <Button Content="Cancelar" IsCancel="True" Padding="14,6" Margin="0,0,8,0" />
@@ -28,7 +28,7 @@
                       RowHeight="36" ColumnHeaderHeight="30" SelectionMode="Single">
                 <DataGrid.RowStyle>
                     <Style TargetType="DataGridRow">
-                        <Setter Property="ToolTip" Value="{Binding Path}" />
+                        <Setter Property="ToolTip" Value="{Binding ClassId}" />
                     </Style>
                 </DataGrid.RowStyle>
                 <DataGrid.Columns>
@@ -42,7 +42,8 @@
                         </DataGridTemplateColumn.CellTemplate>
                     </DataGridTemplateColumn>
                     <DataGridTextColumn Header="Extensión" Binding="{Binding Name}" Width="*" IsReadOnly="True" ElementStyle="{StaticResource HandlerCellText}" />
-                    <DataGridTextColumn Header="Ámbito" Binding="{Binding Scope}" Width="164" IsReadOnly="True" ElementStyle="{StaticResource HandlerCellText}" />
+                    <DataGridTextColumn Header="Origen" Binding="{Binding Source}" Width="150" IsReadOnly="True" ElementStyle="{StaticResource HandlerCellText}" />
+                    <DataGridTextColumn Header="Se aplica a" Binding="{Binding Scope}" Width="164" IsReadOnly="True" ElementStyle="{StaticResource HandlerCellText}" />
                 </DataGrid.Columns>
             </DataGrid>
             <TextBlock x:Name="EmptyMessage" Text="No hay registros clásicos compatibles en este ámbito."

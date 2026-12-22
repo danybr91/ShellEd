@@ -45,7 +45,7 @@ namespace ShellEd
                 }).ToList();
         }
 
-        private static string FormatIdentifier(string identifier)
+        internal static string FormatIdentifier(string identifier)
         {
             string words = Regex.Replace(identifier, @"([A-Z]+)([A-Z][a-z])", "$1 $2");
             return Regex.Replace(words, @"([a-z0-9])([A-Z])", "$1 $2");
