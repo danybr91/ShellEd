@@ -8,6 +8,10 @@
 
         Loaded="MainWindow_Loaded" Closing="MainWindow_Closing" Closed="MainWindow_Closed">
     <Window.Resources>
+        <ResourceDictionary>
+        <ResourceDictionary.MergedDictionaries>
+            <ResourceDictionary Source="Styles/ButtonStyles.xaml" />
+        </ResourceDictionary.MergedDictionaries>
         <SolidColorBrush x:Key="Ink" Color="#202124" />
         <SolidColorBrush x:Key="Muted" Color="#68717D" />
         <SolidColorBrush x:Key="Line" Color="#D9DDE3" />
@@ -43,6 +47,13 @@
                             <Trigger Property="IsMouseOver" Value="True">
                                 <Setter TargetName="ButtonBorder" Property="Background" Value="#EAF2FF" />
                             </Trigger>
+                            <MultiTrigger>
+                                <MultiTrigger.Conditions>
+                                    <Condition Property="IsMouseOver" Value="True" />
+                                    <Condition Property="IsChecked" Value="True" />
+                                </MultiTrigger.Conditions>
+                                <Setter TargetName="ButtonBorder" Property="Background" Value="#193F68" />
+                            </MultiTrigger>
                             <Trigger Property="IsEnabled" Value="False">
                                 <Setter Property="Opacity" Value="0.5" />
                             </Trigger>
@@ -70,6 +81,7 @@
                 </Trigger>
             </Style.Triggers>
         </Style>
+        </ResourceDictionary>
     </Window.Resources>
 
     <Grid Margin="28">
@@ -379,7 +391,7 @@
                             <Button DockPanel.Dock="Right" Click="Save_Click" VerticalAlignment="Center"
                                     Height="34"
                                     Margin="0"
-                                    Background="#1F4F82" Foreground="White" BorderBrush="#1F4F82" Padding="14,0"
+                                    Style="{StaticResource AccentButton}" Padding="14,0"
                                     ToolTip="Guardar los cambios del menú" AutomationProperties.Name="Guardar cambios">
                                 <StackPanel Orientation="Horizontal">
                                     <TextBlock Text="&#xE74E;" FontFamily="Segoe MDL2 Assets" FontSize="14" Margin="0,0,7,0" />
@@ -398,7 +410,7 @@
                             </Button>
                             <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Center"
                                         Visibility="{Binding CanEditSelection, Converter={StaticResource BooleanToVisibilityConverter}}">
-                                <Button Click="Remove_Click" Background="#B42318" Foreground="White" BorderBrush="#B42318"
+                                <Button Click="Remove_Click" Style="{StaticResource AccentButton}" Background="#B42318"
                                         Padding="8,0" FontSize="10" Margin="0,0,8,0"
                                         Height="34"
                                         ToolTip="Quitar entrada" AutomationProperties.Name="Quitar">

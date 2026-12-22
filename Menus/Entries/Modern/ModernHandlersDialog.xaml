@@ -19,7 +19,7 @@
                 <Button Content="Personalizar en Windows" Click="Customize_Click" Padding="14,6" Margin="0,0,8,0" />
                 <Button Content="Cancelar" IsCancel="True" Padding="14,6" Margin="0,0,8,0" />
                 <Button Content="Aceptar" Click="Accept_Click" IsDefault="True" Padding="14,6"
-                        Background="#1F4F82" BorderBrush="#1F4F82" Foreground="White" />
+                        Style="{StaticResource AccentButton}" />
             </StackPanel>
         </StackPanel>
         <DockPanel>

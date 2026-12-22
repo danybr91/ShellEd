@@ -1266,10 +1266,12 @@ namespace ShellEd
                         var preview = MenuPreviewComposer.Compose(shellEntries, CurrentEntries.Where(IsPreviewEntryVisible).ToList());
                         externalCommands.Attach(preview, target, isDesktopContext, association, saveGlobally, includeExtended);
                         extensions.RememberTitles(preview);
+                        // Que falte el identificador en el Escritorio no indica que la entrada sobre: Explorer no lo comparte.
+                        bool requiresVerb = target != MenuEditorMode.Background || !isDesktopContext;
                         for (int index = preview.Count - 1; index >= 0; index--)
                         {
                             if (preview[index] is WindowsMenuEntry entry && !entry.IsSeparator
-                                && ((entry.Origin == null && string.IsNullOrWhiteSpace(entry.Verb)) || extensions.IsHiddenEntry(entry, target, isDesktopContext, association)))
+                                && ((requiresVerb && entry.Origin == null && string.IsNullOrWhiteSpace(entry.Verb)) || extensions.IsHiddenEntry(entry, target, isDesktopContext, association)))
                             {
                                 preview.RemoveAt(index);
                             }

@@ -341,11 +341,11 @@ namespace ShellEd
                 {
                     view = GetDesktopView();
                     IList<MenuEntry> entries = ReadViewMenu(view, includeExtended);
-                    // La vista de Explorer puede perder el canal alfa al transferir los iconos entre procesos.
+                    // Al leer el menú desde otro proceso, Explorer no comparte los verbos y los iconos pueden perder el canal alfa.
                     try
                     {
                         Marshal.ThrowExceptionForHR(SHGetDesktopFolder(out desktop));
-                        RestoreDesktopIcons(desktop, owner, entries, includeExtended);
+                        CompleteDesktopEntries(desktop, owner, entries, includeExtended);
                     }
                     catch (COMException)
                     {
@@ -396,10 +396,10 @@ namespace ShellEd
             }
         }
 
-        private static void RestoreDesktopIcons(IShellFolderNative desktop, IntPtr owner,
+        private static void CompleteDesktopEntries(IShellFolderNative desktop, IntPtr owner,
             IList<MenuEntry> entries, bool includeExtended)
         {
-            var pending = entries.Where(entry => entry.DisplayIcon != null).ToList();
+            var pending = entries.Where(entry => !entry.IsSeparator).ToList();
             // Algunas extensiones aún no están disponibles en la primera consulta local.
             for (int attempt = 0; attempt < 2 && pending.Count > 0; attempt++)
             {
@@ -409,15 +409,15 @@ namespace ShellEd
                 {
                     foreach (var item in ReadViewMenu(localView, includeExtended))
                     {
-                        if (item.DisplayIcon == null)
-                        {
-                            continue;
-                        }
-
                         var entry = pending.FirstOrDefault(e => e.Name == item.Name && e.Kind == item.Kind);
                         if (entry != null)
                         {
-                            entry.DisplayIcon = item.DisplayIcon;
+                            entry.Verb = item.Verb ?? entry.Verb;
+                            if (entry.DisplayIcon != null)
+                            {
+                                if (item.DisplayIcon == null) continue;
+                                entry.DisplayIcon = item.DisplayIcon;
+                            }
                             pending.Remove(entry);
                         }
                     }
