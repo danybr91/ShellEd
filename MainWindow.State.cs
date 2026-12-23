@@ -2105,7 +2105,7 @@ namespace ShellEd
                     return;
                 }
 
-                if (IsModernMenu && !EnsureModernCertificate()) return;
+                if (IsModernMenu && (!EnsureModernSlot() || !EnsureModernCertificate())) return;
             }
 
             if (currentMode == MenuEditorMode.Extended && IsClassicMenu)

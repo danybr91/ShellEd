@@ -109,13 +109,13 @@ namespace ShellEd.Probe
             var steps = new List<double>();
             var clock = Stopwatch.StartNew();
             using X509Certificate2 certificate = reserve.Create(new Steps(steps), CancellationToken.None);
-            Console.WriteLine($"     200 paquetes firmados en {clock.Elapsed.TotalSeconds:0.0} s, "
+            Console.WriteLine($"     {ModernMenuSlots.Count} paquetes firmados en {clock.Elapsed.TotalSeconds:0.0} s, "
                 + $"{Directory.GetFiles(storage.Reserves, "*.msix", SearchOption.AllDirectories).Sum(file => new FileInfo(file).Length) / 1024} KB");
             Check("La reserva está completa", reserve.Exists(certificate.Thumbprint) && steps.Count == ModernMenuSlots.Count && steps[^1] == 1);
             Check("El certificado devuelto ya no tiene clave", !certificate.HasPrivateKey);
             Check("No queda ningún archivo de clave", KeyFiles().Except(keysBefore).Count() == 0);
 
-            foreach (int slot in new[] { 1, 200 })
+            foreach (int slot in new[] { 1, ModernMenuSlots.Count })
             {
                 using ZipArchive package = ZipFile.OpenRead(reserve.GetPackage(certificate.Thumbprint, slot));
                 using var reader = new StreamReader(package.GetEntry("AppxManifest.xml").Open());

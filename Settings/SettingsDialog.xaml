@@ -11,6 +11,8 @@
         <StackPanel x:Name="ModernMenuSection" Margin="0,0,0,22">
             <TextBlock Text="Menú moderno" FontSize="17" FontWeight="SemiBold" Foreground="#202124" />
             <TextBlock x:Name="CertificateStatus" FontSize="11" Foreground="#68717D" Margin="0,4,0,10" TextWrapping="Wrap" />
+            <TextBlock x:Name="SlotUsage" FontSize="11" Foreground="#202124" />
+            <ProgressBar x:Name="SlotUsageBar" Height="6" Margin="0,4,0,12" AutomationProperties.Name="Huecos usados del menú moderno" />
             <StackPanel Orientation="Horizontal">
                 <Button x:Name="InstallCertificateButton" Click="InstallCertificate_Click" Padding="12,7" Margin="0,0,8,0" />
                 <Button x:Name="RemoveCertificateButton" Content="Quitar certificado" Click="RemoveCertificate_Click" Padding="12,7" />

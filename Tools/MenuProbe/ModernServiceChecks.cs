@@ -79,8 +79,25 @@ namespace ShellEd.Probe
                 Fails(() => service.Save(new[] { (150, new ModernMenuNode { Title = "Perdida" }) })));
 
             var many = service.Load(out _).ToList();
-            many.AddRange(Enumerable.Range(0, 195).Select(number => (0, new ModernMenuNode { Title = "M" + number })));
-            Check("Al superar los 200 huecos se avisa y no se guarda nada", Fails(() => service.Save(many)) && context.Storage.GetUsedSlots().Count == 6);
+            many.AddRange(Enumerable.Range(0, ModernMenuSlots.Count - 5).Select(number => (0, new ModernMenuNode { Title = "M" + number })));
+            Check("Al superar los huecos se avisa y no se guarda nada", Fails(() => service.Save(many)) && context.Storage.GetUsedSlots().Count == 6);
+
+            many.RemoveAt(many.Count - 1);
+            service.Save(many);
+            Check("Con todos los huecos ocupados no cabe otra", service.GetUsedCount() == ModernMenuSlots.Count && Fails(() => service.Save(
+                service.Load(out _).Append((0, new ModernMenuNode { Title = "De más" })).ToList())));
+            context.Registrar.Log.Clear();
+            entries = service.Load(out _).ToList();
+            string freed = entries[^1].Node.Title;
+            entries[^1] = (0, new ModernMenuNode { Title = "En su lugar" });
+            service.Save(entries);
+            Check("Cambiar una por otra aprovecha su hueco y conserva la copia", service.GetUsedCount() == ModernMenuSlots.Count
+                && context.Titles().EndsWith(":En su lugar") && service.LoadRemoved()[0].Name == freed
+                && !context.Registrar.Log.Any(line => line.StartsWith("registrar")));
+            entries = service.Load(out _).ToList();
+            entries.RemoveAt(entries.Count - 1);
+            service.Save(entries);
+            Check("Al quitar una su hueco queda libre", service.GetUsedCount() == ModernMenuSlots.Count - 1);
 
             File.WriteAllText(Path.Combine(context.Source, "componente.dll"), "versión nueva");
             context.Registrar.Log.Clear();
@@ -125,6 +142,57 @@ namespace ShellEd.Probe
             entries[0].Node.Title = "Uno cambiada";
             service.Save(entries.Take(1).ToList());
             Check("Sin certificado se pueden editar y quitar", context.Titles() == "1:Uno cambiada" && context.Registrar.Slots() == "1");
+        }
+
+        /// <summary>De una reserva de 200 huecos, como la de las primeras versiones, a la de ahora.</summary>
+        public static void RunMigration()
+        {
+            using var folder = new TestFolder();
+            var context = new Context(folder.Path);
+            ModernMenuService service = context.Service;
+            service.InstallCertificate(null, CancellationToken.None);
+            string first = service.FindCertificate().Thumbprint;
+            string OldPackage(int slot) => Path.Combine(context.Storage.Reserves, first, ModernPackageBuilder.GetPackageName(slot) + ".msix");
+            for (int slot = 1; slot <= ModernMenuSlots.Maximum; slot++)
+            {
+                if (!File.Exists(OldPackage(slot))) File.WriteAllText(OldPackage(slot), "antiguo");
+            }
+            foreach (int slot in new[] { 1, 2, 120 })
+            {
+                context.Storage.WriteText(slot, new ModernMenuNode { Title = "E" + slot }.ToJson());
+                context.Registrar.Packages[slot] = OldPackage(slot);
+            }
+            Check("La reserva antigua sigue sirviendo sin renovar", service.GetCertificateState() == ModernCertificateState.Valid && service.GetUsedCount() == 3);
+            var entries = service.Load(out _).ToList();
+            entries.Add((0, new ModernMenuNode { Title = "Nueva" }));
+            service.Save(entries);
+            Check("Una nueva usa un hueco de los actuales", context.Registrar.Slots() == "1,2,3,120");
+
+            context.Trust.Calls = 0;
+            service.InstallCertificate(null, CancellationToken.None);
+            string second = service.FindCertificate().Thumbprint;
+            Check("Renovar pide un solo permiso y conserva lo registrado, también el hueco 120", context.Trust.Calls == 1
+                && context.Trust.Items.Count == 1 && context.ReserveCount == 1 && context.Registrar.Slots() == "1,2,3,120"
+                && context.Registrar.Packages.Values.All(package => package.Contains(first)) && service.Load(out _).Count == 4);
+
+            entries = service.Load(out _).ToList();
+            entries.RemoveAll(entry => entry.Slot is 2 or 120);
+            service.Save(entries);
+            Check("Al quitarlas, los dos huecos se liberan", context.Registrar.Slots() == "1,3" && service.GetUsedCount() == 2);
+            entries = service.Load(out _).ToList();
+            entries.Add((0, new ModernMenuNode { Title = "Otra" }));
+            entries.Add((0, new ModernMenuNode { Title = "Más" }));
+            service.Save(entries);
+            Check("El hueco antiguo se repone con el paquete nuevo, y el 120 no vuelve", context.Registrar.Slots() == "1,2,3,4"
+                && context.Registrar.Packages[1].Contains(first) && context.Registrar.Packages[2].Contains(second) && context.Registrar.Packages[4].Contains(second));
+
+            context.Storage.WriteText(120, new ModernMenuNode { Title = "Antigua" }.ToJson());
+            entries = service.Load(out _).ToList();
+            entries.AddRange(Enumerable.Range(0, ModernMenuSlots.Count - 4).Select(number => (0, new ModernMenuNode { Title = "M" + number })));
+            Check("Un hueco antiguo ocupado cuenta para el máximo", Fails(() => service.Save(entries)));
+            entries.RemoveAt(entries.Count - 1);
+            service.Save(entries);
+            Check("Y con él se llega justo al máximo", service.GetUsedCount() == ModernMenuSlots.Count);
         }
 
         public static void RunStorage()

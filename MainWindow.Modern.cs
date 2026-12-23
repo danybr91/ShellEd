@@ -110,7 +110,7 @@ namespace ShellEd
                     StatusText = "No se ha duplicado la entrada porque ya no existe.";
                     return;
                 }
-                if (!EnsureModernCertificate()) return;
+                if (!EnsureModernSlot() || !EnsureModernCertificate()) return;
             }
 
             OwnModernMenuEntry copy = source.Duplicate();
@@ -119,6 +119,16 @@ namespace ShellEd
             InsertNewEntry(copy, () => entries.Insert(entries.IndexOf(source) + 1, copy));
             LoadModernIcons(copy);
             StatusText = "Entrada duplicada en la simulación. Edita la copia y guarda para aplicar el cambio.";
+        }
+
+        internal bool HasFreeModernSlot => modernEntries.Count + unreadableModernEntries < ModernMenuSlots.Count;
+
+        private bool EnsureModernSlot()
+        {
+            if (HasFreeModernSlot) return true;
+            MessageBox.Show(this, ModernMenuService.FullMessage, "Menú moderno", MessageBoxButton.OK, MessageBoxImage.Information);
+            StatusText = "No quedan huecos en el menú moderno.";
+            return false;
         }
 
         private bool EnsureModernCertificate()

@@ -21,7 +21,7 @@ namespace ShellEd.Probe
         private const string Classes = @"Software\Classes\";
         private const int LocalServer = 4;
         private const int Entries = 10;
-        private const int LastSlot = ModernMenuSlots.Count;
+        private const int LastSlot = ModernMenuSlots.Maximum;
         private static readonly int[] Slots = Enumerable.Range(LastSlot - Entries + 1, Entries).ToArray();
         private static readonly Guid CommandId = new("a08ce4d0-fa25-44ab-b57c-c7b1c323e0b9");
         private static string root;

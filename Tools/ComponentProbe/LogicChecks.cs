@@ -29,9 +29,9 @@ namespace ShellEd.Probe
         {
             var types = typeof(SlotCommand).Assembly.GetTypes().Where(type => type.IsSubclassOf(typeof(SlotCommand))).ToList();
             var slots = types.Select(type => ModernMenuSlots.GetSlot(type.GUID)).OrderBy(slot => slot);
-            Check("Hay una clase para cada hueco", slots.SequenceEqual(Enumerable.Range(1, ModernMenuSlots.Count)));
+            Check("Hay una clase para cada hueco", slots.SequenceEqual(Enumerable.Range(1, ModernMenuSlots.Maximum)));
             Check("Un identificador ajeno no es un hueco", ModernMenuSlots.GetSlot(Guid.NewGuid()) == 0
-                && ModernMenuSlots.GetSlot(ModernMenuSlots.GetClassId(ModernMenuSlots.Count + 1)) == 0);
+                && ModernMenuSlots.GetSlot(ModernMenuSlots.GetClassId(ModernMenuSlots.Maximum + 1)) == 0);
         }
 
         private static void CheckPlaces()

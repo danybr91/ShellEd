@@ -75,7 +75,7 @@ namespace ShellEd.Probe
             thread.Join();
         }
 
-        private static int GetSlot(int index) => ModernMenuSlots.Count - index;
+        private static int GetSlot(int index) => ModernMenuSlots.Maximum - index;
 
         private static ComHost Create(int count, bool shared)
         {

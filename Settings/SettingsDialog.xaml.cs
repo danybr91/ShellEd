@@ -14,7 +14,14 @@ namespace ShellEd
             InitializeComponent();
             ShowPreviewIconsCheckBox.IsChecked = showPreviewIcons;
             if (modernMenu == null) ModernMenuSection.Visibility = Visibility.Collapsed;
-            else UpdateCertificate();
+            else
+            {
+                UpdateCertificate();
+                int used = modernMenu.GetUsedCount();
+                SlotUsage.Text = $"{used} de {ModernMenuSlots.Count} huecos usados";
+                SlotUsageBar.Maximum = ModernMenuSlots.Count;
+                SlotUsageBar.Value = used;
+            }
         }
 
         public bool ShowPreviewIcons

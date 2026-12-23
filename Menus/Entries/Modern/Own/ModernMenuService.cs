@@ -17,6 +17,8 @@ namespace ShellEd
     /// <summary>Crea, guarda y quita las entradas propias del menú moderno, y gestiona el certificado que necesitan.</summary>
     internal sealed class ModernMenuService
     {
+        public static readonly string FullMessage = $"No quedan huecos: el menú moderno admite {ModernMenuSlots.Count} entradas como máximo. "
+            + "Quita alguna para añadir otra. Un submenú ocupa un solo hueco, con todos sus comandos.";
         private const int RenewalDays = 180;
         private readonly ModernMenuStorage storage;
         private readonly IModernCertificateTrust trust;
@@ -88,6 +90,9 @@ namespace ShellEd
             DeleteUnusedReserves();
         }
 
+        /// <summary>Huecos ocupados, incluidos los de entradas que no se pueden leer.</summary>
+        public int GetUsedCount() => storage.GetUsedSlots().Count;
+
         public IList<(int Slot, ModernMenuNode Node)> Load(out int unreadable) => storage.Load(out unreadable);
 
         /// <summary>
@@ -107,24 +112,29 @@ namespace ShellEd
             var removed = loaded.Keys.Where(slot => !kept.Contains(slot)).ToList();
             int newCount = entries.Count(entry => entry.Slot == 0);
             var added = new List<int>();
+            var reused = new List<int>();
             X509Certificate2 certificate = null;
             if (newCount > 0)
             {
                 certificate = FindCertificate() ?? throw new InvalidOperationException(
                     "Para agregar entradas al menú moderno hace falta el certificado de ShellEd. Puedes instalarlo desde «Configuración».");
-                added = Enumerable.Range(1, ModernMenuSlots.Count).Except(used).Take(newCount).ToList();
-                if (added.Count < newCount)
-                {
-                    throw new InvalidOperationException($"El menú moderno admite {ModernMenuSlots.Count} entradas como máximo. Quita alguna para agregar otra.");
-                }
+                // Puede haber entradas de una reserva anterior en huecos que ya no existen: también cuentan.
+                int free = Math.Max(0, ModernMenuSlots.Count - used.Count);
+                added = Enumerable.Range(1, ModernMenuSlots.Count).Except(used).Take(Math.Min(newCount, free)).ToList();
+                // Si no quedan, sirven los de las entradas que se quitan a la vez, que conservan su paquete.
+                reused = removed.Take(newCount - added.Count).ToList();
+                if (added.Count + reused.Count < newCount) throw new InvalidOperationException(FullMessage);
+                removed = removed.Except(reused).ToList();
             }
 
             // El orden del menú es el de los huecos: se reparten los datos entre los que quedan en uso.
-            var slots = kept.Concat(added).OrderBy(slot => slot).ToList();
+            var slots = kept.Concat(added).Concat(reused).OrderBy(slot => slot).ToList();
             var texts = slots.Zip(entries, (slot, entry) => (Slot: slot, Text: entry.Node.ToJson())).ToList();
             var previous = slots.ToDictionary(slot => slot, storage.ReadText);
+            var copies = new List<string>();
             try
             {
+                foreach (int slot in reused) copies.Add(RemovedModernEntryStore.Add(storage, loaded[slot]));
                 if (added.Count > 0) DeployComponent();
                 foreach (var (slot, text) in texts.Where(item => item.Text != previous[item.Slot])) storage.WriteText(slot, text);
                 registrar.Register(added.ToDictionary(slot => slot, slot => reserve.GetPackage(certificate.Thumbprint, slot)));
@@ -132,6 +142,7 @@ namespace ShellEd
             catch
             {
                 Undo(added, previous);
+                foreach (string id in copies) RemovedModernEntryStore.Delete(storage, id);
                 throw;
             }
 

@@ -21,7 +21,7 @@
         <TextBlock Text="Windows 11 solo admite entradas firmadas con un certificado en el que confíe el equipo. ShellEd puede crear uno e instalarlo." />
         <TextBlock Text="Qué implica" FontWeight="SemiBold" Margin="0,4,0,4" />
         <TextBlock Text="•  Windows aceptará los paquetes de aplicaciones firmados con ese certificado, para todos los usuarios de este equipo." />
-        <TextBlock Text="•  El certificado se crea aquí y solo para este equipo. ShellEd firma ahora 200 huecos para tus entradas y destruye la clave: después nadie puede firmar nada más con él, tampoco ShellEd." />
+        <TextBlock Text="•  El certificado se crea aquí y solo para este equipo. ShellEd firma ahora 100 huecos para tus entradas y destruye la clave: después nadie puede firmar nada más con él, tampoco ShellEd." />
         <TextBlock Text="•  Dura 10 años. Windows pedirá permiso de administrador para instalarlo, y otra vez si lo renuevas o lo quitas." />
         <TextBlock Text="El menú clásico funciona igual sin él. Puedes instalarlo o quitarlo cuando quieras desde «Configuración»." Margin="0,4,0,18" />
         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">

@@ -9,7 +9,12 @@ namespace ShellEd
     /// </summary>
     internal static class ModernMenuSlots
     {
-        public const int Count = 200;
+        /// <summary>Entradas que admite el menú, y paquetes de cada reserva.</summary>
+        public const int Count = 100;
+
+        /// <summary>Clases que contiene el componente. Son más porque las primeras reservas tenían 200 paquetes.</summary>
+        public const int Maximum = 200;
+
         public const string ClassPrefix = "5c1de7b2-9a64-4f0e-8d37-";
 
         public static Guid GetClassId(int slot) => new(ClassPrefix + slot.ToString("D12", CultureInfo.InvariantCulture));
@@ -20,7 +25,7 @@ namespace ShellEd
             string id = classId.ToString("D");
             return id.StartsWith(ClassPrefix, StringComparison.OrdinalIgnoreCase)
                 && int.TryParse(id.AsSpan(ClassPrefix.Length), NumberStyles.None, CultureInfo.InvariantCulture, out int slot)
-                && slot >= 1 && slot <= Count ? slot : 0;
+                && slot >= 1 && slot <= Maximum ? slot : 0;
         }
 
         public static bool IsOwnClass(string classId) => Guid.TryParse(classId, out Guid id) && GetSlot(id) > 0;
