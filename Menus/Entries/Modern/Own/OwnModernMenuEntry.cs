@@ -12,10 +12,37 @@ namespace ShellEd
         /// <summary>Posición con la que está guardado un comando dentro de su menú, o -1 si todavía no se ha guardado.</summary>
         internal int SavedIndex { get; private set; } = -1;
 
-        /// <summary>Anota que los comandos de este menú están guardados como están ahora.</summary>
-        internal void MarkChildrenSaved()
+        /// <summary>Datos guardados, sin los comandos que contenga, o null si es nueva.</summary>
+        private ModernMenuNode saved;
+
+        /// <summary>Anota que los datos de la entrada están guardados como están ahora.</summary>
+        internal void MarkSaved(int savedIndex = -1)
         {
-            for (int index = 0; index < Children.Count; index++) ((OwnModernMenuEntry)Children[index]).SavedIndex = index;
+            saved = ToNode();
+            SavedIndex = savedIndex;
+            // Dónde sale solo se elige en el primer nivel: el contenido va con su menú.
+            if (savedIndex >= 0) savedPlacement = placement;
+        }
+
+        internal void MarkMoved(int savedIndex) => SavedIndex = savedIndex;
+
+        /// <summary>Anota que todo está guardado como está ahora, también los comandos de este menú.</summary>
+        internal void MarkAllSaved()
+        {
+            MarkSaved();
+            for (int index = 0; index < Children.Count; index++) ((OwnModernMenuEntry)Children[index]).MarkSaved(index);
+        }
+
+        /// <summary>Indica si tiene cambios sin guardar, sin contar los de los comandos que contenga.</summary>
+        internal bool HasOwnChanges
+        {
+            get
+            {
+                if (saved == null || placement != savedPlacement) return true;
+                ModernMenuNode current = ToNode();
+                return current.Title != saved.Title || current.Icon != saved.Icon
+                    || current.Executable != saved.Executable || current.Parameters != saved.Parameters;
+            }
         }
 
         /// <summary>Actualiza las posiciones guardadas después de quitar un comando.</summary>
@@ -64,12 +91,24 @@ namespace ShellEd
                 : ModernMenuPreferences.ShowsExtensions ? ModernPlacement.Extensions : ModernPlacement.MainMenu;
         }
 
-        /// <summary>Guarda dónde sale. Va con el hueco, que puede cambiar al ordenar o haber sido de otra entrada.</summary>
-        internal void SavePlacement()
+        /// <summary>Lee dónde sale ahora en Windows, sin tocar lo que se haya elegido.</summary>
+        internal void ReadSavedPlacement()
         {
+            bool isPending = placement != savedPlacement;
+            savedPlacement = ModernMenuPreferences.ReadPlacement(((IModernPlacement)this).Family);
+            if (!isPending) placement = savedPlacement;
+        }
+
+        /// <summary>
+        /// Guarda dónde sale: lo elegido o, si no se incluye, lo que ya tenía. Va con el hueco, que puede cambiar al
+        /// ordenar o haber sido de otra entrada.
+        /// </summary>
+        internal void SavePlacement(bool includesChange)
+        {
+            ModernPlacement value = includesChange ? placement : savedPlacement;
             string family = ((IModernPlacement)this).Family;
-            if (placement != ModernPlacement.Unknown && ModernMenuPreferences.ReadPlacement(family) != placement) ModernMenuPreferences.WritePlacement(family, placement);
-            savedPlacement = placement;
+            if (value != ModernPlacement.Unknown && ModernMenuPreferences.ReadPlacement(family) != value) ModernMenuPreferences.WritePlacement(family, value);
+            savedPlacement = value;
         }
 
         /// <summary>Sitios en los que aparece. Los comandos de un submenú no lo usan.</summary>

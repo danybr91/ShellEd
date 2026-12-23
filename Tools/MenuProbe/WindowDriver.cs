@@ -17,7 +17,7 @@ namespace ShellEd.Probe
         public MenuEntry Selected
         {
             get => Window.SelectedEntry;
-            set => Call("SelectWithoutPrompt", value);
+            set => Window.SelectedEntry = value;
         }
 
         public ObservableCollection<MenuEntry> Entries => Window.CurrentEntries;
@@ -35,6 +35,10 @@ namespace ShellEd.Probe
         public void Show() => Call("FillPreview", (IEnumerable<MenuEntry>)Entries.ToList());
 
         public string Names() => string.Join(",", Entries.Select(entry => entry.Name));
+
+        /// <summary>Lo que sigue sin guardar, para explicar un fallo.</summary>
+        public string Pending() => string.Join(",", Get<IReadOnlyCollection<MenuEntry>>("pendingEntries").Select(entry => entry.Name))
+            + $" (total {Window.PendingCount}, orden {Get<bool>("isRootReordered")}, menús {string.Join(",", Get<IReadOnlyCollection<MenuEntry>>("reorderedMenus").Select(entry => entry.Name))})";
 
         public void ClearHistory() => Get<UndoRedoService>("undoRedoService").Clear();
 

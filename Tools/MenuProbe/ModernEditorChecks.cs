@@ -30,10 +30,10 @@ namespace ShellEd.Probe
             driver.Call("AddCommand_Click", null, null);
             Check("La entrada nueva se puede editar", window.CanEditSelection && window.SelectedEntry is OwnModernMenuEntry && driver.Names() == "Nueva entrada");
             Check("Se aplica solo al menú en el que se crea", window.SelectedEntryScope == "Se aplica a: Todos los archivos");
-            Check("No se guarda sin programa", !MenuEntryValidator.TryValidate(new[] { driver.Entries }, out _));
+            Check("No se guarda sin programa", MenuEntryValidator.GetError(window.SelectedEntry) != null);
             window.SelectedEntry.Name = "Bloc";
             window.SelectedEntry.Executable = "script.bat";
-            Check("No se admiten archivos .bat", !MenuEntryValidator.TryValidate(new[] { driver.Entries }, out string error) && error.Contains(".bat")
+            Check("No se admiten archivos .bat", MenuEntryValidator.GetError(window.SelectedEntry).Contains(".bat")
                 && CommandValidationService.GetWarning(window.SelectedEntry).Contains(".bat"));
             window.SelectedEntry.Executable = "notepad.exe";
             Check("Un programa válido no da avisos", CommandValidationService.GetWarning(window.SelectedEntry) == null);
@@ -178,7 +178,9 @@ namespace ShellEd.Probe
         private static bool Save(WindowDriver driver)
         {
             driver.Show();
-            return (bool)driver.Call("SaveChanges");
+            bool saved = (bool)driver.Call("SaveChanges");
+            if (!saved) Console.WriteLine("     Sin guardar: " + driver.Pending());
+            return saved;
         }
 
         private static bool Undo(WindowDriver driver)

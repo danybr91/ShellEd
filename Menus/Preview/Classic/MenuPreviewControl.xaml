@@ -100,6 +100,8 @@
                             <TextBlock x:Name="ExtendedTag" DockPanel.Dock="Right" Text="Mayús" FontSize="9" Foreground="#624600" Margin="4,0,3,0" VerticalAlignment="Center" Visibility="Collapsed" />
                             <TextBlock x:Name="EmptyTag" DockPanel.Dock="Right" Text="Vacío" FontSize="9" Foreground="#B42318" Margin="4,0,3,0" VerticalAlignment="Center" Visibility="Collapsed"
                                        ToolTip="No sale en el menú de Windows hasta que le añadas un elemento" />
+                            <TextBlock x:Name="PendingMark" DockPanel.Dock="Right" Text="!" FontWeight="Bold" FontSize="11" Foreground="#B54708" Margin="4,0,3,0" VerticalAlignment="Center" Visibility="Collapsed"
+                                       ToolTip="{Binding PendingNote}" AutomationProperties.Name="{Binding PendingNote}" />
                             <TextBlock x:Name="Badge" DockPanel.Dock="Right" Text="{Binding Badge}" FontSize="9" Foreground="#624600" Margin="4,0,3,0" VerticalAlignment="Center"
                                        ToolTip="Nombre de esta entrada en la Configuración de Windows: «ShellEd · Menú» y su número" />
                             <TextBlock DockPanel.Dock="Right" Text="{Binding ShortcutText}" Margin="12,0,7,0" Foreground="#666B73" VerticalAlignment="Center" />
@@ -127,6 +129,13 @@
                     <DataTemplate.Triggers>
                         <DataTrigger Binding="{Binding Badge}" Value="{x:Null}">
                             <Setter TargetName="Badge" Property="Visibility" Value="Collapsed" />
+                        </DataTrigger>
+                        <DataTrigger Binding="{Binding IsPending}" Value="True">
+                            <Setter TargetName="PendingMark" Property="Visibility" Value="Visible" />
+                        </DataTrigger>
+                        <DataTrigger Binding="{Binding SaveError}" Value="{x:Null}">
+                            <Setter TargetName="PendingMark" Property="Text" Value="●" />
+                            <Setter TargetName="PendingMark" Property="FontWeight" Value="Normal" />
                         </DataTrigger>
                         <DataTrigger Binding="{Binding IsEmptyMenu}" Value="True">
                             <Setter TargetName="EmptyTag" Property="Visibility" Value="Visible" />
@@ -197,6 +206,7 @@
                             <Setter TargetName="EntryName" Property="Foreground" Value="{DynamicResource {x:Static SystemColors.HighlightTextBrushKey}}" />
                             <Setter TargetName="ExtendedTag" Property="Foreground" Value="{DynamicResource {x:Static SystemColors.HighlightTextBrushKey}}" />
                             <Setter TargetName="EmptyTag" Property="Foreground" Value="{DynamicResource {x:Static SystemColors.HighlightTextBrushKey}}" />
+                            <Setter TargetName="PendingMark" Property="Foreground" Value="{DynamicResource {x:Static SystemColors.HighlightTextBrushKey}}" />
                             <Setter TargetName="Badge" Property="Foreground" Value="{DynamicResource {x:Static SystemColors.HighlightTextBrushKey}}" />
                         </DataTrigger>
                     </DataTemplate.Triggers>

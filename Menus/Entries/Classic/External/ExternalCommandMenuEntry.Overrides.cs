@@ -299,96 +299,107 @@ namespace ShellEd
                 writable?.DeleteValue("Extended", false);
             }
 
-            internal bool Save()
+            /// <summary>Ajustes con cambios sin guardar.</summary>
+            internal IList<CommandVisibility> Pending => settings.Values.Where(setting => setting.Changed).ToList();
+
+            /// <summary>Guarda estos ajustes. Si uno falla, anota su error y sigue con los demás.</summary>
+            internal bool Save(IEnumerable<CommandVisibility> pending, IDictionary<CommandVisibility, string> errors)
             {
                 bool changed = false;
-                foreach (var setting in settings.Values.Where(s => s.Changed))
+                foreach (var setting in pending)
                 {
-                    if (setting.IsWindowsVerb)
+                    try
                     {
-                        SaveWindowsVisibility(setting);
+                        if (setting.IsWindowsVerb) SaveWindowsVisibility(setting);
+                        else SaveVisibility(setting);
                         changed = true;
-                        continue;
                     }
-                    string path = @"Software\Classes\" + setting.Path;
-                    using var source = Registry.ClassesRoot.OpenSubKey(setting.Path);
-                    using var existing = Registry.CurrentUser.OpenSubKey(path, true);
-                    bool owned = existing?.GetValue(Marker) is 1 && existing.GetValue(Disabled) is "";
-                    if (source == null || (!IsExternalVerb(source) && !(owned && !setting.IsHidden
-                        && setting.IsExtended == setting.OriginalExtended && setting.Position == setting.OriginalPosition))
-                        || owned != setting.OriginalHidden
-                        || (existing != null && existing.GetValue(OverrideMarker) is not 1 && !owned)
-                        || (!owned && (source.GetValue(Disabled) != null || existing?.GetValue(Marker) != null))
-                        || (setting.IsExtended != setting.OriginalExtended && (!setting.CanChangeExtended
-                            || (source.GetValue("Extended") != null) != setting.OriginalExtended))
-                        || (setting.Position != setting.OriginalPosition && !Equals(existing?.GetValue("Position"), setting.OriginalPosition)))
+                    catch (Exception error)
                     {
-                        throw new InvalidOperationException("La entrada ha cambiado. Restablece los cambios y vuelve a intentarlo.");
+                        errors[setting] = error.Message;
                     }
-
-                    if (setting.IsExtended != setting.OriginalExtended && !setting.IsExtended)
-                    {
-                        RemoveMachineExtended(path);
-                    }
-
-                    using var created = existing == null ? Registry.CurrentUser.CreateSubKey(path) : null;
-                    var key = existing ?? created!;
-                    key.SetValue(OverrideMarker, 1, RegistryValueKind.DWord);
-                    if (setting.IsExtended != setting.OriginalExtended)
-                    {
-                        if (setting.IsExtended)
-                        {
-                            key.SetValue("Extended", string.Empty);
-                        }
-                        else
-                        {
-                            key.DeleteValue("Extended", false);
-                        }
-                        setting.OriginalExtended = setting.IsExtended;
-                    }
-
-                    if (setting.Position != setting.OriginalPosition)
-                    {
-                        if (setting.Position == null)
-                        {
-                            key.DeleteValue("Position", false);
-                        }
-                        else
-                        {
-                            key.SetValue("Position", setting.Position);
-                        }
-                        setting.OriginalPosition = setting.Position;
-                    }
-
-                    if (setting.IsHidden != setting.OriginalHidden)
-                    {
-                        if (setting.IsHidden)
-                        {
-                            key.SetValue(Marker, 1, RegistryValueKind.DWord);
-                            try
-                            {
-                                key.SetValue(Disabled, string.Empty);
-                            }
-                            catch
-                            {
-                                key.DeleteValue(Marker, false);
-                                throw;
-                            }
-                        }
-                        else
-                        {
-                            key.DeleteValue(Disabled);
-                            key.DeleteValue(Marker);
-                        }
-                        setting.OriginalHidden = setting.IsHidden;
-                    }
-                    changed = true;
                 }
                 if (changed)
                 {
                     SHChangeNotify(0x08000000, 0, IntPtr.Zero, IntPtr.Zero);
                 }
                 return changed;
+            }
+
+            private static void SaveVisibility(CommandVisibility setting)
+            {
+                string path = @"Software\Classes\" + setting.Path;
+                using var source = Registry.ClassesRoot.OpenSubKey(setting.Path);
+                using var existing = Registry.CurrentUser.OpenSubKey(path, true);
+                bool owned = existing?.GetValue(Marker) is 1 && existing.GetValue(Disabled) is "";
+                if (source == null || (!IsExternalVerb(source) && !(owned && !setting.IsHidden
+                    && setting.IsExtended == setting.OriginalExtended && setting.Position == setting.OriginalPosition))
+                    || owned != setting.OriginalHidden
+                    || (existing != null && existing.GetValue(OverrideMarker) is not 1 && !owned)
+                    || (!owned && (source.GetValue(Disabled) != null || existing?.GetValue(Marker) != null))
+                    || (setting.IsExtended != setting.OriginalExtended && (!setting.CanChangeExtended
+                        || (source.GetValue("Extended") != null) != setting.OriginalExtended))
+                    || (setting.Position != setting.OriginalPosition && !Equals(existing?.GetValue("Position"), setting.OriginalPosition)))
+                {
+                    throw new InvalidOperationException("La entrada ha cambiado. Restablece los cambios y vuelve a intentarlo.");
+                }
+
+                if (setting.IsExtended != setting.OriginalExtended && !setting.IsExtended)
+                {
+                    RemoveMachineExtended(path);
+                }
+
+                using var created = existing == null ? Registry.CurrentUser.CreateSubKey(path) : null;
+                var key = existing ?? created!;
+                key.SetValue(OverrideMarker, 1, RegistryValueKind.DWord);
+                if (setting.IsExtended != setting.OriginalExtended)
+                {
+                    if (setting.IsExtended)
+                    {
+                        key.SetValue("Extended", string.Empty);
+                    }
+                    else
+                    {
+                        key.DeleteValue("Extended", false);
+                    }
+                    setting.OriginalExtended = setting.IsExtended;
+                }
+
+                if (setting.Position != setting.OriginalPosition)
+                {
+                    if (setting.Position == null)
+                    {
+                        key.DeleteValue("Position", false);
+                    }
+                    else
+                    {
+                        key.SetValue("Position", setting.Position);
+                    }
+                    setting.OriginalPosition = setting.Position;
+                }
+
+                if (setting.IsHidden != setting.OriginalHidden)
+                {
+                    if (setting.IsHidden)
+                    {
+                        key.SetValue(Marker, 1, RegistryValueKind.DWord);
+                        try
+                        {
+                            key.SetValue(Disabled, string.Empty);
+                        }
+                        catch
+                        {
+                            key.DeleteValue(Marker, false);
+                            throw;
+                        }
+                    }
+                    else
+                    {
+                        key.DeleteValue(Disabled);
+                        key.DeleteValue(Marker);
+                    }
+                    setting.OriginalHidden = setting.IsHidden;
+                }
             }
         }
     }

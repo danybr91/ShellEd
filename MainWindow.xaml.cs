@@ -21,6 +21,7 @@ namespace ShellEd
             {
                 previewExtension = System.IO.Path.GetExtension(previewFilePath);
             }
+            showSaveErrors = message => MessageBox.Show(this, message, "Guardar", MessageBoxButton.OK, MessageBoxImage.Warning);
             InitializeComponent();
             undoRedoService.StateChanged += UndoRedoService_StateChanged;
             showPreviewIcons = AppSettingsStore.LoadShowPreviewIcons();

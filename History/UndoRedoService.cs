@@ -16,8 +16,13 @@ namespace ShellEd
         public bool CanRedo { get { return redoStack.Count > 0; } }
         public bool IsApplying { get; private set; }
 
-        /// <param name="owner">Entrada que ha cambiado, para poder olvidar sus cambios si se quita.</param>
-        public void Record(Action undo, Action redo, string mergeKey = null, object owner = null)
+        /// <summary>Entrada a la que afecta el próximo cambio que se deshará o rehará.</summary>
+        public object UndoOwner => undoStack.Count > 0 ? undoStack[undoStack.Count - 1].Owner : null;
+        public object RedoOwner => redoStack.Count > 0 ? redoStack[redoStack.Count - 1].Owner : null;
+
+        /// <param name="owner">Entrada que ha cambiado, para poder elegirla al deshacer y olvidar sus cambios al guardarla.</param>
+        /// <param name="isOrder">El cambio es del orden del menú y no de los datos de la entrada.</param>
+        public void Record(Action undo, Action redo, string mergeKey = null, object owner = null, bool isOrder = false)
         {
             if (IsApplying || undo == null || redo == null)
             {
@@ -32,7 +37,7 @@ namespace ShellEd
             }
             else
             {
-                undoStack.Add(new HistoryAction { MergeKey = mergeKey, Undo = undo, Redo = redo, Owner = owner });
+                undoStack.Add(new HistoryAction { MergeKey = mergeKey, Undo = undo, Redo = redo, Owner = owner, IsOrder = isOrder });
             }
 
             canMergeLastAction = mergeKey != null;
@@ -54,11 +59,11 @@ namespace ShellEd
             canMergeLastAction = false;
         }
 
-        /// <summary>Olvida los cambios de unas entradas y conserva los de las demás.</summary>
-        public void Forget(Predicate<object> isOwner)
+        /// <summary>Olvida los cambios que cumplan la condición, según su entrada y si son del orden, y conserva los demás.</summary>
+        public void Forget(Func<object, bool, bool> matches)
         {
-            undoStack.RemoveAll(action => action.Owner != null && isOwner(action.Owner));
-            redoStack.RemoveAll(action => action.Owner != null && isOwner(action.Owner));
+            undoStack.RemoveAll(action => action.Owner != null && matches(action.Owner, action.IsOrder));
+            redoStack.RemoveAll(action => action.Owner != null && matches(action.Owner, action.IsOrder));
             canMergeLastAction = false;
             OnStateChanged();
         }

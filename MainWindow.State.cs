@@ -59,7 +59,6 @@ namespace ShellEd
         private bool isResolvingChanges;
         private bool isUpdatingEntry;
         private bool isRemovingEntry;
-        private bool isChangingContext;
         private bool isRefreshingPreview;
         private bool isLoadingExtensions;
         private readonly Dictionary<string, Task> modernTitleReads = new Dictionary<string, Task>(StringComparer.OrdinalIgnoreCase);
@@ -387,26 +386,6 @@ namespace ShellEd
                 if (isRefreshingPreview && value == null) return;
                 if (ReferenceEquals(selectedEntry, value) || isDiscardingChanges || isResolvingChanges) return;
                 if (isUpdatingEntry && (!isRemovingEntry || value != null)) return;
-                // Un submenú y su contenido se editan y guardan juntos.
-                if (!isUpdatingEntry && !undoRedoService.IsApplying && !isChangingContext && navigationPath.Count == 0)
-                {
-                    if (!ResolvePendingChanges())
-                    {
-                        Dispatcher.BeginInvoke(new Action(() => OnPropertyChanged(nameof(SelectedEntry))));
-                        return;
-                    }
-
-                    // Guardar o descartar puede haber sustituido o retirado la entrada elegida.
-                    if (value is RegistryMenuEntry && CurrentEntries?.Contains(value) != true)
-                    {
-                        value = FindByIdentity(CurrentEntries, GetIdentity(value));
-                    }
-                    else if (value is OwnModernMenuEntry && CurrentEntries?.Contains(value) != true)
-                    {
-                        value = null;
-                    }
-                }
-
                 if (selectedEntry != null)
                 {
                     selectedEntry.PropertyChanged -= SelectedEntry_PropertyChanged;
@@ -424,6 +403,7 @@ namespace ShellEd
                 UpdateEntryVisibilityButtons();
                 OnPropertyChanged(nameof(HasSelection));
                 OnPropertyChanged(nameof(CanEditSelection));
+                OnPropertyChanged(nameof(CanSaveSelection));
                 OnPropertyChanged(nameof(CanToggleExtendedEntry));
                 OnPropertyChanged(nameof(SelectionDescription));
                 OnPropertyChanged(nameof(SelectedEntryScope));
@@ -448,20 +428,6 @@ namespace ShellEd
         public bool IsInSubmenu
         {
             get { return navigationPath.Count > 0; }
-        }
-
-        private void SelectWithoutPrompt(MenuEntry entry)
-        {
-            bool previous = isChangingContext;
-            isChangingContext = true;
-            try
-            {
-                SelectedEntry = entry;
-            }
-            finally
-            {
-                isChangingContext = previous;
-            }
         }
 
         private void RunPreviewRefresh(Action refresh)
@@ -490,8 +456,8 @@ namespace ShellEd
             }
             else if (CurrentEntries?.Contains(entry) != true)
             {
-                SelectWithoutPrompt(entry.Origin == null ? null
-                    : previewMenuEntries.FirstOrDefault(candidate => candidate.Origin == entry.Origin && candidate.Verb == entry.Verb));
+                SelectedEntry = entry.Origin == null ? null
+                    : previewMenuEntries.FirstOrDefault(candidate => candidate.Origin == entry.Origin && candidate.Verb == entry.Verb);
             }
         }
 
@@ -504,50 +470,6 @@ namespace ShellEd
         {
             return identity == null ? null : entries?.FirstOrDefault(candidate => candidate.RegistryMetadata?.Locations
                 .Any(location => String.Equals(location.Identity, identity, StringComparison.OrdinalIgnoreCase)) == true);
-        }
-
-        private bool ResolvePendingChanges(string message = "La entrada tiene cambios sin guardar. ¿Quieres guardarlos antes de cambiar de entrada?")
-        {
-            if (!undoRedoService.CanUndo)
-            {
-                DiscardPendingChanges();
-                return true;
-            }
-
-            isResolvingChanges = true;
-            try
-            {
-                MessageBoxResult result = MessageBox.Show(this,
-                    message, "Cambios sin guardar", MessageBoxButton.YesNoCancel, MessageBoxImage.Warning);
-
-                if (result == MessageBoxResult.Yes) return SaveChanges();
-                if (result == MessageBoxResult.No)
-                {
-                    DiscardPendingChanges();
-                    return true;
-                }
-
-                return false;
-            }
-            finally
-            {
-                isResolvingChanges = false;
-            }
-        }
-
-        private void DiscardPendingChanges()
-        {
-            if (isDiscardingChanges) return;
-            isDiscardingChanges = true;
-            try
-            {
-                while (undoRedoService.Undo()) { }
-                undoRedoService.Clear();
-            }
-            finally
-            {
-                isDiscardingChanges = false;
-            }
         }
 
         public bool CanUndo
@@ -624,6 +546,7 @@ namespace ShellEd
                 entry.IsIconExplicitlyCleared = String.IsNullOrWhiteSpace(entry.Icon);
             }
             bool currentIconWasCleared = entry.IsIconExplicitlyCleared;
+            entry.SaveError = null;
             UpdateCommandValidationMessage();
 
             if (e.PropertyName == nameof(MenuEntry.IsExtended))
@@ -707,6 +630,7 @@ namespace ShellEd
         {
             OnPropertyChanged(nameof(CanUndo));
             OnPropertyChanged(nameof(CanRedo));
+            UpdatePendingChanges();
         }
 
         private void UpdateEntryVisibilityButtons()
@@ -1238,7 +1162,7 @@ namespace ShellEd
         {
             currentMode = mode;
             navigationPath.Clear();
-            SelectWithoutPrompt(null);
+            SelectedEntry = null;
             CurrentEntries = CreateModeEntries(mode);
             OnPropertyChanged(nameof(IsInSubmenu));
             OnPropertyChanged(nameof(ContextDescription));
@@ -1443,6 +1367,7 @@ namespace ShellEd
                 // Al añadir un separador aún faltan las entradas siguientes, y el filtro lo da por el último.
                 PreviewMenuEntries.Refresh();
             });
+            UpdatePendingChanges();
             SyncPreviewSelection();
         }
 
@@ -1803,6 +1728,7 @@ namespace ShellEd
         {
             List<MenuEntry> before = CaptureCollectionOrder(collection);
             MenuEntryOrdering.MoveVisible(collection, entry, destinationIndex, visibleEntries);
+            ShareOpenMenu();
             List<MenuEntry> after = CaptureCollectionOrder(collection);
             if (before.SequenceEqual(after))
             {
@@ -1811,7 +1737,7 @@ namespace ShellEd
 
             undoRedoService.Record(
                 () => RestoreCollectionOrder(collection, before),
-                () => RestoreCollectionOrder(collection, after), owner: entry);
+                () => RestoreCollectionOrder(collection, after), owner: entry, isOrder: true);
             RefreshModeEntries();
             RefreshPreviewOrderLocally(collection);
             StatusText = "Orden actualizado en la simulación. Explorer puede conservar su propio orden para entradas estáticas.";
@@ -1869,66 +1795,6 @@ namespace ShellEd
                 {
                     SynchronizeSharedEntry(entry.Children, identity, replacement);
                 }
-            }
-        }
-
-        private bool SaveChanges()
-        {
-            if (!MenuEntryValidator.TryValidate(AllEntries, out string validationError))
-            {
-                MessageBox.Show(this, validationError, "Revisa los menús", MessageBoxButton.OK, MessageBoxImage.Warning);
-                return false;
-            }
-
-            // Al cambiar de menú se guardan o descartan los cambios, así que solo puede haberlos en el que está a la vista.
-            if (IsModernMenu && !SaveModernEntries()) return false;
-            bool saveMachine = saveGlobally && IsClassicMenu;
-
-            try
-            {
-                if (IsModernMenu) SaveModernPlacements();
-                bool orderChanged = IsClassicMenu && RegistryMenuEntry.SaveAll(entriesByMode, saveGlobally);
-                bool visibilityChanged = extensions.Save(out bool needsExplorerRestart);
-                visibilityChanged |= externalCommands.Save();
-                undoRedoService.Clear();
-                if (saveMachine || orderChanged)
-                {
-                    try
-                    {
-                        ReloadEntriesFromRegistry();
-                    }
-                    catch (Exception error)
-                    {
-                        undoRedoService.Clear();
-                        StatusText = "Cambios guardados en el Registro, pero no se pudo actualizar la vista: " + error.Message;
-                        return true;
-                    }
-                }
-
-                if (visibilityChanged || orderChanged || saveMachine)
-                {
-                    RefreshPreviewMenu();
-                }
-                else
-                {
-                    RefreshPreviewLocally();
-                }
-                undoRedoService.Clear();
-                StatusText = IsModernMenu
-                    ? "Cambios guardados en el menú moderno de este usuario."
-                    : saveGlobally
-                    ? "Cambios guardados en el Registro global. La visibilidad y la posición de otros programas se guardan para este usuario."
-                    : "Cambios guardados en el Registro de este usuario. Explorer puede mantener su propio orden para entradas estáticas.";
-                if (CurrentEntries.Any(entry => entry.IsEmptyMenu)) StatusText += " Los menús vacíos no saldrán hasta que les añadas un elemento.";
-                if (needsExplorerRestart) OfferExplorerRestart();
-                return true;
-            }
-            catch (Exception error)
-            {
-                MessageBox.Show(this, "No se pudieron guardar los cambios en el registro.\n\n" + error.Message,
-                    "Error al guardar", MessageBoxButton.OK, MessageBoxImage.Error);
-                StatusText = "No se pudieron guardar todos los cambios.";
-                return false;
             }
         }
 
@@ -1990,10 +1856,11 @@ namespace ShellEd
                 level = menu.Children;
             }
 
-            if (SelectedEntry?.CanEdit == true) SelectWithoutPrompt(null);
+            if (SelectedEntry?.CanEdit == true) SelectedEntry = null;
             CurrentEntries = level;
-            if (selectedIdentity != null) SelectWithoutPrompt(FindByIdentity(level, selectedIdentity));
+            if (selectedIdentity != null) SelectedEntry = FindByIdentity(level, selectedIdentity);
             NotifyNavigationChanged();
+            UpdatePendingChanges();
         }
 
         private void NotifyNavigationChanged()
@@ -2057,26 +1924,6 @@ namespace ShellEd
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
         }
 
-        private void UndoLastChange()
-        {
-            undoRedoService.BreakMerge();
-            if (undoRedoService.Undo())
-            {
-                LeaveMissingSubmenu();
-                StatusText = "Se deshizo el último cambio.";
-            }
-        }
-
-        private void RedoLastChange()
-        {
-            undoRedoService.BreakMerge();
-            if (undoRedoService.Redo())
-            {
-                LeaveMissingSubmenu();
-                StatusText = "Se rehizo el último cambio.";
-            }
-        }
-
         private void OpenSelectedPreviewEntry()
         {
             if (SelectedEntry?.Kind == MenuEntryKind.Menu)
@@ -2095,11 +1942,6 @@ namespace ShellEd
                 if (extendedBaseMode == MenuEditorMode.File && previewFileByExtension && specificScope == null)
                 {
                     StatusText = "Escribe una extensión válida, por ejemplo .txt.";
-                    return;
-                }
-
-                if (!ResolvePendingChanges("Hay cambios sin guardar. ¿Quieres guardarlos antes de añadir otro elemento?"))
-                {
                     return;
                 }
 
@@ -2127,23 +1969,6 @@ namespace ShellEd
                 return;
             }
             if (SelectedEntry is not RegistryMenuEntry { CanEdit: true } source) return;
-
-            if (navigationPath.Count == 0)
-            {
-                if (!ResolvePendingChanges("Hay cambios sin guardar. ¿Quieres guardarlos antes de duplicar la entrada?")) return;
-
-                // Guardar o descartar puede haber sustituido o retirado la entrada elegida.
-                if (!CurrentEntries.Contains(source))
-                {
-                    source = FindByIdentity(CurrentEntries, GetIdentity(source)) as RegistryMenuEntry;
-                }
-                if (source == null)
-                {
-                    SelectWithoutPrompt(null);
-                    StatusText = "No se ha duplicado la entrada porque ya no existe.";
-                    return;
-                }
-            }
 
             RegistryMenuEntry copy;
             try
@@ -2197,8 +2022,9 @@ namespace ShellEd
             EntryPlacementSnapshot before = CaptureEntryPlacementSnapshot(entry, entry.IsExtended);
             if (entry.IsExtended) SetExtendedPreview(true);
             insert();
+            ShareOpenMenu();
             RefreshModeEntries();
-            SelectWithoutPrompt(entry);
+            SelectedEntry = entry;
             EntryPlacementSnapshot after = CaptureEntryPlacementSnapshot(entry, entry.IsExtended);
             undoRedoService.Record(
                 () =>
@@ -2216,6 +2042,12 @@ namespace ShellEd
                 }, owner: entry);
         }
 
+        /// <summary>Un menú de archivos y carpetas está en los dos sitios: los dos muestran el mismo contenido.</summary>
+        private void ShareOpenMenu()
+        {
+            if (navigationPath.Count > 0) SynchronizeSharedEntry(navigationPath[0], navigationPath[0]);
+        }
+
         private void OpenSubmenu()
         {
             if (SelectedEntry?.CanEdit != true || SelectedEntry.Kind != MenuEntryKind.Menu)
@@ -2224,7 +2056,7 @@ namespace ShellEd
             }
 
             MenuEntry menu = SelectedEntry;
-            SelectWithoutPrompt(null);
+            SelectedEntry = null;
             navigationPath.Add(menu);
             CurrentEntries = menu.Children;
             NotifyNavigationChanged();
@@ -2236,12 +2068,12 @@ namespace ShellEd
             if (navigationPath.Count == 0) return;
 
             MenuEntry menu = navigationPath[navigationPath.Count - 1];
-            SelectWithoutPrompt(null);
+            SelectedEntry = null;
             navigationPath.RemoveAt(navigationPath.Count - 1);
             CurrentEntries = navigationPath.Count > 0
                 ? navigationPath[navigationPath.Count - 1].Children
                 : CreateModeEntries(currentMode);
-            SelectWithoutPrompt(menu);
+            SelectedEntry = menu;
             NotifyNavigationChanged();
             StatusText = String.Empty;
             if (navigationPath.Count == 0) RefreshPreviewMenu();

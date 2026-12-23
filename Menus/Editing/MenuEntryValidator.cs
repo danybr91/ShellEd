@@ -1,4 +1,3 @@
-using System.Collections.Generic;
 using System.Linq;
 
 namespace ShellEd
@@ -6,58 +5,18 @@ namespace ShellEd
     /// <summary>Valida los datos introducidos para una entrada del menú.</summary>
     internal static class MenuEntryValidator
     {
-        public static bool TryValidate(IEnumerable<IEnumerable<MenuEntry>> entryGroups, out string error)
+        /// <summary>Devuelve el motivo por el que no se puede guardar la entrada, o null. No revisa su contenido.</summary>
+        public static string GetError(MenuEntry entry)
         {
-            foreach (IEnumerable<MenuEntry> entries in entryGroups)
+            if (string.IsNullOrWhiteSpace(entry.Name)) return "Necesita un nombre visible.";
+            if (entry.Kind != MenuEntryKind.Command) return null;
+            if (entry.Children.Count > 0) return "Elimina los subelementos antes de cambiar un menú a entrada de comando.";
+            if (string.IsNullOrWhiteSpace(entry.Executable) && entry.RegistryMetadata == null && entry.CanEdit)
             {
-                if (!TryValidateEntries(entries, out error))
-                {
-                    return false;
-                }
+                return "Selecciona el programa que abre.";
             }
-
-            error = string.Empty;
-            return true;
-        }
-
-        private static bool TryValidateEntries(IEnumerable<MenuEntry> entries, out string error)
-        {
-            foreach (MenuEntry entry in entries)
-            {
-                if (string.IsNullOrWhiteSpace(entry.Name))
-                {
-                    error = "Cada elemento necesita un nombre visible.";
-                    return false;
-                }
-
-                if (entry.Kind == MenuEntryKind.Command && entry.Children.Count > 0)
-                {
-                    error = "Elimina los subelementos antes de cambiar un menú a entrada de comando.";
-                    return false;
-                }
-
-                if (entry.Kind == MenuEntryKind.Command
-                    && string.IsNullOrWhiteSpace(entry.Executable)
-                    && entry.RegistryMetadata == null && entry.CanEdit)
-                {
-                    error = "Selecciona el programa de cada entrada de comando.";
-                    return false;
-                }
-
-                if (entry is OwnModernMenuEntry { IsMenu: false } && CommandArguments.IsBatchFile(System.Environment.ExpandEnvironmentVariables(entry.Executable)))
-                {
-                    error = "«" + entry.Name + "»: " + CommandArguments.BatchFileMessage;
-                    return false;
-                }
-
-                if (!TryValidateEntries(entry.Children, out error))
-                {
-                    return false;
-                }
-            }
-
-            error = string.Empty;
-            return true;
+            return entry is OwnModernMenuEntry && CommandArguments.IsBatchFile(System.Environment.ExpandEnvironmentVariables(entry.Executable))
+                ? CommandArguments.BatchFileMessage : null;
         }
 
         /// <summary>Indica si el menú conserva en el Registro elementos que ShellEd no puede mostrar.</summary>

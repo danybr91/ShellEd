@@ -151,7 +151,7 @@ namespace ShellEd
                 return;
             }
 
-            if (undoRedoService.CanUndo)
+            if (HasPendingChanges)
             {
                 MessageBoxResult result = MessageBox.Show(this,
                     "Al reiniciar ShellEd como administrador se perderán los cambios sin guardar. ¿Quieres continuar?",
@@ -556,7 +556,7 @@ namespace ShellEd
             }
 
             string identity = GetSynchronizedEntryIdentity(removed);
-            undoRedoService.Forget(owner => owner is MenuEntry entry
+            undoRedoService.Forget((owner, isOrder) => owner is MenuEntry entry
                 && (MatchesSynchronizedEntry(entry, removed, identity) || removed.Children.Contains(entry)));
             if (parent != null)
             {
@@ -566,6 +566,7 @@ namespace ShellEd
             SynchronizeSharedEntry(removed, null);
             SelectedEntry = null;
             RefreshModeEntries();
+            UpdatePendingChanges();
             StatusText = wasSaved
                 ? "«" + removed.Name + "» se ha quitado del menú. Puedes recuperar la versión guardada en «Entradas quitadas»."
                 : "«" + removed.Name + "» se ha quitado. No se había guardado en el menú.";
@@ -587,7 +588,7 @@ namespace ShellEd
 
         private void ResetChanges_Click(object sender, RoutedEventArgs e)
         {
-            if (!undoRedoService.CanUndo)
+            if (!HasPendingChanges)
             {
                 return;
             }
@@ -703,12 +704,13 @@ namespace ShellEd
             bool previous = setting.IsExtended;
             void Apply(bool extended)
             {
-                entry.SetExtended(extended);
+                // La vista previa puede haberse vuelto a leer desde el cambio.
+                foreach (var item in previewMenuEntries.OfType<ExternalCommandMenuEntry>().Where(item => item.VisibilitySetting == setting).Append(entry)) item.SetExtended(extended);
                 PreviewMenuEntries.Refresh();
             }
 
             Apply(!previous);
-            undoRedoService.Record(() => Apply(previous), () => Apply(!previous));
+            undoRedoService.Record(() => Apply(previous), () => Apply(!previous), owner: entry);
         }
 
         private void AssociationPosition_Click(object sender, RoutedEventArgs e)
@@ -723,7 +725,7 @@ namespace ShellEd
 
             string? previous = setting.Position;
             entry.SetPosition(position);
-            undoRedoService.Record(() => entry.SetPosition(previous), () => entry.SetPosition(position));
+            undoRedoService.Record(() => entry.SetPosition(previous), () => entry.SetPosition(position), owner: entry);
         }
 
         private void ToggleVisibility_Click(object sender, RoutedEventArgs e)
@@ -737,12 +739,7 @@ namespace ShellEd
 
             bool previous = setting.IsHidden;
             setting.SetHidden(!previous);
-            undoRedoService.Record(() => setting.SetHidden(previous), () => setting.SetHidden(!previous));
-        }
-
-        private void Save_Click(object sender, RoutedEventArgs e)
-        {
-            SaveChanges();
+            undoRedoService.Record(() => setting.SetHidden(previous), () => setting.SetHidden(!previous), owner: entry);
         }
 
         private void OpenRegistry_Click(object sender, RoutedEventArgs e)

@@ -20,6 +20,8 @@ namespace ShellEd
         private bool isDropTarget;
         private bool dropIndicatorIsBelow;
         private bool isIndented;
+        private bool isPending;
+        private string saveError;
 
         public MenuEntry()
         {
@@ -143,6 +145,29 @@ namespace ShellEd
         {
             get { return isIndented; }
             set { SetField(ref isIndented, value); }
+        }
+
+        /// <summary>Tiene cambios sin guardar, suyos o de algún elemento que contenga.</summary>
+        public bool IsPending
+        {
+            get { return isPending; }
+            set { SetField(ref isPending, value); }
+        }
+
+        /// <summary>Motivo por el que no se pudo guardar, o null.</summary>
+        public string SaveError
+        {
+            get { return saveError; }
+            set
+            {
+                SetField(ref saveError, value);
+                OnPropertyChanged(nameof(PendingNote));
+            }
+        }
+
+        public string PendingNote
+        {
+            get { return saveError == null ? "Tiene cambios sin guardar" : "No se pudo guardar: " + saveError; }
         }
 
         public abstract bool CanEdit { get; }

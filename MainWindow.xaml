@@ -405,20 +405,63 @@
                     <StackPanel DockPanel.Dock="Bottom">
                         <TextBlock Text="{Binding StatusText}" FontSize="10" Foreground="{StaticResource Muted}"
                                    Margin="0,4,0,0" TextWrapping="Wrap" />
-                        <DockPanel LastChildFill="True" Margin="0,4,0,0">
-                            <Button DockPanel.Dock="Right" Click="Save_Click" VerticalAlignment="Center"
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" Margin="0,4,0,2"
+                                    Visibility="{Binding CanEditSelection, Converter={StaticResource BooleanToVisibilityConverter}}">
+                            <Button Click="Remove_Click" Style="{StaticResource AccentButton}" Background="#B42318"
+                                    Padding="6,0" FontSize="10" Margin="0,0,4,0"
                                     Height="34"
-                                    Margin="0"
-                                    Style="{StaticResource AccentButton}" Padding="14,0"
-                                    ToolTip="Guardar los cambios del menú" AutomationProperties.Name="Guardar cambios">
-                                <StackPanel Orientation="Horizontal">
-                                    <TextBlock Text="&#xE74E;" FontFamily="Segoe MDL2 Assets" FontSize="14" Margin="0,0,7,0" />
-                                    <TextBlock Text="Guardar cambios" />
+                                    ToolTip="Quitar entrada" AutomationProperties.Name="Quitar">
+                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                    <TextBlock Text="&#xE74D;" FontFamily="Segoe MDL2 Assets" FontSize="16" Margin="0,0,5,0" />
+                                    <TextBlock Text="Quitar" />
                                 </StackPanel>
                             </Button>
-                            <Button DockPanel.Dock="Right" Click="ResetChanges_Click" VerticalAlignment="Center"
-                                    Height="34" Margin="6,0,6,0" Padding="8,0"
-                                    IsEnabled="{Binding CanUndo}"
+                            <Button Click="Duplicate_Click" Padding="6,0" FontSize="10" Margin="0,0,4,0"
+                                    Height="34"
+                                    ToolTip="Duplicar entrada" AutomationProperties.Name="Duplicar">
+                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                    <TextBlock Text="&#xE8C8;" FontFamily="Segoe MDL2 Assets" FontSize="16" Margin="0,0,5,0" />
+                                    <TextBlock Text="Duplicar" />
+                                </StackPanel>
+                            </Button>
+                            <UniformGrid Columns="2" Width="114" Height="34"
+                                         VerticalAlignment="Center">
+                                <Button Click="MoveUp_Click" Padding="4,0" FontSize="10" Margin="0"
+                                        ToolTip="Subir entrada" AutomationProperties.Name="Subir">
+                                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                        <TextBlock Text="&#xE74A;" FontFamily="Segoe MDL2 Assets" FontSize="16" Margin="0,0,5,0" />
+                                        <TextBlock Text="Subir" />
+                                    </StackPanel>
+                                </Button>
+                                <Button Click="MoveDown_Click" Padding="4,0" FontSize="10" Margin="0"
+                                        ToolTip="Bajar entrada" AutomationProperties.Name="Bajar">
+                                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                        <TextBlock Text="&#xE74B;" FontFamily="Segoe MDL2 Assets" FontSize="16" Margin="0,0,5,0" />
+                                        <TextBlock Text="Bajar" />
+                                    </StackPanel>
+                                </Button>
+                            </UniformGrid>
+                        </StackPanel>
+                        <DockPanel LastChildFill="False" Margin="0,4,0,0">
+                            <Button DockPanel.Dock="Right" Click="SaveAll_Click" Height="34" Margin="0"
+                                    Style="{StaticResource AccentButton}" Padding="14,0" IsEnabled="{Binding HasPendingChanges}"
+                                    ToolTip="Guardar todos los cambios de este menú" AutomationProperties.Name="{Binding SaveAllText}">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="&#xEA35;" FontFamily="Segoe MDL2 Assets" FontSize="14" Margin="0,0,7,0" />
+                                    <TextBlock Text="{Binding SaveAllText}" />
+                                </StackPanel>
+                            </Button>
+                            <Button DockPanel.Dock="Right" Click="SaveEntry_Click" Height="34" Margin="6,0,6,0" Padding="10,0"
+                                    IsEnabled="{Binding CanSaveSelection}"
+                                    ToolTip="Guardar solo el elemento elegido. De un menú, también su contenido." AutomationProperties.Name="Guardar elemento">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="&#xE74E;" FontFamily="Segoe MDL2 Assets" FontSize="14" Margin="0,0,7,0" />
+                                    <TextBlock Text="Guardar elemento" />
+                                </StackPanel>
+                            </Button>
+                            <Button DockPanel.Dock="Left" Click="ResetChanges_Click"
+                                    Height="34" Margin="0" Padding="8,0"
+                                    IsEnabled="{Binding HasPendingChanges}"
                                     ToolTip="Descartar cambios sin guardar y volver a cargar los menús"
                                     AutomationProperties.Name="Restablecer todos los cambios">
                                 <StackPanel Orientation="Horizontal">
@@ -426,43 +469,6 @@
                                     <TextBlock Text="Restablecer" />
                                 </StackPanel>
                             </Button>
-                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Center"
-                                        Visibility="{Binding CanEditSelection, Converter={StaticResource BooleanToVisibilityConverter}}">
-                                <Button Click="Remove_Click" Style="{StaticResource AccentButton}" Background="#B42318"
-                                        Padding="6,0" FontSize="10" Margin="0,0,4,0"
-                                        Height="34"
-                                        ToolTip="Quitar entrada" AutomationProperties.Name="Quitar">
-                                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
-                                        <TextBlock Text="&#xE74D;" FontFamily="Segoe MDL2 Assets" FontSize="16" Margin="0,0,5,0" />
-                                        <TextBlock Text="Quitar" />
-                                    </StackPanel>
-                                </Button>
-                                <Button Click="Duplicate_Click" Padding="6,0" FontSize="10" Margin="0,0,4,0"
-                                        Height="34"
-                                        ToolTip="Duplicar entrada" AutomationProperties.Name="Duplicar">
-                                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
-                                        <TextBlock Text="&#xE8C8;" FontFamily="Segoe MDL2 Assets" FontSize="16" Margin="0,0,5,0" />
-                                        <TextBlock Text="Duplicar" />
-                                    </StackPanel>
-                                </Button>
-                                <UniformGrid Columns="2" Width="114" Height="34"
-                                             VerticalAlignment="Center">
-                                    <Button Click="MoveUp_Click" Padding="4,0" FontSize="10" Margin="0"
-                                            ToolTip="Subir entrada" AutomationProperties.Name="Subir">
-                                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
-                                            <TextBlock Text="&#xE74A;" FontFamily="Segoe MDL2 Assets" FontSize="16" Margin="0,0,5,0" />
-                                            <TextBlock Text="Subir" />
-                                        </StackPanel>
-                                    </Button>
-                                    <Button Click="MoveDown_Click" Padding="4,0" FontSize="10" Margin="0"
-                                            ToolTip="Bajar entrada" AutomationProperties.Name="Bajar">
-                                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
-                                            <TextBlock Text="&#xE74B;" FontFamily="Segoe MDL2 Assets" FontSize="16" Margin="0,0,5,0" />
-                                            <TextBlock Text="Bajar" />
-                                        </StackPanel>
-                                    </Button>
-                                </UniformGrid>
-                            </StackPanel>
                         </DockPanel>
                     </StackPanel>
 

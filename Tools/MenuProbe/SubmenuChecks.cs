@@ -76,11 +76,10 @@ namespace ShellEd.Probe
             driver.Call("DuplicateSelectedEntry");
             Save(driver);
             Check("Al duplicar un comando no se alteran", driver.Entries.Count == 3 && IsIntact());
-            foreach (var entry in driver.Entries.ToList()) driver.Entries.Remove(entry);
-            Save(driver);
+            foreach (var entry in driver.Entries.ToList()) Remove(driver, entry);
             Check("Al quitar todo lo visible se conservan y el menú sigue siendo válido", IsIntact()
                 && Registry.CurrentUser.OpenSubKey(Children + "a-primero") == null
-                && MenuEntryValidator.TryValidate(new[] { Modes(driver)[MenuEditorMode.File] }, out _));
+                && MenuEntryValidator.GetError(driver.Get<List<MenuEntry>>("navigationPath")[0]) == null);
             driver.Call("CloseSubmenu");
             driver.Show();
 
@@ -106,13 +105,11 @@ namespace ShellEd.Probe
             driver.Call("MoveSelected", 1);
             Save(driver);
             Check("Al reordenar el primer nivel no se alteran", IsIntact());
-            Modes(driver)[MenuEditorMode.File].Remove(driver.Find("Suelta cambiada"));
-            Save(driver);
+            Remove(driver, driver.Find("Suelta cambiada"));
             Check("Al quitar otra entrada no se alteran", IsIntact() && Registry.CurrentUser.OpenSubKey(Files + "Suelta") == null);
 
             string whole = Dump(Files + "Con anidado");
-            Modes(driver)[MenuEditorMode.File].Remove(driver.Find("Con anidado"));
-            Save(driver);
+            Remove(driver, driver.Find("Con anidado"));
             var removed = RemovedEntryStore.Load().Where(entry => entry.Name == "Con anidado").ToList();
             Check("Al quitar el menú, desaparece entero con una sola copia",
                 removed.Count == 1 && Registry.CurrentUser.OpenSubKey(Files + "Con anidado") == null);
@@ -213,7 +210,7 @@ namespace ShellEd.Probe
             driver.Call("SetContextTarget", MenuEditorMode.Folder, false, false);
             driver.Show();
             driver.Call("AddNewEntry", NewMenu());
-            Check("Un menú vacío es válido", MenuEntryValidator.TryValidate(Modes(driver).Values, out _) && driver.Window.SelectedEntry.IsEmptyMenu);
+            Check("Un menú vacío es válido", MenuEntryValidator.GetError(driver.Window.SelectedEntry) == null && driver.Window.SelectedEntry.IsEmptyMenu);
             Save(driver);
             driver.Call("ReloadEntriesFromRegistry");
             var menu = driver.Find("Nuevo menú");
@@ -231,9 +228,7 @@ namespace ShellEd.Probe
                 Check("Al añadir un comando sale en Windows, sin restos de la marca", Shown("Nuevo menú") && !menu.IsEmptyMenu
                     && !key.GetValueNames().Any(name => name is "ShellEdEmptyMenu" or "ProgrammaticAccessOnly"));
             }
-            driver.Entries.RemoveAt(0);
-            menu.RegistryMetadata.Locations[0].OriginalChildren.Clear();
-            Save(driver);
+            Remove(driver, driver.Entries[0]);
             Check("Al quedarse vacío deja de salir", menu.IsEmptyMenu && !Shown("Nuevo menú"));
             RemovedEntryStore.Restore(RemovedEntryStore.Load().Single(entry => entry.Name == "Dentro"));
             Check("Al recuperar su comando vuelve a salir", Shown("Nuevo menú"));
@@ -269,13 +264,16 @@ namespace ShellEd.Probe
                 .Select(name => name + ":" + Dump(path + "\\" + name))) + "}";
         }
 
-        private static Dictionary<MenuEditorMode, ObservableCollection<MenuEntry>> Modes(WindowDriver driver) =>
-            driver.Get<Dictionary<MenuEditorMode, ObservableCollection<MenuEntry>>>("entriesByMode");
-
         private static void Save(WindowDriver driver)
         {
-            RegistryMenuEntry.SaveAll(Modes(driver), false);
-            driver.ClearHistory();
+            if (!(bool)driver.Call("SaveChanges")) throw new InvalidOperationException("Sin guardar: " + driver.Pending());
+            driver.Show();
+        }
+
+        private static void Remove(WindowDriver driver, MenuEntry entry)
+        {
+            driver.Selected = entry;
+            driver.Call("Remove_Click", null, null);
         }
 
         private static RegistryMenuEntry NewMenu() => new() { Name = "Nuevo menú", Kind = MenuEntryKind.Menu };

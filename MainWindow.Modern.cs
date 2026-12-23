@@ -25,8 +25,8 @@ namespace ShellEd
             foreach (var (slot, node) in modernMenu.Load(out unreadableModernEntries))
             {
                 OwnModernMenuEntry entry = OwnModernMenuEntry.FromNode(node, slot);
-                entry.MarkChildrenSaved();
                 entry.UpdatePlacement(true);
+                entry.MarkAllSaved();
                 modernEntries.Add(entry);
                 LoadModernIcons(entry);
             }
@@ -130,16 +130,6 @@ namespace ShellEd
             OnPropertyChanged(nameof(PlacementNote));
         }
 
-        private void SaveModernPlacements()
-        {
-            foreach (OwnModernMenuEntry entry in modernEntries.OfType<OwnModernMenuEntry>().Where(entry => entry.Slot > 0)) entry.SavePlacement();
-            foreach (var (family, placement) in modernPlacements)
-            {
-                if (ModernMenuPreferences.ReadPlacement(family) != placement) ModernMenuPreferences.WritePlacement(family, placement);
-            }
-            modernPlacements.Clear();
-        }
-
         /// <summary>Muestra el menú moderno completo. Si no ha cambiado, no toca la vista previa.</summary>
         private void FillModernPreview()
         {
@@ -151,42 +141,6 @@ namespace ShellEd
             }
             var preview = modernPreviewComposer.Compose(modernPreviewExtensions, CurrentEntries, extendedBaseMode, isDesktopContext, GetModernPreviewExtension());
             if (!preview.SequenceEqual(previewMenuEntries)) FillPreview(preview);
-        }
-
-        /// <summary>Guarda las entradas propias. Si falla, el menú queda como estaba y se conservan los cambios en la ventana.</summary>
-        private bool SaveModernEntries()
-        {
-            IList<string> errors = null;
-            try
-            {
-                var entries = modernEntries.Cast<OwnModernMenuEntry>().ToList();
-                var nodes = entries.Select(entry => (entry.Slot, entry.ToNode())).ToList();
-                ProgressDialog.Run(this, "Guardando el menú moderno…", () => errors = modernMenu.Save(nodes));
-                if (errors.Count == 0)
-                {
-                    // El orden del menú es el de los huecos, así que cambian de entrada al ordenar.
-                    var slots = modernMenu.Load(out _).Select(item => item.Slot).ToList();
-                    for (int index = 0; index < entries.Count; index++)
-                    {
-                        entries[index].Slot = slots[index];
-                        entries[index].MarkChildrenSaved();
-                    }
-                    return true;
-                }
-            }
-            catch (Exception error)
-            {
-                MessageBox.Show(this, "No se pudieron guardar los cambios del menú moderno.\n\n" + error.Message,
-                    "Error al guardar", MessageBoxButton.OK, MessageBoxImage.Error);
-                StatusText = "No se pudieron guardar los cambios.";
-                return false;
-            }
-
-            undoRedoService.Clear();
-            ReloadModernMenu();
-            MessageBox.Show(this, "No se pudieron quitar estas entradas, que siguen en el menú:\n\n" + string.Join("\n", errors),
-                "Menú moderno", MessageBoxButton.OK, MessageBoxImage.Warning);
-            return true;
         }
 
         /// <summary>Quita del menú lo que esté guardado de esta entrada. Devuelve falso si todavía no lo estaba.</summary>
@@ -203,21 +157,12 @@ namespace ShellEd
         {
             LoadModernEntries();
             if (IsModernMenu) SetMode(currentMode);
+            UpdatePendingChanges();
         }
 
         private void DuplicateModernEntry(OwnModernMenuEntry source)
         {
-            if (navigationPath.Count == 0)
-            {
-                if (!ResolvePendingChanges("Hay cambios sin guardar. ¿Quieres guardarlos antes de duplicar la entrada?")) return;
-                if (!modernEntries.Contains(source))
-                {
-                    SelectWithoutPrompt(null);
-                    StatusText = "No se ha duplicado la entrada porque ya no existe.";
-                    return;
-                }
-                if (!EnsureModernSlot() || !EnsureModernCertificate()) return;
-            }
+            if (navigationPath.Count == 0 && (!EnsureModernSlot() || !EnsureModernCertificate())) return;
 
             OwnModernMenuEntry copy = source.Duplicate();
             copy.Name = CreateCopyName(source.Name, CurrentEntries);

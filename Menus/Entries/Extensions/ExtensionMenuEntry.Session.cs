@@ -279,7 +279,7 @@ namespace ShellEd
 
                 if (after.Count == 0) return;
                 Apply(after);
-                history.Record(() => Apply(before), () => Apply(after));
+                history.Record(() => Apply(before), () => Apply(after), owner: this);
             }
 
             private void Apply(IEnumerable<(string Target, string Name, bool Hide)> changes)
@@ -294,6 +294,9 @@ namespace ShellEd
             }
 
             public void Reset() => pending.Clear();
+
+            /// <summary>Extensiones con cambios sin guardar.</summary>
+            public int PendingCount => pending.Keys.Select(target => names.GetValueOrDefault(target) ?? target).Distinct().Count();
 
             /// <summary>Guarda los cambios e indica si el Explorador debe reiniciarse para aplicarlos.</summary>
             public bool Save(out bool needsRestart)

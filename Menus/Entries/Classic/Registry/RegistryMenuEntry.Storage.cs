@@ -13,6 +13,7 @@ namespace ShellEd
         private const string OwnedValue = "ShellEdOwned";
         private const string SubmenuReferenceValue = "ExtendedSubCommandsKey";
         private const string EmptyMenuValue = "ShellEdEmptyMenu";
+        internal const string UnsavedMenuMessage = "Antes hay que guardar el menú que lo contiene.";
         private const string HiddenVerbValue = "ProgrammaticAccessOnly";
         internal const string DesktopScope = @"DesktopBackground\shell";
         internal const string ExtensionScopePrefix = @"SystemFileAssociations\";
@@ -42,49 +43,76 @@ namespace ShellEd
             return entries;
         }
 
-        public static bool SaveAll(IDictionary<MenuEditorMode, ObservableCollection<MenuEntry>> entriesByMode, bool saveGlobally)
+        /// <summary>
+        /// Guarda solo estos elementos y el orden de los ámbitos indicados. Si uno falla, anota su error y sigue con los
+        /// demás. Nunca quita entradas: de eso se encarga <see cref="Remove"/>.
+        /// </summary>
+        /// <returns>Si ha cambiado el orden.</returns>
+        internal static bool Save(IDictionary<MenuEditorMode, ObservableCollection<MenuEntry>> entriesByMode,
+            ICollection<MenuEntry> elements, Func<string, bool> savesOrder, bool saveGlobally, IDictionary<MenuEntry, string> errors)
         {
-            List<MenuEntryRegistryLocation> original = loadedLocations.Values.SelectMany(locations => locations)
-                .GroupBy(location => location.Identity, StringComparer.OrdinalIgnoreCase)
-                .Select(group => group.First())
-                .ToList();
-            HashSet<string> retained = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            foreach (ObservableCollection<MenuEntry> entries in entriesByMode.Values)
-            {
-                CollectRetainedEntries(entries, retained);
-            }
-
+            // Una entrada de archivos y carpetas está en los dos menús.
+            HashSet<MenuEntry> reviewed = new HashSet<MenuEntry>();
             foreach (MenuEditorMode mode in Enum.GetValues(typeof(MenuEditorMode)))
             {
-                string targetScope = GetScopes(mode)[0];
-                foreach (MenuEntry entry in entriesByMode[mode])
+                foreach (MenuEntry entry in entriesByMode[mode].Where(reviewed.Add).ToList())
                 {
-                    SaveEntry(entry, mode, targetScope, saveGlobally, retained);
+                    SaveWithChildren(entry, GetScopes(mode)[0], elements, saveGlobally, errors);
                 }
             }
 
-            foreach (MenuEntryRegistryLocation location in original)
-            {
-                if (!retained.Contains(location.Identity))
-                {
-                    bool removedWithParent = original.Any(parent => !ReferenceEquals(parent, location)
-                        && !retained.Contains(parent.Identity)
-                        && (location.Identity.StartsWith(parent.Identity + @"\ExtendedSubCommandsKey\Shell\", StringComparison.OrdinalIgnoreCase)
-                            || location.Identity.StartsWith(parent.Identity + @"\shell\", StringComparison.OrdinalIgnoreCase)));
-                    if (!removedWithParent)
-                    {
-                        RemovedEntryStore.Remove(location, saveGlobally);
-                    }
-                }
-            }
-
-            bool orderChanged = SaveStaticVerbOrder(entriesByMode);
-            orderChanged |= SaveSubmenuOrder(entriesByMode);
+            bool orderChanged = SaveStaticVerbOrder(entriesByMode, savesOrder);
+            orderChanged |= SaveSubmenuOrder(entriesByMode, savesOrder);
             foreach (MenuEditorMode mode in Enum.GetValues(typeof(MenuEditorMode)))
             {
-                loadedLocations[mode] = CollectLocations(entriesByMode[mode]);
+                // Donde el orden sigue pendiente se conserva el guardado, con las entradas nuevas detrás.
+                List<MenuEntryRegistryLocation> current = CollectLocations(entriesByMode[mode]);
+                List<MenuEntryRegistryLocation> previous = loadedLocations.TryGetValue(mode, out List<MenuEntryRegistryLocation> loaded)
+                    ? loaded.Where(location => !savesOrder(location.ScopePath) && ContainsLocation(current, location)).ToList()
+                    : new List<MenuEntryRegistryLocation>();
+                loadedLocations[mode] = previous.Concat(current.Where(location => !ContainsLocation(previous, location))).ToList();
             }
             return orderChanged;
+        }
+
+        private static bool ContainsLocation(IEnumerable<MenuEntryRegistryLocation> locations, MenuEntryRegistryLocation location)
+        {
+            return locations.Any(item => item.Identity.Equals(location.Identity, StringComparison.OrdinalIgnoreCase));
+        }
+
+        private static void SaveWithChildren(MenuEntry entry, string targetScope, ICollection<MenuEntry> elements, bool saveGlobally,
+            IDictionary<MenuEntry, string> errors)
+        {
+            List<MenuEntry> children = entry.Children.Where(elements.Contains).ToList();
+            try
+            {
+                // Un elemento no se puede guardar sin el menú que lo contiene.
+                if (elements.Contains(entry) || (entry.RegistryMetadata == null && children.Count > 0))
+                {
+                    SaveEntry(entry, targetScope, saveGlobally);
+                }
+            }
+            catch (Exception error)
+            {
+                errors[entry] = error.Message;
+                if (entry.RegistryMetadata == null)
+                {
+                    foreach (MenuEntry child in children) errors[child] = UnsavedMenuMessage;
+                    return;
+                }
+            }
+
+            foreach (MenuEntry child in children)
+            {
+                try
+                {
+                    SaveChild(entry, child, saveGlobally);
+                }
+                catch (Exception error)
+                {
+                    errors[child] = error.Message;
+                }
+            }
         }
 
         /// <summary>Quita ya una entrada guardada y conserva una copia. No guarda ningún otro cambio.</summary>
@@ -335,19 +363,77 @@ namespace ShellEd
             return snapshot;
         }
 
-        private static void SaveEntry(MenuEntry entry, MenuEditorMode mode, string targetScope, bool saveGlobally,
-            ISet<string> retained)
+        /// <summary>Guarda los datos propios de la entrada, sin los de los elementos que contenga.</summary>
+        private static void SaveEntry(MenuEntry entry, string targetScope, bool saveGlobally)
         {
             MenuEntryRegistryLocation location = entry.RegistryMetadata?.Locations.FirstOrDefault();
-            bool isNew = location == null;
-            // Una copia parte de los valores de su original y solo escribe lo que cambia.
-            MenuEntryRegistryLocation source = location ?? (entry as RegistryMenuEntry)?.CopiedFrom;
             string scope = location?.ScopePath ?? entry.NewEntryScope ?? targetScope;
             // Windows ordena los submenús por el nombre de la clave: las nuevas siguen el orden en que se guardan.
             string keyName = location?.KeyName ?? CreateKeyName();
+            try
+            {
+                WriteEntry(entry, location, scope, keyName, saveGlobally);
+            }
+            catch when (location == null)
+            {
+                // Que no quede en el menú una entrada a medias.
+                entry.RegistryMetadata = null;
+                (saveGlobally ? Registry.LocalMachine : Registry.CurrentUser).DeleteSubKeyTree(ClassesPath + scope + "\\" + keyName, false);
+                throw;
+            }
+        }
+
+        private static void SaveChild(MenuEntry menu, MenuEntry child, bool saveGlobally)
+        {
+            MenuEntryRegistryLocation location = menu.RegistryMetadata.Locations[0];
+            string menuPath = location.ScopePath + "\\" + location.KeyName;
+            using (RegistryKey current = Registry.ClassesRoot.OpenSubKey(menuPath))
+            {
+                if (current == null) throw new InvalidOperationException("Su menú ya no existe. Recarga el menú.");
+            }
+
+            bool menuExists = TargetKeyExists(menuPath, saveGlobally);
+            string childrenPath;
+            using (RegistryKey key = CreateTargetKey(menuPath, saveGlobally))
+            {
+                if (!menuExists && location.Snapshot != null) RestoreSnapshot(key, location.Snapshot);
+                string childPath = GetChildKeyPath(key);
+                key.CreateSubKey(childPath).Dispose();
+                WriteSubmenuReference(key, menuPath, childPath);
+                childrenPath = menuPath + "\\" + childPath;
+            }
+
+            try
+            {
+                SaveEntry(child, childrenPath, saveGlobally);
+            }
+            finally
+            {
+                UpdateEmptyMark(childrenPath, saveGlobally);
+                MarkSource(location, saveGlobally);
+                using RegistryKey key = OpenTargetKey(menuPath, saveGlobally);
+                location.Snapshot = SnapshotKey(key);
+            }
+
+            location.OriginalChildren = (location.OriginalChildren ?? new List<string>())
+                .Union(new[] { child.RegistryMetadata.Locations[0].KeyName }, StringComparer.OrdinalIgnoreCase).ToList();
+        }
+
+        private static void MarkSource(MenuEntryRegistryLocation location, bool saveGlobally)
+        {
+            if (saveGlobally) location.HasLocalMachine = true;
+            else location.HasCurrentUser = true;
+            location.Source = GetSource(location.HasCurrentUser, location.HasLocalMachine);
+        }
+
+        private static void WriteEntry(MenuEntry entry, MenuEntryRegistryLocation location, string scope, string keyName, bool saveGlobally)
+        {
+            bool isNew = location == null;
+            // Una copia parte de los valores de su original y solo escribe lo que cambia.
+            MenuEntryRegistryLocation source = location ?? (entry as RegistryMenuEntry)?.CopiedFrom;
             string relativePath = scope + "\\" + keyName;
             string savedCommandLine = null;
-            retained.Add(location?.Identity ?? "HKEY_CLASSES_ROOT\\" + relativePath);
+            string childrenPath = null;
             bool nameChanged = source == null || !String.Equals(entry.Name, source.ResolvedOriginalName, StringComparison.Ordinal);
             bool iconChanged = source == null || !String.Equals(entry.Icon, source.OriginalIcon, StringComparison.Ordinal);
             bool extendedChanged = source == null || entry.IsExtended != source.IsExtended;
@@ -355,9 +441,8 @@ namespace ShellEd
             bool commandChanged = source == null
                 || !String.Equals(entry.Executable, source.OriginalExecutable, StringComparison.Ordinal)
                 || !String.Equals(entry.Parameters, source.OriginalParameters, StringComparison.Ordinal);
-            bool childrenChanged = !isNew && HasChildChanges(entry, location);
 
-            if (!isNew && !HasEntryChanges(entry, location) && !HasChildChanges(entry, location))
+            if (!isNew && !HasEntryChanges(entry, location))
             {
                 return;
             }
@@ -407,19 +492,16 @@ namespace ShellEd
                     }
                 }
 
-                if (entry.Kind == MenuEntryKind.Menu && (isNew || kindChanged || childrenChanged))
+                if (entry.Kind == MenuEntryKind.Menu && (isNew || kindChanged))
                 {
                     if (kindChanged)
                     {
                         key.DeleteSubKeyTree("command", false);
                     }
                     string childPath = GetChildKeyPath(key);
-                    using (RegistryKey children = key.CreateSubKey(childPath))
-                    {
-                        WriteChildren(children, entry.Children, mode, scope + "\\" + keyName + "\\" + childPath,
-                            saveGlobally, retained);
-                    }
+                    key.CreateSubKey(childPath).Dispose();
                     WriteSubmenuReference(key, relativePath, childPath);
+                    childrenPath = relativePath + "\\" + childPath;
                 }
                 else if (entry.Kind == MenuEntryKind.Command && (kindChanged || commandChanged)
                     && !String.IsNullOrWhiteSpace(entry.Executable))
@@ -457,19 +539,11 @@ namespace ShellEd
                 }
                 else
                 {
-                    if (saveGlobally)
-                    {
-                        location.HasLocalMachine = true;
-                    }
-                    else
-                    {
-                        location.HasCurrentUser = true;
-                    }
-                    location.Source = GetSource(location.HasCurrentUser, location.HasLocalMachine);
+                    MarkSource(location, saveGlobally);
                     location.IsExtended = entry.IsExtended;
                 }
 
-                WriteEmptyMark(key, entry.IsEmptyMenu);
+                if (childrenPath != null) UpdateEmptyMark(childrenPath, saveGlobally);
                 location.Snapshot = SnapshotKey(key);
                 location.OriginalKind = entry.Kind;
                 location.OriginalName = entry.Name;
@@ -477,9 +551,7 @@ namespace ShellEd
                 location.OriginalIcon = entry.Icon;
                 location.OriginalExecutable = entry.Executable;
                 location.OriginalParameters = entry.Parameters;
-                location.OriginalChildren = (location.OriginalChildren ?? new List<string>())
-                    .Union(entry.Children.Select(child => child.RegistryMetadata.Locations[0].KeyName), StringComparer.OrdinalIgnoreCase)
-                    .ToList();
+                location.OriginalChildren ??= new List<string>();
                 if (entry.Kind == MenuEntryKind.Command)
                 {
                     location.OriginalCommandLine = savedCommandLine ?? source?.OriginalCommandLine;
@@ -573,31 +645,6 @@ namespace ShellEd
             key.SetValue(SubmenuReferenceValue, parentPath, RegistryValueKind.String);
         }
 
-        private static void WriteChildren(RegistryKey children, IEnumerable<MenuEntry> entries, MenuEditorMode mode,
-            string scope, bool saveGlobally, ISet<string> retained)
-        {
-            foreach (MenuEntry child in entries)
-            {
-                SaveEntry(child, mode, scope, saveGlobally, retained);
-            }
-        }
-
-        private static void CollectRetainedEntries(IEnumerable<MenuEntry> entries, ISet<string> retained)
-        {
-            foreach (MenuEntry entry in entries)
-            {
-                if (entry.RegistryMetadata != null)
-                {
-                    foreach (MenuEntryRegistryLocation location in entry.RegistryMetadata.Locations)
-                    {
-                        retained.Add(location.Identity);
-                    }
-                }
-
-                CollectRetainedEntries(entry.Children, retained);
-            }
-        }
-
         private static void WriteDisplayName(RegistryKey key, string name, MenuEntryRegistryLocation location, MenuEntryKind kind)
         {
             if (location != null && String.Equals(name, location.ResolvedOriginalName, StringComparison.Ordinal))
@@ -646,10 +693,16 @@ namespace ShellEd
             return location == null || entry.IsEmptyMenu || HasEntryChanges(entry, location) || HasChildChanges(entry, location);
         }
 
+        /// <summary>Indica si tiene cambios sin guardar, sin contar los de los elementos que contenga.</summary>
+        internal static bool HasOwnChanges(MenuEntry entry)
+        {
+            MenuEntryRegistryLocation location = entry.RegistryMetadata?.Locations.FirstOrDefault();
+            return location == null || HasEntryChanges(entry, location);
+        }
+
         private static bool HasEntryChanges(MenuEntry entry, MenuEntryRegistryLocation location)
         {
-            bool hasChanged = entry.IsEmptyMenu != (location.Snapshot?.Values.ContainsKey(EmptyMenuValue) == true)
-                || entry.IsExtended != location.IsExtended
+            bool hasChanged = entry.IsExtended != location.IsExtended
                 || entry.Kind != location.OriginalKind
                 || !String.Equals(entry.Name, location.ResolvedOriginalName, StringComparison.Ordinal)
                 || !String.Equals(entry.Icon, location.OriginalIcon, StringComparison.Ordinal);
