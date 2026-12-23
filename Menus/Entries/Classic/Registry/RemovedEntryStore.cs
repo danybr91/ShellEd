@@ -93,6 +93,7 @@ namespace ShellEd
                 }
             }
 
+            RegistryMenuEntry.UpdateEmptyMark(entry.Path.Substring(0, entry.Path.LastIndexOf('\\')), entry.IsMachine);
             Registry.CurrentUser.DeleteSubKeyTree(StorePath + "\\" + entry.Id, false);
         }
 

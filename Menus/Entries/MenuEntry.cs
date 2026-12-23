@@ -23,6 +23,7 @@ namespace ShellEd
         public MenuEntry()
         {
             Children = new ObservableCollection<MenuEntry>();
+            Children.CollectionChanged += (sender, e) => OnPropertyChanged(nameof(IsEmptyMenu));
             Kind = MenuEntryKind.Command;
             Parameters = "\"%v\"";
         }
@@ -116,6 +117,12 @@ namespace ShellEd
             get { return Kind == MenuEntryKind.Menu; }
         }
 
+        /// <summary>Menú sin elementos: se puede guardar, pero no sale en el menú de Windows hasta que tenga alguno.</summary>
+        public bool IsEmptyMenu
+        {
+            get { return CanEdit && IsMenu && Children.Count == 0 && !MenuEntryValidator.HasReadOnlyChildren(this); }
+        }
+
         public string KindLabel
         {
             get { return Kind == MenuEntryKind.Menu ? "Menú" : "Entrada"; }
@@ -170,6 +177,7 @@ namespace ShellEd
             {
                 PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(KindLabel)));
                 PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsMenu)));
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsEmptyMenu)));
             }
         }
     }

@@ -30,13 +30,6 @@ namespace ShellEd
                     return false;
                 }
 
-                if (entry.Kind == MenuEntryKind.Menu && entry.Children.Count == 0
-                    && !HasReadOnlyChildren(entry))
-                {
-                    error = "Añade al menos una entrada dentro de cada menú.";
-                    return false;
-                }
-
                 if (entry.Kind == MenuEntryKind.Command && entry.Children.Count > 0)
                 {
                     error = "Elimina los subelementos antes de cambiar un menú a entrada de comando.";
@@ -68,7 +61,7 @@ namespace ShellEd
         }
 
         /// <summary>Indica si el menú conserva en el Registro elementos que ShellEd no puede mostrar.</summary>
-        private static bool HasReadOnlyChildren(MenuEntry entry)
+        internal static bool HasReadOnlyChildren(MenuEntry entry)
         {
             return entry.RegistryMetadata?.Locations.Any(location => location.OriginalChildren?.Count > 0) == true
                 || (entry.RegistryMetadata == null && (entry as RegistryMenuEntry)?.CopiedFrom?.OriginalChildren.Count > 0);

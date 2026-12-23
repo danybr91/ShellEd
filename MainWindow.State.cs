@@ -1922,6 +1922,7 @@ namespace ShellEd
                     : saveGlobally
                     ? "Cambios guardados en el Registro global. La visibilidad y la posición de otros programas se guardan para este usuario."
                     : "Cambios guardados en el Registro de este usuario. Explorer puede mantener su propio orden para entradas estáticas.";
+                if (CurrentEntries.Any(entry => entry.IsEmptyMenu)) StatusText += " Los menús vacíos no saldrán hasta que les añadas un elemento.";
                 if (needsExplorerRestart) OfferExplorerRestart();
                 return true;
             }

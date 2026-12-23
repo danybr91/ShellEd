@@ -121,6 +121,55 @@ namespace ShellEd.Probe
             driver.ClearHistory();
         }
 
+        /// <summary>Un menú vacío se guarda, Windows no lo muestra y aparece al añadirle un comando.</summary>
+        public static void RunEmpty()
+        {
+            using var registry = new TestRegistry();
+            string sample = System.IO.Path.GetTempPath().TrimEnd('\\');
+            bool Shown(string name) => WindowsMenuEntry.ReadFolderAsync(sample, IntPtr.Zero, true).GetAwaiter().GetResult().Any(entry => entry.Name == name);
+            const string Folders = @"Software\Classes\Directory\shell\";
+            AddCommand(Folders + @"Ajeno\shell\uno");
+            SetValue(Folders + "Ajeno", "MUIVerb", "Menú ajeno");
+            SetValue(Folders + "Ajeno", "ExtendedSubCommandsKey", @"Directory\shell\Ajeno");
+            Registry.CurrentUser.CreateSubKey(Folders + @"Sin marca\ExtendedSubCommandsKey\Shell").Dispose();
+            SetValue(Folders + "Sin marca", "MUIVerb", "Sin marca");
+            SetValue(Folders + "Sin marca", "ExtendedSubCommandsKey", @"Directory\shell\Sin marca\ExtendedSubCommandsKey");
+            Console.WriteLine($"     Windows muestra un menú vacío sin marcar: {Shown("Sin marca")}; uno con comandos: {Shown("Menú ajeno")}");
+            Registry.CurrentUser.DeleteSubKeyTree(Folders + "Sin marca");
+
+            var driver = new WindowDriver();
+            driver.Set("isModernMenu", false);
+            driver.Call("SetContextTarget", MenuEditorMode.Folder, false, false);
+            driver.Show();
+            driver.Call("AddNewEntry", NewMenu());
+            Check("Un menú vacío es válido", MenuEntryValidator.TryValidate(Modes(driver).Values, out _) && driver.Window.SelectedEntry.IsEmptyMenu);
+            Save(driver);
+            driver.Call("ReloadEntriesFromRegistry");
+            var menu = driver.Find("Nuevo menú");
+            string path = @"Software\Classes\Directory\shell\" + menu.RegistryMetadata.Locations[0].KeyName;
+            Check("Se guarda, y Windows no lo muestra", menu.IsEmptyMenu && !Shown("Nuevo menú"));
+            Check("ShellEd lo sigue mostrando", RegistryMenuEntry.HasPreviewChanges(menu));
+
+            driver.Open("Nuevo menú");
+            driver.Call("AddCommand_Click", null, null);
+            driver.Window.SelectedEntry.Name = "Dentro";
+            driver.Window.SelectedEntry.Executable = "notepad.exe";
+            Save(driver);
+            using (var key = Registry.CurrentUser.OpenSubKey(path))
+            {
+                Check("Al añadir un comando sale en Windows, sin restos de la marca", Shown("Nuevo menú") && !menu.IsEmptyMenu
+                    && !key.GetValueNames().Any(name => name is "ShellEdEmptyMenu" or "ProgrammaticAccessOnly"));
+            }
+            driver.Entries.RemoveAt(0);
+            menu.RegistryMetadata.Locations[0].OriginalChildren.Clear();
+            Save(driver);
+            Check("Al quedarse vacío deja de salir", menu.IsEmptyMenu && !Shown("Nuevo menú"));
+            RemovedEntryStore.Restore(RemovedEntryStore.Load().Single(entry => entry.Name == "Dentro"));
+            Check("Al recuperar su comando vuelve a salir", Shown("Nuevo menú"));
+            Check("Los menús ajenos no cambian", Shown("Menú ajeno") && Registry.CurrentUser.OpenSubKey(Folders + "Ajeno").GetValue("ShellEdEmptyMenu") == null);
+            driver.ClearHistory();
+        }
+
         private static void AddCommand(string path) => SetValue(path + @"\command", "", "notepad.exe \"%1\"");
 
         private static void SetValue(string path, string name, object value, RegistryValueKind kind = RegistryValueKind.String)

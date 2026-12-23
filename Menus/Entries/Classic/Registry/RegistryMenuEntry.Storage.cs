@@ -12,6 +12,8 @@ namespace ShellEd
         private const string ClassesPath = @"Software\Classes\";
         private const string OwnedValue = "ShellEdOwned";
         private const string SubmenuReferenceValue = "ExtendedSubCommandsKey";
+        private const string EmptyMenuValue = "ShellEdEmptyMenu";
+        private const string HiddenVerbValue = "ProgrammaticAccessOnly";
         internal const string DesktopScope = @"DesktopBackground\shell";
         internal const string ExtensionScopePrefix = @"SystemFileAssociations\";
         private static readonly Dictionary<MenuEditorMode, List<MenuEntryRegistryLocation>> loadedLocations =
@@ -447,6 +449,7 @@ namespace ShellEd
                     location.IsExtended = entry.IsExtended;
                 }
 
+                WriteEmptyMark(key, entry.IsEmptyMenu);
                 location.Snapshot = SnapshotKey(key);
                 location.OriginalKind = entry.Kind;
                 location.OriginalName = entry.Name;
@@ -462,6 +465,59 @@ namespace ShellEd
                     location.OriginalCommandLine = savedCommandLine ?? source?.OriginalCommandLine;
                 }
             }
+        }
+
+        /// <summary>
+        /// Oculta un menú mientras está vacío, con el valor de Windows para los verbos que no salen en el menú. La marca
+        /// distingue los que ha ocultado ShellEd (1) de los que ya lo estaban (2).
+        /// </summary>
+        private static void WriteEmptyMark(RegistryKey key, bool isEmpty)
+        {
+            object mark = key.GetValue(EmptyMenuValue);
+            if (isEmpty == (mark != null)) return;
+            if (isEmpty)
+            {
+                bool isHidden = HasValue(key, HiddenVerbValue);
+                key.SetValue(EmptyMenuValue, isHidden ? 2 : 1, RegistryValueKind.DWord);
+                if (!isHidden) key.SetValue(HiddenVerbValue, String.Empty, RegistryValueKind.String);
+                return;
+            }
+
+            key.DeleteValue(EmptyMenuValue, false);
+            if (mark is 1) key.DeleteValue(HiddenVerbValue, false);
+        }
+
+        /// <summary>Muestra u oculta el menú que contiene estos elementos, según quede alguno. Los del primer nivel no tienen.</summary>
+        internal static void UpdateEmptyMark(string childrenPath, bool globally)
+        {
+            string menuPath = GetMenuPath(childrenPath);
+            if (menuPath == null) return;
+            bool isEmpty;
+            using (RegistryKey menu = Registry.ClassesRoot.OpenSubKey(menuPath))
+            {
+                if (menu == null) return;
+                using RegistryKey children = Registry.ClassesRoot.OpenSubKey(childrenPath);
+                isEmpty = children == null || !children.GetSubKeyNames().Any(name =>
+                {
+                    using RegistryKey child = children.OpenSubKey(name);
+                    return child != null && !HasValue(child, "LegacyDisable");
+                });
+                if (isEmpty == HasValue(menu, EmptyMenuValue)) return;
+            }
+
+            using RegistryKey target = CreateTargetKey(menuPath, globally);
+            WriteEmptyMark(target, isEmpty);
+        }
+
+        private static string GetMenuPath(string childrenPath)
+        {
+            foreach (string suffix in new[] { @"\ExtendedSubCommandsKey\Shell", @"\shell" })
+            {
+                if (!childrenPath.EndsWith(suffix, StringComparison.OrdinalIgnoreCase)) continue;
+                string menu = childrenPath.Substring(0, childrenPath.Length - suffix.Length);
+                return menu.Contains(@"\shell\", StringComparison.OrdinalIgnoreCase) ? menu : null;
+            }
+            return null;
         }
 
         private static RegistryValueKind GetCommandValueKind(MenuEntryRegistryLocation location)
@@ -566,12 +622,14 @@ namespace ShellEd
         public static bool HasPreviewChanges(MenuEntry entry)
         {
             MenuEntryRegistryLocation location = entry.RegistryMetadata?.Locations.FirstOrDefault();
-            return location == null || HasEntryChanges(entry, location) || HasChildChanges(entry, location);
+            // Windows no devuelve los menús vacíos, porque están ocultos.
+            return location == null || entry.IsEmptyMenu || HasEntryChanges(entry, location) || HasChildChanges(entry, location);
         }
 
         private static bool HasEntryChanges(MenuEntry entry, MenuEntryRegistryLocation location)
         {
-            bool hasChanged = entry.IsExtended != location.IsExtended
+            bool hasChanged = entry.IsEmptyMenu != (location.Snapshot?.Values.ContainsKey(EmptyMenuValue) == true)
+                || entry.IsExtended != location.IsExtended
                 || entry.Kind != location.OriginalKind
                 || !String.Equals(entry.Name, location.ResolvedOriginalName, StringComparison.Ordinal)
                 || !String.Equals(entry.Icon, location.OriginalIcon, StringComparison.Ordinal);

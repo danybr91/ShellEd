@@ -43,7 +43,10 @@ namespace ShellEd.Probe
 
             driver.Call("AddMenu_Click", null, null);
             window.SelectedEntry.Name = "Herramientas";
-            Check("Un menú vacío no se guarda", !MenuEntryValidator.TryValidate(new[] { driver.Entries }, out _));
+            Check("Un menú vacío se guarda y queda marcado", Save(driver) && context.Titles() == "1:Bloc,2:Herramientas" && !window.CanUndo
+                && driver.Find("Herramientas").IsEmptyMenu && !driver.Find("Bloc").IsEmptyMenu && context.Storage.Load(out _)[1].Node.Children?.Count == 0);
+            driver.Call("ReloadModernMenu");
+            Check("Al volver a cargarlo sigue siendo un menú", driver.Find("Herramientas").IsEmptyMenu);
             driver.Open("Herramientas");
             driver.Call("AddEntryMenu_Opened", null, null);
             Check("Dentro de un submenú no se ofrece otro", ((MenuItem)window.FindName("AddMenuItem")).Visibility == Visibility.Collapsed);

@@ -54,6 +54,8 @@ namespace ShellEd.Probe
                 Check($"La entrada de «{place}» solo sale en su sitio", new[] { "file", "folder", "background", "desktop", "mixed" }
                     .All(other => Shows(new[] { place }, null, other) == (other == place)));
             }
+            var emptyMenu = new ModernMenuNode { Title = "Vacío", Children = new List<ModernMenuNode>() };
+            Check("Un menú vacío no sale", !MenuVisibility.IsVisible(emptyMenu, IntPtr.Zero, null));
             Check("Una mezcla exige admitir archivos y carpetas", Shows(new[] { "file", "folder" }, null, "mixed"));
             Check("La extensión se respeta sin distinguir mayúsculas", Shows(new[] { "file" }, new[] { ".txt" }, "file", "a.TXT")
                 && !Shows(new[] { "file" }, new[] { ".txt" }, "file", "a.txt", "b.png"));

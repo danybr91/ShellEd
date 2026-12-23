@@ -17,6 +17,8 @@ namespace ShellEd.ModernMenu
 
         public static bool IsVisible(ModernMenuNode node, IntPtr items, MenuSite site)
         {
+            // Un menú recién creado puede guardarse antes que sus comandos: hasta entonces no hay nada que abrir.
+            if (node.Children?.Count == 0) return false;
             if (site?.IsClassic == true || IsClassicForced()) return false;
             uint count = ShellSelection.Count(items);
             if (count > MaximumSelection) return false;
