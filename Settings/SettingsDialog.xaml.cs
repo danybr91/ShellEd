@@ -39,7 +39,8 @@ namespace ShellEd
                 ModernCertificateState.NearExpiry => $"El certificado caduca el {modernMenu.FindCertificate().NotAfter:dd/MM/yyyy}. "
                     + "Renuévalo para poder seguir añadiendo entradas.",
                 _ when hasCertificate => "El certificado instalado ya no sirve para añadir entradas. Renuévalo para poder hacerlo.",
-                _ => "Para añadir tus propias entradas al menú moderno hace falta instalar un certificado de ShellEd."
+                _ => "El certificado de ShellEd solo hace falta para añadir entradas o recuperar las quitadas. "
+                    + "Las que ya tienes siguen funcionando sin él, y puedes editarlas, ordenarlas o quitarlas."
             };
             InstallCertificateButton.Content = hasCertificate ? "Renovar certificado" : "Instalar certificado…";
             InstallCertificateButton.Visibility = state == ModernCertificateState.Valid ? Visibility.Collapsed : Visibility.Visible;

@@ -155,8 +155,17 @@ namespace ShellEd.Probe
             Check("Al quitar el certificado las entradas siguen", context.Trust.Items.Count == 0 && context.ReserveCount == 0
                 && context.Titles() == "1:Uno,2:Dos" && context.Registrar.Slots() == "1,2");
             entries = service.Load(out _).ToList();
+            context.Registrar.Log.Clear();
+            entries[0].Node.Executable = "calc.exe";
+            entries[0].Node.Places = new List<string> { "folder" };
+            service.Save(new[] { entries[1], entries[0] });
+            Check("Sin certificado se pueden ordenar y cambiar el comando y el sitio", context.Titles() == "1:Dos,2:Uno"
+                && context.Storage.ReadText(2).Contains("calc.exe") && context.Registrar.Log.Count == 0);
+            Check("Sin certificado no se puede añadir", Fails(() => service.Save(service.Load(out _).Append((0, new ModernMenuNode { Title = "X" })).ToList())));
+            entries = service.Load(out _).ToList();
             entries[0].Node.Title = "Uno cambiada";
             service.Save(entries.Take(1).ToList());
+            Check("Una quitada no se recupera sin certificado", Fails(() => service.Restore(service.LoadRemoved()[0])) && service.LoadRemoved().Count == 1);
             Check("Sin certificado se pueden editar y quitar", context.Titles() == "1:Uno cambiada" && context.Registrar.Slots() == "1");
             context.Registrar.Log.Clear();
             service.InstallCertificate(null, CancellationToken.None);
