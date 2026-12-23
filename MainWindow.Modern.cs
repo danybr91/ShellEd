@@ -25,6 +25,7 @@ namespace ShellEd
             foreach (var (slot, node) in modernMenu.Load(out unreadableModernEntries))
             {
                 OwnModernMenuEntry entry = OwnModernMenuEntry.FromNode(node, slot);
+                entry.MarkChildrenSaved();
                 modernEntries.Add(entry);
                 LoadModernIcons(entry);
             }
@@ -74,7 +75,11 @@ namespace ShellEd
                 {
                     // El orden del menú es el de los huecos, así que cambian de entrada al ordenar.
                     var slots = modernMenu.Load(out _).Select(item => item.Slot).ToList();
-                    for (int index = 0; index < entries.Count; index++) entries[index].Slot = slots[index];
+                    for (int index = 0; index < entries.Count; index++)
+                    {
+                        entries[index].Slot = slots[index];
+                        entries[index].MarkChildrenSaved();
+                    }
                     return true;
                 }
             }
@@ -90,6 +95,16 @@ namespace ShellEd
             ReloadModernMenu();
             MessageBox.Show(this, "No se pudieron quitar estas entradas, que siguen en el menú:\n\n" + string.Join("\n", errors),
                 "Menú moderno", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return true;
+        }
+
+        /// <summary>Quita del menú lo que esté guardado de esta entrada. Devuelve falso si todavía no lo estaba.</summary>
+        private bool RemoveSavedModernEntry(OwnModernMenuEntry entry, OwnModernMenuEntry menu)
+        {
+            int slot = (menu ?? entry).Slot;
+            if (slot == 0 || (menu != null && entry.SavedIndex < 0)) return false;
+            ProgressDialog.Run(this, "Quitando el elemento del menú moderno…", () => modernMenu.Remove(slot, menu == null ? -1 : entry.SavedIndex));
+            menu?.ForgetSavedChild(entry.SavedIndex);
             return true;
         }
 

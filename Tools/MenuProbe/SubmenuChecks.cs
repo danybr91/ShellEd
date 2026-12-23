@@ -121,6 +121,77 @@ namespace ShellEd.Probe
             driver.ClearHistory();
         }
 
+        /// <summary>Quitar se aplica al momento, sin guardar ni perder los cambios de otras entradas.</summary>
+        public static void RunRemoval()
+        {
+            using var registry = new TestRegistry();
+            foreach (string name in new[] { "Primera", "Segunda", "Tercera" }) AddCommand(Files + name);
+            foreach (string name in new[] { "uno", "dos", "tres" })
+            {
+                AddCommand(Files + @"Menu\shell\" + name);
+                SetValue(Files + @"Menu\shell\" + name, "MUIVerb", name);
+            }
+            SetValue(Files + "Menu", "MUIVerb", "Menu");
+            bool Exists(string path)
+            {
+                using var key = Registry.CurrentUser.OpenSubKey(Files + path);
+                return key != null;
+            }
+
+            var driver = new WindowDriver();
+            var window = driver.Window;
+            driver.Set("isModernMenu", false);
+            driver.Call("SetMode", MenuEditorMode.Extended);
+            driver.Show();
+            driver.Selected = driver.Find("Primera");
+            driver.Call("Remove_Click", null, null);
+            Check("En el clásico se quita ya y no queda nada pendiente", !Exists("Primera") && !window.CanUndo && driver.Entries.All(entry => entry.Name != "Primera"));
+            window.SelectedEntry = driver.Find("Segunda");
+            Check("Después se puede elegir otra entrada sin guardar", window.SelectedEntry?.Name == "Segunda");
+            window.SelectedEntry.Name = "Segunda cambiada";
+            driver.Call("Remove_Click", null, null);
+            Check("Lo quitado se lleva sus cambios y la copia es la guardada", !Exists("Segunda") && !window.CanUndo
+                && RemovedEntryStore.Load().Any(entry => entry.Name == "Segunda"));
+
+            driver.Open("Menu");
+            driver.Selected = driver.Find("uno");
+            window.SelectedEntry.Name = "uno pendiente";
+            driver.Selected = driver.Find("dos");
+            driver.Call("MoveSelected", -1);
+            driver.Selected = driver.Find("tres");
+            driver.Call("Remove_Click", null, null);
+            using (var key = Registry.CurrentUser.OpenSubKey(Files + @"Menu\shell\uno"))
+            {
+                Check("En un submenú se quita ya, y lo pendiente de otros no se guarda", !Exists(@"Menu\shell\tres") && key.GetValue("MUIVerb") is "uno" && window.CanUndo);
+            }
+            string pending = driver.Names();
+            driver.Call("UndoLastChange");
+            driver.Call("UndoLastChange");
+            Check($"Lo pendiente se deshace sin que vuelva lo quitado ({pending})", !window.CanUndo && driver.Entries.Count == 2 && driver.Entries.Any(entry => entry.Name == "uno"));
+            driver.Call("RedoLastChange");
+            driver.Call("RedoLastChange");
+            Check("Y se rehace", driver.Names() == pending);
+            Save(driver);
+            driver.Call("ReloadEntriesFromRegistry");
+            Check("Al guardar queda lo pendiente", driver.Entries.Count == 2 && driver.Entries.Any(entry => entry.Name == "uno pendiente"));
+            foreach (var entry in driver.Entries.ToList())
+            {
+                driver.Selected = entry;
+                driver.Call("Remove_Click", null, null);
+            }
+            driver.Call("CloseSubmenu");
+            using (var key = Registry.CurrentUser.OpenSubKey(Files + "Menu"))
+            {
+                Check("El menú que se queda vacío se oculta en el momento", key.GetValue("ShellEdEmptyMenu") is 1 && driver.Find("Menu").IsEmptyMenu
+                    && !window.CanUndo && RemovedEntryStore.Load().Count == 5);
+            }
+            foreach (var entry in RemovedEntryStore.Load()) RemovedEntryStore.Restore(entry);
+            driver.Call("ReloadEntriesFromRegistry");
+            driver.Show();
+            Check("Todo se puede recuperar", Exists("Primera") && Exists("Segunda") && driver.Find("Menu").Children.Count == 3 && !driver.Find("Menu").IsEmptyMenu);
+            driver.ClearHistory();
+        }
+
         /// <summary>Un menú vacío se guarda, Windows no lo muestra y aparece al añadirle un comando.</summary>
         public static void RunEmpty()
         {

@@ -87,6 +87,26 @@ namespace ShellEd
             return orderChanged;
         }
 
+        /// <summary>Quita ya una entrada guardada y conserva una copia. No guarda ningún otro cambio.</summary>
+        public static void Remove(MenuEntry entry, MenuEntry menu, bool globally)
+        {
+            foreach (MenuEntryRegistryLocation location in entry.RegistryMetadata.Locations)
+            {
+                RemovedEntryStore.Remove(location, globally);
+                foreach (List<MenuEntryRegistryLocation> loaded in loadedLocations.Values)
+                {
+                    loaded.RemoveAll(item => item.Identity.Equals(location.Identity, StringComparison.OrdinalIgnoreCase)
+                        || item.Identity.StartsWith(location.Identity + "\\", StringComparison.OrdinalIgnoreCase));
+                }
+                UpdateEmptyMark(location.ScopePath, globally);
+            }
+
+            MenuEntryRegistryLocation menuLocation = menu?.RegistryMetadata?.Locations.FirstOrDefault();
+            if (menuLocation == null) return;
+            using RegistryKey key = Registry.ClassesRoot.OpenSubKey(menuLocation.ScopePath + "\\" + menuLocation.KeyName);
+            if (key != null) menuLocation.Snapshot = SnapshotKey(key);
+        }
+
         private static bool IncludesSpecificScope(MenuEditorMode mode, string scope)
         {
             return mode == MenuEditorMode.Extended

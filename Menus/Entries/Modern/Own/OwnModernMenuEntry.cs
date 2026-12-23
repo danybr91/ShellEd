@@ -8,6 +8,24 @@ namespace ShellEd
         private int slot;
         private ModernPlacement placement;
 
+        /// <summary>Posición con la que está guardado un comando dentro de su menú, o -1 si todavía no se ha guardado.</summary>
+        internal int SavedIndex { get; private set; } = -1;
+
+        /// <summary>Anota que los comandos de este menú están guardados como están ahora.</summary>
+        internal void MarkChildrenSaved()
+        {
+            for (int index = 0; index < Children.Count; index++) ((OwnModernMenuEntry)Children[index]).SavedIndex = index;
+        }
+
+        /// <summary>Actualiza las posiciones guardadas después de quitar un comando.</summary>
+        internal void ForgetSavedChild(int savedIndex)
+        {
+            foreach (OwnModernMenuEntry child in Children)
+            {
+                if (child.SavedIndex > savedIndex) child.SavedIndex--;
+            }
+        }
+
         /// <summary>Hueco que ocupa en el menú, o 0 si todavía no se ha guardado.</summary>
         internal int Slot
         {

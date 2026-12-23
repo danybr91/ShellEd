@@ -29,7 +29,7 @@ namespace ShellEd
                     {
                         Id = Path.GetFileNameWithoutExtension(file),
                         Name = node.Title,
-                        ModernScope = ModernMenuScope.Describe(node),
+                        ModernScope = ModernMenuScope.Describe(node) + (node.Menu == null ? null : $" · Dentro de «{node.Menu}»"),
                         RemovedAt = File.GetLastWriteTime(file)
                     });
                 }

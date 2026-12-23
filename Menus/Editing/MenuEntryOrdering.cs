@@ -34,6 +34,8 @@ namespace ShellEd
 
         public static void ApplyOrder<T>(ObservableCollection<T> collection, IList<T> order)
         {
+            // El orden guardado en el historial puede incluir entradas que ya se han quitado.
+            order = order.Where(collection.Contains).ToList();
             for (int index = 0; index < order.Count; index++)
             {
                 int current = collection.IndexOf(order[index]);

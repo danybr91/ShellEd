@@ -47,7 +47,7 @@ namespace ShellEd
             {
                 if (entry.IsModern)
                 {
-                    if (!ModernCertificateDialog.Ensure(this, modernMenu)) return;
+                    if (modernMenu.NeedsSlot(entry) && !ModernCertificateDialog.Ensure(this, modernMenu)) return;
                     ProgressDialog.Run(this, "Recuperando la entrada…", () => modernMenu.Restore(entry));
                 }
                 else

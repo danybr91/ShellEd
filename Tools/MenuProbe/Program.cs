@@ -15,6 +15,7 @@ namespace ShellEd.Probe
         {
             ["submenus"] = SubmenuChecks.Run,
             ["vacios"] = SubmenuChecks.RunEmpty,
+            ["quitar"] = SubmenuChecks.RunRemoval,
             ["catalogo"] = CatalogChecks.Run,
             ["certificado"] = ModernPackageChecks.RunCertificate,
             ["reserva"] = ModernPackageChecks.RunReserve,

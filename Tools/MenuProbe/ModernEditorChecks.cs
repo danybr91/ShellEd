@@ -124,13 +124,47 @@ namespace ShellEd.Probe
 
             driver.Selected = driver.Find("Herramientas - copia");
             driver.Call("Remove_Click", null, null);
-            Check("Quitar se puede deshacer", driver.Entries.Count == 2 && Undo(driver) && driver.Entries.Count == 3);
-            driver.Call("RedoLastChange");
-            Save(driver);
+            Check("Quitar es definitivo y no deja nada pendiente", driver.Entries.Count == 2 && !window.CanUndo && !window.CanRedo);
             Check("Quitar conserva una copia", context.Titles() == "1:Herramientas,3:Bloc de notas,4:Carpeta" && context.Service.LoadRemoved().Count == 1);
             context.Service.Restore(context.Service.LoadRemoved()[0]);
             driver.Call("ReloadModernMenu");
             Check("Una quitada se recupera en su menú", driver.Names() == "Herramientas,Bloc de notas,Herramientas - copia");
+
+            driver.Open("Herramientas");
+            driver.Selected = driver.Find("Uno");
+            window.SelectedEntry.Name = "Uno pendiente";
+            driver.Call("AddCommand_Click", null, null);
+            window.SelectedEntry.Name = "Sin guardar";
+            driver.Call("Remove_Click", null, null);
+            Check("Quitar algo sin guardar no toca lo guardado", driver.Names() == "Dos,Dos - copia,Uno pendiente"
+                && Children(context, 0) == "Dos,Dos - copia,Uno" && context.Service.LoadRemoved().Count == 0);
+            driver.Selected = driver.Find("Dos");
+            driver.Call("Remove_Click", null, null);
+            Check("Dentro de un submenú se quita ya, y lo pendiente de otro no se guarda ni se pierde", Children(context, 0) == "Dos - copia,Uno"
+                && driver.Names() == "Dos - copia,Uno pendiente" && window.CanUndo);
+            Undo(driver);
+            Check("Lo pendiente se puede deshacer, y lo quitado no vuelve", driver.Names() == "Dos - copia,Uno" && !window.CanUndo);
+            driver.Call("RedoLastChange");
+            driver.Selected = driver.Find("Uno pendiente");
+            driver.Call("Remove_Click", null, null);
+            Check("Quitar lo que tenía cambios se los lleva", Children(context, 0) == "Dos - copia" && !window.CanUndo && !window.CanRedo);
+            driver.Selected = driver.Find("Dos - copia");
+            driver.Call("Remove_Click", null, null);
+            Check("Al quitar el último, el menú queda vacío", Children(context, 0) == "" && !window.CanUndo);
+            driver.Call("CloseSubmenu");
+            var removedChildren = context.Service.LoadRemoved();
+            Check("Hay una copia de cada comando, con su menú", removedChildren.Count == 3 && removedChildren.All(entry => entry.Scope.Contains("Dentro de «Herramientas»")
+                && !context.Service.NeedsSlot(entry)) && removedChildren.Any(entry => entry.Name == "Uno"));
+            foreach (var entry in removedChildren.OrderBy(entry => entry.Name).ToList()) context.Service.Restore(entry);
+            Check("Al recuperarlos vuelven a su menú, sin ocupar huecos", Children(context, 0) == "Dos,Dos - copia,Uno" && context.Service.LoadRemoved().Count == 0
+                && context.Storage.Load(out _)[0].Node.Children.All(child => child.Menu == null && child.Places == null));
+            driver.Call("ReloadModernMenu");
+
+            driver.Show();
+            context.Registrar.FailRemoval = true;
+            Check("Si no se puede quitar, sigue en su sitio", ModernPackageChecks.Fails(() => context.Service.Remove(1)) && Children(context, 0) == "Dos,Dos - copia,Uno"
+                && context.Service.LoadRemoved().Count == 0);
+            context.Registrar.FailRemoval = false;
 
             driver.Show();
             driver.Selected = driver.Find("Bloc de notas");
@@ -156,6 +190,9 @@ namespace ShellEd.Probe
             driver.Call("ReloadModernMenu");
             return driver;
         }
+
+        private static string Children(ModernServiceChecks.Context context, int index) =>
+            string.Join(",", context.Storage.Load(out _)[index].Node.Children.Select(child => child.Title));
 
         private static bool Save(WindowDriver driver)
         {

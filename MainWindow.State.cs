@@ -660,7 +660,7 @@ namespace ShellEd
                 EntryPlacementSnapshot after = CaptureEntryPlacementSnapshot(entry, entry.IsExtended);
                 undoRedoService.Record(
                     () => RestoreEntryPlacementSnapshot(entry, before),
-                    () => RestoreEntryPlacementSnapshot(entry, after));
+                    () => RestoreEntryPlacementSnapshot(entry, after), owner: entry);
                 StatusText = entry.IsExtended
                     ? "La vista previa la mostrará solo en el menú extendido. Guarda para aplicar el cambio al " + SaveTargetDescription + "."
                     : "La vista previa la mostrará en el menú normal. Guarda para aplicar el cambio al " + SaveTargetDescription + ".";
@@ -687,7 +687,7 @@ namespace ShellEd
                             entry.IsIconExplicitlyCleared = currentIconWasCleared;
                         }
                     },
-                    mergeKey);
+                    mergeKey, entry);
             }
 
             SynchronizeSharedEntry(entry, entry);
@@ -1004,27 +1004,6 @@ namespace ShellEd
             return ReferenceEquals(candidate, target) || (identity != null
                 && candidate.RegistryMetadata?.Locations.Any(location =>
                     String.Equals(location.Identity, identity, StringComparison.OrdinalIgnoreCase)) == true);
-        }
-
-        private static List<OriginalChildrenSnapshot> CaptureOriginalChildren(MenuEntry parent)
-        {
-            return (parent.RegistryMetadata?.Locations ?? new List<MenuEntryRegistryLocation>())
-                .Select(location => new OriginalChildrenSnapshot
-                {
-                    Location = location,
-                    Children = location.OriginalChildren == null ? null : new List<string>(location.OriginalChildren)
-                })
-                .ToList();
-        }
-
-        private static void RestoreOriginalChildren(IEnumerable<OriginalChildrenSnapshot> snapshot)
-        {
-            foreach (OriginalChildrenSnapshot location in snapshot)
-            {
-                location.Location.OriginalChildren = location.Children == null
-                    ? null
-                    : new List<string>(location.Children);
-            }
         }
 
         public string SelectionDescription
@@ -1815,7 +1794,7 @@ namespace ShellEd
 
             undoRedoService.Record(
                 () => RestoreCollectionOrder(collection, before),
-                () => RestoreCollectionOrder(collection, after));
+                () => RestoreCollectionOrder(collection, after), owner: entry);
             RefreshModeEntries();
             RefreshPreviewOrderLocally(collection);
             StatusText = "Orden actualizado en la simulación. Explorer puede conservar su propio orden para entradas estáticas.";
@@ -2216,7 +2195,7 @@ namespace ShellEd
                 {
                     RestoreEntryPlacementSnapshot(entry, after);
                     SelectedEntry = entry;
-                });
+                }, owner: entry);
         }
 
         private void OpenSubmenu()

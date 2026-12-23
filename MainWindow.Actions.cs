@@ -410,7 +410,7 @@ namespace ShellEd
                         {
                             entry.Executable = executablePath;
                             entry.Icon = iconPath;
-                        });
+                        }, owner: entry);
                 }
             }
         }
@@ -471,7 +471,7 @@ namespace ShellEd
                     {
                         entry.IsIconExplicitlyCleared = true;
                         entry.DisplayIcon = null;
-                    });
+                    }, owner: entry);
             }
 
             RefreshPreviewLocally();
@@ -521,60 +521,55 @@ namespace ShellEd
             }
         }
 
+        /// <summary>
+        /// Quita la entrada también de Windows, sin esperar a guardar. Los cambios pendientes de otras entradas siguen
+        /// pendientes, y la copia guardada queda en «Entradas quitadas».
+        /// </summary>
         private void RemoveSelectedEntry()
         {
-            if (SelectedEntry == null)
+            MenuEntry removed = SelectedEntry;
+            if (removed?.CanEdit != true)
             {
                 return;
             }
 
-            MenuEntry removed = SelectedEntry;
-            EntryPlacementSnapshot before = CaptureEntryPlacementSnapshot(removed, removed.IsExtended);
             MenuEntry parent = navigationPath.Count > 0 ? navigationPath[navigationPath.Count - 1] : null;
-            List<OriginalChildrenSnapshot> originalChildrenBefore = parent == null ? null : CaptureOriginalChildren(parent);
+            bool wasSaved;
+            try
+            {
+                if (removed is OwnModernMenuEntry modern)
+                {
+                    wasSaved = RemoveSavedModernEntry(modern, parent as OwnModernMenuEntry);
+                }
+                else
+                {
+                    wasSaved = removed.RegistryMetadata != null;
+                    if (wasSaved) RegistryMenuEntry.Remove(removed, parent, saveGlobally);
+                }
+            }
+            catch (Exception error)
+            {
+                MessageBox.Show(this, "No se pudo quitar «" + removed.Name + "».\n\n" + error.Message,
+                    "Quitar", MessageBoxButton.OK, MessageBoxImage.Error);
+                StatusText = "No se pudo quitar el elemento.";
+                return;
+            }
+
+            string identity = GetSynchronizedEntryIdentity(removed);
+            undoRedoService.Forget(owner => owner is MenuEntry entry
+                && (MatchesSynchronizedEntry(entry, removed, identity) || removed.Children.Contains(entry)));
             if (parent != null)
             {
                 RemoveOriginalChild(parent, removed);
             }
             GetEditableEntries(removed).Remove(removed);
             SynchronizeSharedEntry(removed, null);
-            EntryPlacementSnapshot after = CaptureEntryPlacementSnapshot(removed, removed.IsExtended);
-            List<OriginalChildrenSnapshot> originalChildrenAfter = parent == null ? null : CaptureOriginalChildren(parent);
             SelectedEntry = null;
             RefreshModeEntries();
-            if (parent != null)
-            {
-                undoRedoService.Record(
-                    () =>
-                    {
-                        RestoreOriginalChildren(originalChildrenBefore);
-                        RestoreEntryPlacementSnapshot(removed, before);
-                        SelectedEntry = removed;
-                    },
-                    () =>
-                    {
-                        RestoreOriginalChildren(originalChildrenAfter);
-                        RestoreEntryPlacementSnapshot(removed, after);
-                        SelectedEntry = null;
-                    });
-            }
-            else
-            {
-                undoRedoService.Record(
-                    () =>
-                    {
-                        RestoreEntryPlacementSnapshot(removed, before);
-                        SelectedEntry = removed;
-                    },
-                    () =>
-                    {
-                        RestoreEntryPlacementSnapshot(removed, after);
-                        SelectedEntry = null;
-                    });
-            }
-            StatusText = "Elemento quitado de la simulación. Guarda para aplicar el cambio; podrás recuperarlo en «Entradas quitadas».";
+            StatusText = wasSaved
+                ? "«" + removed.Name + "» se ha quitado del menú. Puedes recuperar la versión guardada en «Entradas quitadas»."
+                : "«" + removed.Name + "» se ha quitado. No se había guardado en el menú.";
         }
-
         private void Duplicate_Click(object sender, RoutedEventArgs e)
         {
             DuplicateSelectedEntry();

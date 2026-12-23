@@ -22,6 +22,9 @@ namespace ShellEd
 
         public List<ModernMenuNode> Children { get; set; }
 
+        /// <summary>Título del menú del que se quitó. Solo lo tienen las copias de los comandos de un submenú.</summary>
+        public string Menu { get; set; }
+
         [JsonIgnore]
         public bool IsMenu => Children?.Count > 0;
 
@@ -59,6 +62,7 @@ namespace ShellEd
                     case "executable": node.Executable = value.GetString(); break;
                     case "parameters": node.Parameters = value.GetString(); break;
                     case "places": node.Places = ReadTexts(value); break;
+                    case "menu": node.Menu = value.GetString(); break;
                     case "extensions": node.Extensions = ReadTexts(value); break;
                     case "children":
                         node.Children = new List<ModernMenuNode>();

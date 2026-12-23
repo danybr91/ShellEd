@@ -181,16 +181,67 @@ namespace ShellEd
             return errors;
         }
 
+        /// <summary>Quita ya una entrada, o un comando de su submenú, y conserva una copia. No cambia nada más.</summary>
+        public void Remove(int slot, int child = -1)
+        {
+            using var scope = sync.EnterScope();
+            ModernMenuNode node = storage.Load(out _).FirstOrDefault(entry => entry.Slot == slot).Node;
+            if (node == null || child >= (node.Children?.Count ?? 0)) throw new InvalidOperationException("Las entradas han cambiado. Recarga el menú.");
+            if (child < 0)
+            {
+                RemoveEntry(slot, node);
+                return;
+            }
+
+            ModernMenuNode removed = node.Children[child];
+            removed.Places = node.Places;
+            removed.Extensions = node.Extensions;
+            removed.Menu = node.Title;
+            string id = RemovedModernEntryStore.Add(storage, removed);
+            try
+            {
+                node.Children.RemoveAt(child);
+                storage.WriteText(slot, node.ToJson());
+            }
+            catch
+            {
+                RemovedModernEntryStore.Delete(storage, id);
+                throw;
+            }
+        }
+
         public IList<RemovedMenuEntry> LoadRemoved() => RemovedModernEntryStore.Load(storage);
 
-        /// <summary>Devuelve al menú una entrada quitada, en un hueco libre.</summary>
+        /// <summary>Indica si al recuperarla ocupará un hueco. Un comando vuelve a su menú, si sigue existiendo.</summary>
+        public bool NeedsSlot(RemovedMenuEntry entry) => FindMenu(RemovedModernEntryStore.Read(storage, entry.Id)).Node == null;
+
+        /// <summary>Devuelve una entrada quitada al menú del que salió o, si no estaba en ninguno o ya no existe, a un hueco libre.</summary>
         public void Restore(RemovedMenuEntry entry)
         {
             using var scope = sync.EnterScope();
-            var entries = storage.Load(out _).ToList();
-            entries.Add((0, RemovedModernEntryStore.Read(storage, entry.Id)));
-            Save(entries);
+            ModernMenuNode node = RemovedModernEntryStore.Read(storage, entry.Id);
+            var menu = FindMenu(node);
+            node.Menu = null;
+            if (menu.Node != null)
+            {
+                node.Places = node.Extensions = null;
+                menu.Node.Children.Add(node);
+                storage.WriteText(menu.Slot, menu.Node.ToJson());
+            }
+            else
+            {
+                var entries = storage.Load(out _).ToList();
+                entries.Add((0, node));
+                Save(entries);
+            }
             RemovedModernEntryStore.Delete(storage, entry.Id);
+        }
+
+        private (int Slot, ModernMenuNode Node) FindMenu(ModernMenuNode removed)
+        {
+            if (removed.Menu == null) return default;
+            return storage.Load(out _).FirstOrDefault(entry => entry.Node.Children != null && entry.Node.Title == removed.Menu
+                && ModernMenuScope.Describe(entry.Node) == ModernMenuScope.Describe(removed));
         }
 
         /// <summary>Actualiza el componente instalado si esta versión de ShellEd trae otro.</summary>

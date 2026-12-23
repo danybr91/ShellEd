@@ -16,7 +16,8 @@ namespace ShellEd
         public bool CanRedo { get { return redoStack.Count > 0; } }
         public bool IsApplying { get; private set; }
 
-        public void Record(Action undo, Action redo, string mergeKey = null)
+        /// <param name="owner">Entrada que ha cambiado, para poder olvidar sus cambios si se quita.</param>
+        public void Record(Action undo, Action redo, string mergeKey = null, object owner = null)
         {
             if (IsApplying || undo == null || redo == null)
             {
@@ -31,7 +32,7 @@ namespace ShellEd
             }
             else
             {
-                undoStack.Add(new HistoryAction { MergeKey = mergeKey, Undo = undo, Redo = redo });
+                undoStack.Add(new HistoryAction { MergeKey = mergeKey, Undo = undo, Redo = redo, Owner = owner });
             }
 
             canMergeLastAction = mergeKey != null;
@@ -51,6 +52,15 @@ namespace ShellEd
         public void BreakMerge()
         {
             canMergeLastAction = false;
+        }
+
+        /// <summary>Olvida los cambios de unas entradas y conserva los de las demás.</summary>
+        public void Forget(Predicate<object> isOwner)
+        {
+            undoStack.RemoveAll(action => action.Owner != null && isOwner(action.Owner));
+            redoStack.RemoveAll(action => action.Owner != null && isOwner(action.Owner));
+            canMergeLastAction = false;
+            OnStateChanged();
         }
 
         public void Clear()
