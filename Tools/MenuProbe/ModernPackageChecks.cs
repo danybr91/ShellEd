@@ -58,6 +58,48 @@ namespace ShellEd.Probe
             Check("Se puede quitar sin tocar los demás", Thumbprints() == Expect(stranger));
         }
 
+        /// <summary>Imita un antivirus: abre cada paquete en cuanto aparece y lo retiene un momento.</summary>
+        private sealed class Scanner : IDisposable
+        {
+            private readonly Thread thread;
+            private volatile bool stopped;
+
+            public Scanner(string folder)
+            {
+                thread = new Thread(() =>
+                {
+                    var seen = new HashSet<string>();
+                    while (!stopped)
+                    {
+                        foreach (string file in Directory.GetFiles(folder, "*.msix", SearchOption.AllDirectories).Where(file => !seen.Contains(file)))
+                        {
+                            try
+                            {
+                                using var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read);
+                                if (!file.Contains(".tmp")) continue;
+                                seen.Add(file);
+                                Count++;
+                                Thread.Sleep(150);
+                            }
+                            catch (IOException)
+                            {
+                                // ShellEd lo está escribiendo.
+                            }
+                        }
+                    }
+                });
+                thread.Start();
+            }
+
+            public int Count { get; private set; }
+
+            public void Dispose()
+            {
+                stopped = true;
+                thread.Join();
+            }
+        }
+
         public static void RunReserve()
         {
             using var folder = new TestFolder();
@@ -99,6 +141,13 @@ namespace ShellEd.Probe
             bytes[60] ^= 1;
             File.WriteAllBytes(altered, bytes);
             Check($"Un paquete alterado se detecta ({Signature(altered).Split(' ')[0]})", Signature(altered).Split(' ')[0] != signature.Split(' ')[0]);
+
+            using (var scanner = new Scanner(storage.Reserves))
+            {
+                bool finished = !Fails(() => new ModernPackageReserve(storage, 12).Create(null, CancellationToken.None).Dispose());
+                Check($"La reserva se completa aunque un antivirus retenga los archivos nuevos ({scanner.Count} retenidos)", finished && scanner.Count > 0);
+            }
+            reserve.DeleteExcept(new[] { certificate.Thumbprint });
 
             using var cancelled = new CancellationTokenSource();
             Check("Al cancelar no queda una reserva a medias", Fails(() => reserve.Create(new Cancel(cancelled), cancelled.Token))

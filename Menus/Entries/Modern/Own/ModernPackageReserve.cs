@@ -48,14 +48,15 @@ namespace ShellEd
                 for (int slot = 1; slot <= count; slot++)
                 {
                     cancellation.ThrowIfCancellationRequested();
-                    ModernPackageBuilder.Build(Path.Combine(unfinished, ModernPackageBuilder.GetPackageName(slot) + ".msix"), slot, version, certificate);
+                    string package = Path.Combine(unfinished, ModernPackageBuilder.GetPackageName(slot) + ".msix");
+                    Retry(() => ModernPackageBuilder.Build(package, slot, version, certificate));
                     progress?.Report((double)slot / count);
                 }
-                Directory.Move(unfinished, folder);
+                Retry(() => Directory.Move(unfinished, folder));
             }
             catch
             {
-                Directory.Delete(unfinished, true);
+                Retry(() => Directory.Delete(unfinished, true));
                 throw;
             }
             return X509CertificateLoader.LoadCertificate(certificate.RawData);
@@ -69,6 +70,23 @@ namespace ShellEd
             foreach (string folder in Directory.GetDirectories(storage.Reserves).Where(folder => !kept.Contains(Path.GetFileName(folder))))
             {
                 Directory.Delete(folder, true);
+            }
+        }
+
+        /// <summary>Repite la operación si otro programa, como un antivirus, está leyendo un archivo recién creado.</summary>
+        private static void Retry(Action action)
+        {
+            for (int attempt = 1; ; attempt++)
+            {
+                try
+                {
+                    action();
+                    return;
+                }
+                catch (Exception error) when (attempt < 20 && error is IOException or UnauthorizedAccessException)
+                {
+                    Thread.Sleep(100);
+                }
             }
         }
 
