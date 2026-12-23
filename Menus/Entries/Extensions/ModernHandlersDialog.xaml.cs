@@ -67,7 +67,7 @@ namespace ShellEd
                 .Select(entry => entry.ClassId).ToHashSet(StringComparer.OrdinalIgnoreCase);
             var visible = handlers.Where(handler => matching.Contains(handler.ClassId)).ToList();
             Registrations.ItemsSource = visible;
-            Status.Text = $"{visible.Count} {(visible.Count == 1 ? "extensión" : "extensiones")}. Los cambios se aplicarán al pulsar «Guardar cambios» en la ventana principal." +
+            Status.Text = $"{visible.Count} {(visible.Count == 1 ? "extensión" : "extensiones")}. Los cambios se aplicarán al pulsar «Guardar todos» en la ventana principal." +
                 (unreadable > 0 ? $" No se pudieron leer {unreadable} manifiestos." : string.Empty);
         }
 
@@ -81,7 +81,7 @@ namespace ShellEd
             }
             catch (Win32Exception error)
             {
-                MessageBox.Show(this, "No se pudo abrir la personalización del menú contextual. " + error.Message,
+                MessageDialog.Show(this, "No se pudo abrir la personalización del menú contextual. " + error.Message,
                     "Menú contextual moderno", MessageBoxButton.OK, MessageBoxImage.Warning);
             }
             finally

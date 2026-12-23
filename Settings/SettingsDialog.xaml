@@ -3,15 +3,15 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Configuración de ShellEd" Width="360" SizeToContent="Height"
         ResizeMode="NoResize" WindowStartupLocation="CenterOwner"
-        FontFamily="Segoe UI" Background="#F3F4F6">
+        FontFamily="Segoe UI" Style="{DynamicResource ThemedWindow}">
     <StackPanel Margin="20">
-        <TextBlock Text="Vista previa" FontSize="17" FontWeight="SemiBold" Foreground="#202124" />
-        <TextBlock Text="Personaliza la información que se muestra en el menú." FontSize="11" Foreground="#68717D" Margin="0,4,0,14" TextWrapping="Wrap" />
+        <TextBlock Text="Vista previa" FontSize="17" FontWeight="SemiBold" Foreground="{DynamicResource Ink}" />
+        <TextBlock Text="Personaliza la información que se muestra en el menú." FontSize="11" Foreground="{DynamicResource Muted}" Margin="0,4,0,14" TextWrapping="Wrap" />
         <CheckBox x:Name="ShowPreviewIconsCheckBox" Content="Mostrar iconos" IsChecked="True" Margin="0,0,0,18" />
         <StackPanel x:Name="ModernMenuSection" Margin="0,0,0,22">
-            <TextBlock Text="Menú moderno" FontSize="17" FontWeight="SemiBold" Foreground="#202124" />
-            <TextBlock x:Name="CertificateStatus" FontSize="11" Foreground="#68717D" Margin="0,4,0,10" TextWrapping="Wrap" />
-            <TextBlock x:Name="SlotUsage" FontSize="11" Foreground="#202124" />
+            <TextBlock Text="Menú moderno" FontSize="17" FontWeight="SemiBold" Foreground="{DynamicResource Ink}" />
+            <TextBlock x:Name="CertificateStatus" FontSize="11" Foreground="{DynamicResource Muted}" Margin="0,4,0,10" TextWrapping="Wrap" />
+            <TextBlock x:Name="SlotUsage" FontSize="11" Foreground="{DynamicResource Ink}" />
             <ProgressBar x:Name="SlotUsageBar" Height="6" Margin="0,4,0,12" AutomationProperties.Name="Huecos usados del menú moderno" />
             <StackPanel Orientation="Horizontal">
                 <Button x:Name="InstallCertificateButton" Click="InstallCertificate_Click" Padding="12,7" Margin="0,0,8,0" />

@@ -7,14 +7,14 @@
         <BooleanToVisibilityConverter x:Key="BooleanToVisibilityConverter" />
     </UserControl.Resources>
 
-    <Border BorderBrush="#C8CCD2" BorderThickness="1" VerticalAlignment="Top" Effect="{StaticResource MenuShadow}">
+    <Border BorderBrush="{DynamicResource FieldLine}" BorderThickness="1" VerticalAlignment="Top" Effect="{StaticResource MenuShadow}">
         <Border.Style>
             <Style TargetType="Border">
-                <Setter Property="Background" Value="White" />
+                <Setter Property="Background" Value="{DynamicResource Surface}" />
                 <Setter Property="Padding" Value="2" />
                 <Style.Triggers>
                     <DataTrigger Binding="{Binding IsModern, RelativeSource={RelativeSource AncestorType={x:Type local:MenuPreviewControl}}}" Value="True">
-                        <Setter Property="Background" Value="#FAFAFA" />
+                        <Setter Property="Background" Value="{DynamicResource ModernSurface}" />
                         <Setter Property="Padding" Value="5" />
                         <Setter Property="CornerRadius" Value="8" />
                     </DataTrigger>
@@ -44,7 +44,7 @@
                     <Setter Property="Cursor" Value="Arrow" />
                     <Style.Triggers>
                         <Trigger Property="IsSelected" Value="True">
-                            <Setter Property="Background" Value="#EAF2FF" />
+                            <Setter Property="Background" Value="{DynamicResource Hover}" />
                         </Trigger>
                         <DataTrigger Binding="{Binding CanEdit}" Value="True">
                             <Setter Property="Cursor" Value="Hand" />
@@ -75,9 +75,9 @@
                                 </Style.Triggers>
                             </Style>
                         </Grid.Style>
-                        <Border x:Name="SeparatorLine" Height="1" Background="#C8CCD2" Margin="7,0" VerticalAlignment="Center" Visibility="Collapsed" />
-                        <Border x:Name="DropLineTop" Height="2" Background="#1F4F82" Margin="4,0" VerticalAlignment="Top" Visibility="Collapsed" />
-                        <Border x:Name="DropLineBottom" Height="2" Background="#1F4F82" Margin="4,0" VerticalAlignment="Bottom" Visibility="Collapsed" />
+                        <Border x:Name="SeparatorLine" Height="1" Background="{DynamicResource FieldLine}" Margin="7,0" VerticalAlignment="Center" Visibility="Collapsed" />
+                        <Border x:Name="DropLineTop" Height="2" Background="{DynamicResource AccentLine}" Margin="4,0" VerticalAlignment="Top" Visibility="Collapsed" />
+                        <Border x:Name="DropLineBottom" Height="2" Background="{DynamicResource AccentLine}" Margin="4,0" VerticalAlignment="Bottom" Visibility="Collapsed" />
                         <ItemsControl x:Name="IconRow" ItemsSource="{Binding Buttons, FallbackValue={x:Null}}" Margin="2,0" Opacity="0.45" Visibility="Collapsed">
                             <ItemsControl.ItemsPanel>
                                 <ItemsPanelTemplate>
@@ -86,27 +86,27 @@
                             </ItemsControl.ItemsPanel>
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
-                                    <TextBlock Text="{Binding Glyph}" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="15" Foreground="#202124"
+                                    <TextBlock Text="{Binding Glyph}" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="15" Foreground="{DynamicResource Ink}"
                                                HorizontalAlignment="Center" VerticalAlignment="Center" AutomationProperties.Name="{Binding Name}" />
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
                         <DockPanel x:Name="MenuRow" LastChildFill="True" Margin="2,0">
                             <TextBlock x:Name="Glyph" Text="{Binding Glyph, FallbackValue={x:Null}}" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="15"
-                                       Foreground="#202124" Width="16" Margin="5,0,9,0" VerticalAlignment="Center" Visibility="Collapsed" />
+                                       Foreground="{DynamicResource Ink}" Width="16" Margin="5,0,9,0" VerticalAlignment="Center" Visibility="Collapsed" />
                             <Image x:Name="EntryIcon" Source="{Binding DisplayIcon}" Width="16" Height="16" Stretch="Uniform" Margin="5,0,9,0" VerticalAlignment="Center"
                                    Visibility="{Binding ShowIcons, RelativeSource={RelativeSource AncestorType={x:Type local:MenuPreviewControl}}, Converter={StaticResource BooleanToVisibilityConverter}}" />
-                            <TextBlock DockPanel.Dock="Right" Text="Oculta" FontSize="10" Margin="4,0" VerticalAlignment="Center"
+                            <TextBlock x:Name="HiddenTag" DockPanel.Dock="Right" Text="Oculta" FontSize="10" Margin="4,0" VerticalAlignment="Center"
                                        Visibility="{Binding VisibilitySetting.IsHidden, FallbackValue=Collapsed, Converter={StaticResource BooleanToVisibilityConverter}}" />
-                            <TextBlock x:Name="ExtendedTag" DockPanel.Dock="Right" Text="Mayús" FontSize="9" Foreground="#624600" Margin="4,0,3,0" VerticalAlignment="Center" Visibility="Collapsed" />
-                            <TextBlock x:Name="EmptyTag" DockPanel.Dock="Right" Text="Vacío" FontSize="9" Foreground="#B42318" Margin="4,0,3,0" VerticalAlignment="Center" Visibility="Collapsed"
+                            <TextBlock x:Name="ExtendedTag" DockPanel.Dock="Right" Text="Mayús" FontSize="9" Foreground="{DynamicResource TagInk}" Margin="4,0,3,0" VerticalAlignment="Center" Visibility="Collapsed" />
+                            <TextBlock x:Name="EmptyTag" DockPanel.Dock="Right" Text="Vacío" FontSize="9" Foreground="{DynamicResource DangerInk}" Margin="4,0,3,0" VerticalAlignment="Center" Visibility="Collapsed"
                                        ToolTip="No sale en el menú de Windows hasta que le añadas un elemento" />
-                            <TextBlock x:Name="PendingMark" DockPanel.Dock="Right" Text="!" FontWeight="Bold" FontSize="11" Foreground="#B54708" Margin="4,0,3,0" VerticalAlignment="Center" Visibility="Collapsed"
+                            <TextBlock x:Name="PendingMark" DockPanel.Dock="Right" Text="!" FontWeight="Bold" FontSize="11" Foreground="{DynamicResource WarningInk}" Margin="4,0,3,0" VerticalAlignment="Center" Visibility="Collapsed"
                                        ToolTip="{Binding PendingNote}" AutomationProperties.Name="{Binding PendingNote}" />
-                            <TextBlock x:Name="Badge" DockPanel.Dock="Right" Text="{Binding Badge}" FontSize="9" Foreground="#624600" Margin="4,0,3,0" VerticalAlignment="Center"
+                            <TextBlock x:Name="Badge" DockPanel.Dock="Right" Text="{Binding Badge}" FontSize="9" Foreground="{DynamicResource TagInk}" Margin="4,0,3,0" VerticalAlignment="Center"
                                        ToolTip="Nombre de esta entrada en la Configuración de Windows: «ShellEd · Menú» y su número" />
-                            <TextBlock DockPanel.Dock="Right" Text="{Binding ShortcutText}" Margin="12,0,7,0" Foreground="#666B73" VerticalAlignment="Center" />
-                            <TextBlock DockPanel.Dock="Right" Text="›" Margin="12,0,7,0" Foreground="#666B73" FontSize="16" VerticalAlignment="Center">
+                            <TextBlock x:Name="Shortcut" DockPanel.Dock="Right" Text="{Binding ShortcutText}" Margin="12,0,7,0" Foreground="{DynamicResource Muted}" VerticalAlignment="Center" />
+                            <TextBlock x:Name="Arrow" DockPanel.Dock="Right" Text="›" Margin="12,0,7,0" Foreground="{DynamicResource Muted}" FontSize="16" VerticalAlignment="Center">
                                 <TextBlock.Style>
                                     <Style TargetType="TextBlock">
                                         <Setter Property="Visibility" Value="Collapsed" />
@@ -121,7 +121,7 @@
                             <TextBlock x:Name="EntryName" Text="{Binding Name}" Padding="2,3" VerticalAlignment="Center" TextTrimming="CharacterEllipsis">
                                 <TextBlock.Style>
                                     <Style TargetType="TextBlock">
-                                        <Setter Property="Foreground" Value="#202124" />
+                                        <Setter Property="Foreground" Value="{DynamicResource Ink}" />
                                     </Style>
                                 </TextBlock.Style>
                             </TextBlock>
@@ -143,11 +143,11 @@
                         </DataTrigger>
                         <DataTrigger Binding="{Binding IsExtended}" Value="True">
                             <Setter TargetName="ExtendedTag" Property="Visibility" Value="Visible" />
-                            <Setter TargetName="RowContainer" Property="Background" Value="#FFD54F" />
+                            <Setter TargetName="RowContainer" Property="Background" Value="{DynamicResource ExtendedFill}" />
                             <Setter TargetName="EntryName" Property="FontStyle" Value="Italic" />
                         </DataTrigger>
                         <DataTrigger Binding="{Binding VisibilitySetting.IsExtended}" Value="True">
-                            <Setter TargetName="RowContainer" Property="Background" Value="#FFD54F" />
+                            <Setter TargetName="RowContainer" Property="Background" Value="{DynamicResource ExtendedFill}" />
                             <Setter TargetName="ExtendedTag" Property="Visibility" Value="Visible" />
                             <Setter TargetName="EntryName" Property="FontStyle" Value="Italic" />
                         </DataTrigger>
@@ -203,7 +203,7 @@
                         </MultiDataTrigger>
                         <DataTrigger Binding="{Binding IsSubmenuOpen}" Value="True">
                             <Setter TargetName="MenuRow" Property="Opacity" Value="1" />
-                            <Setter TargetName="RowContainer" Property="Background" Value="#DCE6F2" />
+                            <Setter TargetName="RowContainer" Property="Background" Value="{DynamicResource Pressed}" />
                         </DataTrigger>
                         <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType={x:Type ListBoxItem}}}" Value="True">
                             <Setter TargetName="MenuRow" Property="Opacity" Value="1" />
@@ -213,12 +213,15 @@
                             <Setter TargetName="EmptyTag" Property="Foreground" Value="{DynamicResource {x:Static SystemColors.HighlightTextBrushKey}}" />
                             <Setter TargetName="PendingMark" Property="Foreground" Value="{DynamicResource {x:Static SystemColors.HighlightTextBrushKey}}" />
                             <Setter TargetName="Badge" Property="Foreground" Value="{DynamicResource {x:Static SystemColors.HighlightTextBrushKey}}" />
+                            <Setter TargetName="Shortcut" Property="Foreground" Value="{DynamicResource {x:Static SystemColors.HighlightTextBrushKey}}" />
+                            <Setter TargetName="Arrow" Property="Foreground" Value="{DynamicResource {x:Static SystemColors.HighlightTextBrushKey}}" />
+                            <Setter TargetName="HiddenTag" Property="Foreground" Value="{DynamicResource {x:Static SystemColors.HighlightTextBrushKey}}" />
                         </DataTrigger>
                     </DataTemplate.Triggers>
                 </DataTemplate>
             </ListBox.ItemTemplate>
         </ListBox>
-            <TextBlock Text="{Binding EmptyText, RelativeSource={RelativeSource AncestorType={x:Type local:MenuPreviewControl}}}" TextWrapping="Wrap" Foreground="#596579" Margin="12,8" IsHitTestVisible="False">
+            <TextBlock Text="{Binding EmptyText, RelativeSource={RelativeSource AncestorType={x:Type local:MenuPreviewControl}}}" TextWrapping="Wrap" Foreground="{DynamicResource Muted}" Margin="12,8" IsHitTestVisible="False">
                 <TextBlock.Style>
                     <Style TargetType="TextBlock">
                         <Setter Property="Visibility" Value="Collapsed" />

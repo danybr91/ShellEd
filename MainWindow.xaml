@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:local="clr-namespace:ShellEd"
         Icon="Assets/ShellEd.ico" Title="ShellEd · Menú contextual" Width="800" Height="800"
-        MinHeight="600" MinWidth="1000" ResizeMode="CanResize" Background="#F3F4F6"
+        MinHeight="600" MinWidth="1000" ResizeMode="CanResize" Style="{DynamicResource ThemedWindow}"
         FontFamily="Segoe UI" WindowStartupLocation="CenterScreen" PreviewKeyDown="MainWindow_PreviewKeyDown"
 
         Loaded="MainWindow_Loaded" Closing="MainWindow_Closing" Closed="MainWindow_Closed">
@@ -12,26 +12,19 @@
         <ResourceDictionary.MergedDictionaries>
             <ResourceDictionary Source="Styles/ButtonStyles.xaml" />
         </ResourceDictionary.MergedDictionaries>
-        <SolidColorBrush x:Key="Ink" Color="#202124" />
-        <SolidColorBrush x:Key="Muted" Color="#68717D" />
-        <SolidColorBrush x:Key="Line" Color="#D9DDE3" />
         <DropShadowEffect x:Key="MenuShadow" BlurRadius="8" ShadowDepth="1" Opacity="0.16" Color="#000000" />
         <BooleanToVisibilityConverter x:Key="BooleanToVisibilityConverter" />
-        <Style TargetType="Button">
+        <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
             <Setter Property="Padding" Value="10,7" />
             <Setter Property="Margin" Value="0,0,6,0" />
-            <Setter Property="Background" Value="White" />
-            <Setter Property="BorderBrush" Value="#CDD2D9" />
-            <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="Foreground" Value="#202124" />
             <Setter Property="Cursor" Value="Hand" />
         </Style>
         <Style x:Key="ModeSelectorRadio" TargetType="RadioButton">
             <Setter Property="Padding" Value="12,7" />
-            <Setter Property="Background" Value="White" />
-            <Setter Property="BorderBrush" Value="{StaticResource Line}" />
+            <Setter Property="Background" Value="{DynamicResource Surface}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource Line}" />
             <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="Foreground" Value="{StaticResource Ink}" />
+            <Setter Property="Foreground" Value="{DynamicResource Ink}" />
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="HorizontalContentAlignment" Value="Center" />
             <Setter Property="Template">
@@ -45,14 +38,14 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="ButtonBorder" Property="Background" Value="#EAF2FF" />
+                                <Setter TargetName="ButtonBorder" Property="Background" Value="{DynamicResource Hover}" />
                             </Trigger>
                             <MultiTrigger>
                                 <MultiTrigger.Conditions>
                                     <Condition Property="IsMouseOver" Value="True" />
                                     <Condition Property="IsChecked" Value="True" />
                                 </MultiTrigger.Conditions>
-                                <Setter TargetName="ButtonBorder" Property="Background" Value="#193F68" />
+                                <Setter TargetName="ButtonBorder" Property="Background" Value="{DynamicResource AccentHover}" />
                             </MultiTrigger>
                             <Trigger Property="IsEnabled" Value="False">
                                 <Setter Property="Opacity" Value="0.5" />
@@ -63,9 +56,9 @@
             </Setter>
             <Style.Triggers>
                 <Trigger Property="IsChecked" Value="True">
-                    <Setter Property="Background" Value="#1F4F82" />
-                    <Setter Property="BorderBrush" Value="#1F4F82" />
-                    <Setter Property="Foreground" Value="White" />
+                    <Setter Property="Background" Value="{DynamicResource Accent}" />
+                    <Setter Property="BorderBrush" Value="{DynamicResource Accent}" />
+                    <Setter Property="Foreground" Value="{DynamicResource AccentInk}" />
                 </Trigger>
             </Style.Triggers>
         </Style>
@@ -77,7 +70,7 @@
             <Setter Property="BorderThickness" Value="0" />
             <Style.Triggers>
                 <Trigger Property="IsSelected" Value="True">
-                    <Setter Property="Background" Value="#EAF2FF" />
+                    <Setter Property="Background" Value="{DynamicResource Hover}" />
                 </Trigger>
             </Style.Triggers>
         </Style>
@@ -97,8 +90,8 @@
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
                 <StackPanel VerticalAlignment="Center">
-                    <TextBlock Text="ShellEd" FontSize="24" FontWeight="SemiBold" Foreground="{StaticResource Ink}" />
-                    <TextBlock Text="Edita el menú contextual de Windows." Margin="0,3,0,0" Foreground="{StaticResource Muted}" FontSize="13" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Text="ShellEd" FontSize="24" FontWeight="SemiBold" Foreground="{DynamicResource Ink}" />
+                    <TextBlock Text="Edita el menú contextual de Windows." Margin="0,3,0,0" Foreground="{DynamicResource Muted}" FontSize="13" TextTrimming="CharacterEllipsis" />
                 </StackPanel>
                 <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="32,0,0,0">
                     <Button Click="RunAsAdministrator_Click" IsEnabled="{Binding CanRequestElevation}"
@@ -109,11 +102,11 @@
                                 <TextBlock.Style>
                                     <Style TargetType="TextBlock">
                                         <Setter Property="Text" Value="&#xE72E;" />
-                                        <Setter Property="Foreground" Value="{StaticResource Ink}" />
+                                        <Setter Property="Foreground" Value="{DynamicResource Ink}" />
                                         <Style.Triggers>
                                             <DataTrigger Binding="{Binding CanRequestElevation}" Value="False">
                                                 <Setter Property="Text" Value="&#xE785;" />
-                                                <Setter Property="Foreground" Value="#B54708" />
+                                                <Setter Property="Foreground" Value="{DynamicResource WarningInk}" />
                                             </DataTrigger>
                                         </Style.Triggers>
                                     </Style>
@@ -150,7 +143,7 @@
                         <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
-                    <TextBlock Text="Vista previa" FontSize="15" FontWeight="SemiBold" Foreground="{StaticResource Ink}"
+                    <TextBlock Text="Vista previa" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource Ink}"
                                VerticalAlignment="Center" ToolTip="{Binding PreviewHeading}" />
                     <StackPanel Grid.Column="1" Orientation="Horizontal" Margin="0,0,6,0">
                         <RadioButton GroupName="MenuPresentation"
@@ -164,9 +157,9 @@
                                                 <Condition Binding="{Binding IsClassicMenu}" Value="True" />
                                                 <Condition Binding="{Binding ShowExtendedEntries}" Value="True" />
                                             </MultiDataTrigger.Conditions>
-                                            <Setter Property="Background" Value="#FFD54F" />
-                                            <Setter Property="BorderBrush" Value="#C28B00" />
-                                            <Setter Property="Foreground" Value="#392900" />
+                                            <Setter Property="Background" Value="{DynamicResource ExtendedFill}" />
+                                            <Setter Property="BorderBrush" Value="{DynamicResource ExtendedLine}" />
+                                            <Setter Property="Foreground" Value="{DynamicResource ExtendedInk}" />
                                         </MultiDataTrigger>
                                     </Style.Triggers>
                                 </Style>
@@ -215,18 +208,18 @@
                             Content="{Binding ChangeWindowsMenuText}"
                             ToolTip="Cambia el menú contextual de Windows para tu usuario"
                             Visibility="{Binding CanChangeWindowsMenu, Converter={StaticResource BooleanToVisibilityConverter}}" />
-                    <Border Background="#E6F4EA" BorderBrush="#8CC9A1" BorderThickness="1" Padding="12,0"
+                    <Border Background="{DynamicResource OkFill}" BorderBrush="{DynamicResource OkLine}" BorderThickness="1" Padding="12,0"
                             Visibility="{Binding ShowsWindowsMenu, Converter={StaticResource BooleanToVisibilityConverter}}">
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
-                            <TextBlock Text="&#xE930;" FontFamily="Segoe MDL2 Assets" FontSize="14" Foreground="#146C36"
+                            <TextBlock Text="&#xE930;" FontFamily="Segoe MDL2 Assets" FontSize="14" Foreground="{DynamicResource OkText}"
                                        VerticalAlignment="Center" Margin="0,0,6,0" />
-                            <TextBlock Text="Windows usa este menú" Foreground="#146C36" VerticalAlignment="Center" />
+                            <TextBlock Text="Windows usa este menú" Foreground="{DynamicResource OkText}" VerticalAlignment="Center" />
                         </StackPanel>
                     </Border>
                 </Grid>
                 <Grid Grid.Row="1">
                     <DockPanel LastChildFill="True">
-                        <TextBlock DockPanel.Dock="Bottom" FontSize="11" Foreground="{StaticResource Muted}" Margin="2,8,2,0" TextWrapping="Wrap"
+                        <TextBlock DockPanel.Dock="Bottom" FontSize="11" Foreground="{DynamicResource Muted}" Margin="2,8,2,0" TextWrapping="Wrap"
                                    Text="{Binding ModernPreviewNote}"
                                    Visibility="{Binding IsModernMenu, Converter={StaticResource BooleanToVisibilityConverter}}" />
                         <local:MenuCascadeControl x:Name="PreviewMenuControl"
@@ -241,11 +234,11 @@
                                                   EntryActivated="PreviewMenuControl_EntryActivated"
                                                   MoveRequested="PreviewMenuControl_MoveRequested" />
                     </DockPanel>
-                    <Border Background="#EFFFFFFF" Panel.ZIndex="1"
+                    <Border Background="{DynamicResource LoadingSurface}" Panel.ZIndex="1"
                             Visibility="{Binding IsPreviewLoading, Converter={StaticResource BooleanToVisibilityConverter}}">
                         <StackPanel Width="180" HorizontalAlignment="Center" VerticalAlignment="Center">
                             <TextBlock Text="Cargando vista previa…" FontSize="12" FontWeight="SemiBold"
-                                       Foreground="{StaticResource Muted}" HorizontalAlignment="Center" />
+                                       Foreground="{DynamicResource Muted}" HorizontalAlignment="Center" />
                             <ProgressBar Height="4" Margin="0,10,0,0" IsIndeterminate="True" />
                         </StackPanel>
                     </Border>
@@ -339,7 +332,7 @@
                                 <TextBlock Text="Volver" />
                             </StackPanel>
                         </Button>
-                        <TextBlock Text="{Binding Breadcrumb}" VerticalAlignment="Center" Foreground="{StaticResource Muted}"
+                        <TextBlock Text="{Binding Breadcrumb}" VerticalAlignment="Center" Foreground="{DynamicResource Muted}"
                                    TextTrimming="CharacterEllipsis" />
                     </DockPanel>
                     <Grid x:Name="FilePreviewSelector"
@@ -355,12 +348,12 @@
                         <RadioButton x:Name="ExtensionFileContextRadio" Grid.Column="1" Content="Extensión" GroupName="FilePreviewKind"
                                      Click="FilePreviewKind_Click" Style="{StaticResource ModeSelectorRadio}"
                                      AutomationProperties.Name="Menú de una extensión de archivo" />
-                        <Border Grid.Column="2" BorderBrush="#CDD2D9" BorderThickness="1" Background="White">
+                        <Border Grid.Column="2" BorderBrush="{DynamicResource FieldLine}" BorderThickness="1" Background="{DynamicResource Surface}">
                             <DockPanel LastChildFill="True">
                                 <Button DockPanel.Dock="Right" Click="ChoosePreviewFile_Click" Width="34" Padding="6,0"
                                         Margin="0" Background="Transparent" BorderThickness="0"
                                         ToolTip="{Binding PreviewFilePath}" AutomationProperties.Name="Elegir archivo de muestra">
-                                    <TextBlock Text="&#xE8B7;" FontFamily="Segoe MDL2 Assets" FontSize="16" VerticalAlignment="Center" Foreground="#505761" />
+                                    <TextBlock Text="&#xE8B7;" FontFamily="Segoe MDL2 Assets" FontSize="16" VerticalAlignment="Center" Foreground="{DynamicResource SoftInk}" />
                                 </Button>
                                 <TextBox x:Name="PreviewExtensionBox" Text="{Binding PreviewExtension, UpdateSourceTrigger=PropertyChanged}"
                                          IsEnabled="{Binding IsExtensionFilePreview}" VerticalContentAlignment="Center"
@@ -385,12 +378,12 @@
                         <RadioButton x:Name="BackgroundContextRadio" Grid.Column="1" Tag="Background" GroupName="FolderPreviewKind"
                                      Click="ContextMode_Click" Style="{StaticResource ModeSelectorRadio}"
                                      AutomationProperties.Name="Menú del fondo de carpeta" Content="Fondo" />
-                        <Border Grid.Column="2" BorderBrush="#CDD2D9" BorderThickness="1" Background="White">
+                        <Border Grid.Column="2" BorderBrush="{DynamicResource FieldLine}" BorderThickness="1" Background="{DynamicResource Surface}">
                             <DockPanel LastChildFill="True">
                                 <Button DockPanel.Dock="Right" Click="ChoosePreviewFolder_Click" Width="34" Padding="6,0"
                                         Margin="0" Background="Transparent" BorderThickness="0"
                                         ToolTip="{Binding PreviewFolderPath}" AutomationProperties.Name="Elegir carpeta para la vista previa">
-                                    <TextBlock Text="&#xE8B7;" FontFamily="Segoe MDL2 Assets" FontSize="16" VerticalAlignment="Center" Foreground="#505761" />
+                                    <TextBlock Text="&#xE8B7;" FontFamily="Segoe MDL2 Assets" FontSize="16" VerticalAlignment="Center" Foreground="{DynamicResource SoftInk}" />
                                 </Button>
                                 <TextBox Text="{Binding PreviewFolderName, Mode=OneWay}" IsReadOnly="True"
                                          VerticalContentAlignment="Center" Padding="6,3" Margin="0" FontSize="12"
@@ -402,15 +395,15 @@
                     </Grid>
                 </Grid>
 
-                        <Border Height="1" Background="{StaticResource Line}" Margin="0,0,0,8" />
+                        <Border Height="1" Background="{DynamicResource Line}" Margin="0,0,0,8" />
                     </StackPanel>
 
                     <StackPanel DockPanel.Dock="Bottom">
-                        <TextBlock Text="{Binding StatusText}" FontSize="10" Foreground="{StaticResource Muted}"
+                        <TextBlock Text="{Binding StatusText}" FontSize="10" Foreground="{DynamicResource Muted}"
                                    Margin="0,4,0,0" TextWrapping="Wrap" />
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" Margin="0,4,0,2"
                                     Visibility="{Binding CanEditSelection, Converter={StaticResource BooleanToVisibilityConverter}}">
-                            <Button Click="Remove_Click" Style="{StaticResource AccentButton}" Background="#B42318"
+                            <Button Click="Remove_Click" Style="{StaticResource AccentButton}" Background="{DynamicResource DangerFill}"
                                     Padding="6,0" FontSize="10" Margin="0,0,4,0"
                                     Height="34"
                                     ToolTip="Quitar entrada" AutomationProperties.Name="Quitar">
@@ -494,7 +487,7 @@
                                 </Style.Triggers>
                             </Style>
                         </StackPanel.Style>
-                        <TextBlock Text="{Binding SelectionDescription}" FontSize="12" Foreground="{StaticResource Muted}"
+                        <TextBlock Text="{Binding SelectionDescription}" FontSize="12" Foreground="{DynamicResource Muted}"
                                    TextWrapping="Wrap" TextAlignment="Center" />
                         <local:ModernPlacementEditor ButtonBase.Click="Placement_Click" MaxWidth="350" Margin="0,20,0,0"
                                         Visibility="{Binding ShowsPlacement, Converter={StaticResource BooleanToVisibilityConverter}}" />
@@ -559,18 +552,18 @@
                         </ScrollViewer.Style>
                         <Grid MinHeight="{Binding ActualHeight, ElementName=FormArea}">
                             <StackPanel HorizontalAlignment="Stretch" VerticalAlignment="Top">
-                        <TextBlock Text="{Binding SelectedEntryScope}" FontSize="11" Foreground="{StaticResource Muted}" Margin="0,0,0,10" />
-                        <TextBlock Text="Nombre visible" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource Ink}" />
+                        <TextBlock Text="{Binding SelectedEntryScope}" FontSize="11" Foreground="{DynamicResource Muted}" Margin="0,0,0,10" />
+                        <TextBlock Text="Nombre visible" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource Ink}" />
                         <TextBox Text="{Binding SelectedEntry.Name, UpdateSourceTrigger=PropertyChanged}" Margin="0,4,0,12" Padding="8,6"
                                  LostKeyboardFocus="EditorTextBox_LostKeyboardFocus" />
 
                         <local:ModernPlacementEditor ButtonBase.Click="Placement_Click" Margin="0,0,0,12"
                                         Visibility="{Binding ShowsPlacement, Converter={StaticResource BooleanToVisibilityConverter}}" />
                         <StackPanel Orientation="Horizontal" Visibility="{Binding IsClassicMenu, Converter={StaticResource BooleanToVisibilityConverter}}">
-                            <TextBlock Text="Visibilidad" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource Ink}" />
-                            <TextBlock Text=" (Mayús para alternar " FontSize="12" Foreground="{StaticResource Muted}" />
-                            <TextBlock Text="⇧" FontSize="13" Foreground="{StaticResource Muted}" />
-                            <TextBlock Text=")" FontSize="12" Foreground="{StaticResource Muted}" />
+                            <TextBlock Text="Visibilidad" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource Ink}" />
+                            <TextBlock Text=" (Mayús para alternar " FontSize="12" Foreground="{DynamicResource Muted}" />
+                            <TextBlock Text="⇧" FontSize="13" Foreground="{DynamicResource Muted}" />
+                            <TextBlock Text=")" FontSize="12" Foreground="{DynamicResource Muted}" />
                         </StackPanel>
                         <UniformGrid Columns="2" Margin="0,4,0,12" Visibility="{Binding IsClassicMenu, Converter={StaticResource BooleanToVisibilityConverter}}">
                             <RadioButton x:Name="NormalEntryRadio" Content="Normal" Tag="Normal"
@@ -593,15 +586,15 @@
                                     </Style.Triggers>
                                 </Style>
                             </StackPanel.Style>
-                            <TextBlock Text="Ejecutable" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource Ink}"
+                            <TextBlock Text="Ejecutable" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource Ink}"
                                        VerticalAlignment="Center" />
                             <DockPanel LastChildFill="True" Margin="0,4,0,10">
-                                <Border BorderBrush="{StaticResource Line}" BorderThickness="1" Background="White">
+                                <Border BorderBrush="{DynamicResource Line}" BorderThickness="1" Background="{DynamicResource Surface}">
                                     <DockPanel LastChildFill="True">
                                         <Button DockPanel.Dock="Right" Click="BrowseExecutable_Click" Width="34" Padding="6,0"
                                                 Margin="0" Background="Transparent" BorderThickness="0"
                                                 ToolTip="Seleccionar ejecutable" AutomationProperties.Name="Examinar ejecutable">
-                                            <TextBlock Text="&#xE8B7;" FontFamily="Segoe MDL2 Assets" FontSize="16" VerticalAlignment="Center" Foreground="#505761" />
+                                            <TextBlock Text="&#xE8B7;" FontFamily="Segoe MDL2 Assets" FontSize="16" VerticalAlignment="Center" Foreground="{DynamicResource SoftInk}" />
                                         </Button>
                                         <local:CommandSyntaxTextBox Text="{Binding SelectedEntry.Executable, UpdateSourceTrigger=PropertyChanged}"
                                                                     ExecutableText="{Binding SelectedEntry.Executable}"
@@ -612,7 +605,7 @@
                                     </DockPanel>
                                 </Border>
                             </DockPanel>
-                            <TextBlock Text="Parámetros" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource Ink}" />
+                            <TextBlock Text="Parámetros" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource Ink}" />
                             <DockPanel LastChildFill="True" Margin="0,4,0,3">
                                 <Button DockPanel.Dock="Right" Content="Ver ejemplo" Click="PreviewCommand_Click" Margin="8,0,0,0" Padding="10,6"
                                         ToolTip="Mostrar el comando generado sin ejecutarlo"
@@ -620,58 +613,58 @@
                                 <local:CommandSyntaxTextBox Text="{Binding SelectedEntry.Parameters, UpdateSourceTrigger=PropertyChanged}"
                                                             ExecutableText="{Binding SelectedEntry.Executable}"
                                                             ParametersText="{Binding SelectedEntry.Parameters}"
-                                                            Field="Parameters" Padding="8,6" BorderBrush="{StaticResource Line}"
+                                                            Field="Parameters" Padding="8,6" BorderBrush="{DynamicResource Line}"
                                                             LostKeyboardFocus="EditorTextBox_LostKeyboardFocus" />
                             </DockPanel>
                             <WrapPanel Margin="0,4,0,10">
                                 <StackPanel Orientation="Horizontal" Margin="0,0,12,3">
-                                    <Border Width="11" Height="11" Background="#FFE8C2" BorderBrush="#E5C78F" BorderThickness="1" Margin="0,0,5,0" />
-                                    <TextBlock Text="Ejecutable" FontSize="10" Foreground="{StaticResource Muted}" />
+                                    <Border Width="11" Height="11" Background="{DynamicResource SyntaxExecutable}" BorderBrush="{DynamicResource SyntaxExecutableLine}" BorderThickness="1" Margin="0,0,5,0" />
+                                    <TextBlock Text="Ejecutable" FontSize="10" Foreground="{DynamicResource Muted}" />
                                 </StackPanel>
                                 <StackPanel Orientation="Horizontal" Margin="0,0,12,3">
-                                    <Border Width="11" Height="11" Background="#DCEBFA" BorderBrush="#B7CEE5" BorderThickness="1" Margin="0,0,5,0" />
-                                    <TextBlock Text="Parámetro sin comillas" FontSize="10" Foreground="{StaticResource Muted}" />
+                                    <Border Width="11" Height="11" Background="{DynamicResource SyntaxParameter}" BorderBrush="{DynamicResource SyntaxParameterLine}" BorderThickness="1" Margin="0,0,5,0" />
+                                    <TextBlock Text="Parámetro sin comillas" FontSize="10" Foreground="{DynamicResource Muted}" />
                                 </StackPanel>
                                 <StackPanel Orientation="Horizontal" Margin="0,0,12,3">
-                                    <Border Width="11" Height="11" Background="#DDF3E8" BorderBrush="#B9DCC9" BorderThickness="1" Margin="0,0,5,0" />
-                                    <TextBlock Text="Parámetro entre comillas" FontSize="10" Foreground="{StaticResource Muted}" />
+                                    <Border Width="11" Height="11" Background="{DynamicResource SyntaxQuoted}" BorderBrush="{DynamicResource SyntaxQuotedLine}" BorderThickness="1" Margin="0,0,5,0" />
+                                    <TextBlock Text="Parámetro entre comillas" FontSize="10" Foreground="{DynamicResource Muted}" />
                                 </StackPanel>
                                 <StackPanel Orientation="Horizontal" Margin="0,0,12,3">
-                                    <Border Width="11" Height="11" Background="#F4CCCC" BorderBrush="#E1AAAA" BorderThickness="1" Margin="0,0,5,0" />
-                                    <TextBlock Text="Comilla sin cierre" FontSize="10" Foreground="{StaticResource Muted}" />
+                                    <Border Width="11" Height="11" Background="{DynamicResource SyntaxUnclosed}" BorderBrush="{DynamicResource SyntaxUnclosedLine}" BorderThickness="1" Margin="0,0,5,0" />
+                                    <TextBlock Text="Comilla sin cierre" FontSize="10" Foreground="{DynamicResource Muted}" />
                                 </StackPanel>
                             </WrapPanel>
-                            <Border x:Name="CommandValidationPanel" Background="#FFF7E6" BorderBrush="#F0B55A"
+                            <Border x:Name="CommandValidationPanel" Background="{DynamicResource WarningFill}" BorderBrush="{DynamicResource WarningLine}"
                                     BorderThickness="1" CornerRadius="5" Padding="7" Margin="0,6,0,4"
                                     Visibility="Collapsed">
                                 <DockPanel LastChildFill="True">
                                     <Border DockPanel.Dock="Left" Width="18" Height="18" CornerRadius="9"
-                                            x:Name="CommandValidationIcon" Background="#B54708" Margin="0,0,7,0">
-                                        <TextBlock x:Name="CommandValidationSymbol" Text="!" Foreground="White" FontWeight="Bold"
+                                            x:Name="CommandValidationIcon" Background="{DynamicResource WarningBadge}" Margin="0,0,7,0">
+                                        <TextBlock x:Name="CommandValidationSymbol" Text="!" Foreground="{DynamicResource AccentInk}" FontWeight="Bold"
                                                    HorizontalAlignment="Center" VerticalAlignment="Center" />
                                     </Border>
-                                    <TextBlock x:Name="CommandValidationText" FontSize="11" Foreground="#7A2E0E"
+                                    <TextBlock x:Name="CommandValidationText" FontSize="11" Foreground="{DynamicResource WarningText}"
                                                TextWrapping="Wrap" VerticalAlignment="Center" />
                                 </DockPanel>
                             </Border>
-                            <TextBlock Text="Ruta con espacios: escríbela entre comillas, p. ej. &quot;C:\Program Files\App\app.exe&quot;. Parámetro de archivo: &quot;%v&quot; o &quot;%1&quot;." FontSize="10" Foreground="{StaticResource Muted}" Margin="0,0,0,4" TextWrapping="Wrap" />
+                            <TextBlock Text="Ruta con espacios: escríbela entre comillas, p. ej. &quot;C:\Program Files\App\app.exe&quot;. Parámetro de archivo: &quot;%v&quot; o &quot;%1&quot;." FontSize="10" Foreground="{DynamicResource Muted}" Margin="0,0,0,4" TextWrapping="Wrap" />
                         </StackPanel>
 
-                        <TextBlock Text="Icono (opcional)" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource Ink}" />
+                        <TextBlock Text="Icono (opcional)" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource Ink}" />
                         <DockPanel LastChildFill="True" Margin="0,4,0,12">
                             <Button DockPanel.Dock="Right" Content="Limpiar" Click="ClearIcon_Click" Margin="8,0,0,0" Padding="10,6"
                                     ToolTip="Quitar la ruta del icono" AutomationProperties.Name="Limpiar icono" />
                             <Border DockPanel.Dock="Left" Width="32" Height="32" Margin="0,0,8,0" Padding="3"
-                                    Background="White" BorderBrush="{StaticResource Line}" BorderThickness="1" VerticalAlignment="Center"
+                                    Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Line}" BorderThickness="1" VerticalAlignment="Center"
                                     ToolTip="Vista previa del icono">
                                 <Image Source="{Binding SelectedEntry.DisplayIcon}" Stretch="Uniform" />
                             </Border>
-                            <Border BorderBrush="{StaticResource Line}" BorderThickness="1" Background="White">
+                            <Border BorderBrush="{DynamicResource Line}" BorderThickness="1" Background="{DynamicResource Surface}">
                                 <DockPanel LastChildFill="True">
                                     <Button DockPanel.Dock="Right" Click="BrowseIcon_Click" Width="34" Padding="6,0"
                                             Margin="0" Background="Transparent" BorderThickness="0"
                                             ToolTip="Seleccionar icono" AutomationProperties.Name="Examinar icono">
-                                        <TextBlock Text="&#xE8B7;" FontFamily="Segoe MDL2 Assets" FontSize="16" VerticalAlignment="Center" Foreground="#505761" />
+                                        <TextBlock Text="&#xE8B7;" FontFamily="Segoe MDL2 Assets" FontSize="16" VerticalAlignment="Center" Foreground="{DynamicResource SoftInk}" />
                                     </Button>
                                     <TextBox Text="{Binding SelectedEntry.Icon, UpdateSourceTrigger=PropertyChanged}"
                                              Padding="8,6" BorderThickness="0" Background="Transparent"

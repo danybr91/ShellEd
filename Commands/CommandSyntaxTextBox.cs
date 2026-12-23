@@ -9,12 +9,6 @@ namespace ShellEd
     /// <summary>Edita un campo del comando y resalta sus partes según los valores visibles.</summary>
     public sealed class CommandSyntaxTextBox : RichTextBox
     {
-        private static readonly Brush ExecutableBackground = CreateBrush(255, 232, 194);
-        private static readonly Brush ParameterBackground = CreateBrush(220, 235, 250);
-        private static readonly Brush QuotedParameterBackground = CreateBrush(221, 243, 232);
-        private static readonly Brush UnclosedQuoteBackground = CreateBrush(244, 204, 204);
-        private static readonly Brush TextForeground = CreateBrush(52, 58, 64);
-
         private bool isUpdatingDocument;
         private bool isApplyingSyntax;
 
@@ -40,6 +34,14 @@ namespace ShellEd
             Document = new FlowDocument(new Paragraph());
             Document.PagePadding = new Thickness(0);
             LostKeyboardFocus += (sender, args) => ApplySyntaxHighlighting();
+            // Los colores se escriben en el texto y hay que renovarlos si cambia el tema.
+            Loaded += (sender, args) =>
+            {
+                AppTheme.Changed -= ApplySyntaxHighlighting;
+                AppTheme.Changed += ApplySyntaxHighlighting;
+                ApplySyntaxHighlighting();
+            };
+            Unloaded += (sender, args) => AppTheme.Changed -= ApplySyntaxHighlighting;
         }
 
         /// <summary>Texto editable del campo, enlazable en ambos sentidos.</summary>
@@ -70,26 +72,25 @@ namespace ShellEd
             set { SetValue(FieldProperty, value); }
         }
 
-        internal static Brush GetSegmentBackground(CommandPreviewSegmentKind kind)
+        /// <summary>Nombre del color de fondo de una parte, o null si no lleva.</summary>
+        internal static string GetSegmentColor(CommandPreviewSegmentKind kind)
         {
             switch (kind)
             {
                 case CommandPreviewSegmentKind.Executable:
-                    return ExecutableBackground;
+                    return "SyntaxExecutable";
                 case CommandPreviewSegmentKind.QuotedParameter:
-                    return QuotedParameterBackground;
-                case CommandPreviewSegmentKind.UnquotedWildcard:
-                    return ParameterBackground;
+                    return "SyntaxQuoted";
                 case CommandPreviewSegmentKind.UnclosedQuote:
-                    return UnclosedQuoteBackground;
+                    return "SyntaxUnclosed";
                 case CommandPreviewSegmentKind.ParameterDelimiter:
-                    return Brushes.Transparent;
+                    return null;
                 default:
-                    return ParameterBackground;
+                    return "SyntaxParameter";
             }
         }
 
-        internal static Brush GetSegmentBackground(CommandPreviewLine line, int index)
+        internal static string GetSegmentColor(CommandPreviewLine line, int index)
         {
             CommandPreviewSegment segment = line.Segments[index];
             if (segment.Kind == CommandPreviewSegmentKind.Quote)
@@ -100,17 +101,17 @@ namespace ShellEd
                     if (nextKind == CommandPreviewSegmentKind.Executable
                         || nextKind == CommandPreviewSegmentKind.QuotedParameter)
                     {
-                        return GetSegmentBackground(nextKind);
+                        return GetSegmentColor(nextKind);
                     }
                 }
 
                 if (index > 0)
                 {
-                    return GetSegmentBackground(line.Segments[index - 1].Kind);
+                    return GetSegmentColor(line.Segments[index - 1].Kind);
                 }
             }
 
-            return GetSegmentBackground(segment.Kind);
+            return GetSegmentColor(segment.Kind);
         }
 
         protected override void OnTextChanged(TextChangedEventArgs e)
@@ -192,7 +193,7 @@ namespace ShellEd
             {
                 TextRange allText = new TextRange(Document.ContentStart, Document.ContentEnd);
                 allText.ApplyPropertyValue(TextElement.BackgroundProperty, Brushes.Transparent);
-                allText.ApplyPropertyValue(TextElement.ForegroundProperty, TextForeground);
+                allText.ApplyPropertyValue(TextElement.ForegroundProperty, AppTheme.GetBrush("Ink"));
 
                 string executable = Field == CommandSyntaxField.Executable ? Text ?? String.Empty : ExecutableText ?? String.Empty;
                 string parameters = Field == CommandSyntaxField.Parameters ? Text ?? String.Empty : ParametersText ?? String.Empty;
@@ -215,7 +216,7 @@ namespace ShellEd
                     if (highlightStart < highlightEnd)
                     {
                         ApplyBackground(highlightStart - fieldStart, highlightEnd - fieldStart,
-                            GetSegmentBackground(line, index));
+                            GetSegmentColor(line, index) is { } color ? AppTheme.GetBrush(color) : Brushes.Transparent);
                     }
 
                     segmentStart = segmentEnd;
@@ -302,13 +303,6 @@ namespace ShellEd
             }
 
             return text.Length;
-        }
-
-        private static Brush CreateBrush(byte red, byte green, byte blue)
-        {
-            SolidColorBrush brush = new SolidColorBrush(Color.FromRgb(red, green, blue));
-            brush.Freeze();
-            return brush;
         }
     }
 

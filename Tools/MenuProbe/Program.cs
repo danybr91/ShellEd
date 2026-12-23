@@ -20,6 +20,7 @@ namespace ShellEd.Probe
             ["pendientes-moderno"] = PendingChecks.RunModern,
             ["flotantes"] = CascadeChecks.Run,
             ["copiar"] = CopyChecks.Run,
+            ["tema"] = ThemeChecks.Run,
             ["catalogo"] = CatalogChecks.Run,
             ["certificado"] = ModernPackageChecks.RunCertificate,
             ["reserva"] = ModernPackageChecks.RunReserve,
@@ -41,6 +42,7 @@ namespace ShellEd.Probe
         {
             Console.OutputEncoding = System.Text.Encoding.UTF8;
             _ = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+            AppTheme.Initialize();
             SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext());
             foreach (string name in args.Length > 0 ? args : Groups.Keys.ToArray())
             {

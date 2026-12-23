@@ -272,7 +272,7 @@ namespace ShellEd
             MessageBoxResult result;
             try
             {
-                result = MessageBox.Show(this, message, "Cambios sin guardar", MessageBoxButton.YesNoCancel, MessageBoxImage.Warning);
+                result = MessageDialog.Show(this, message, "Cambios sin guardar", MessageBoxButton.YesNoCancel, MessageBoxImage.Warning);
             }
             finally
             {

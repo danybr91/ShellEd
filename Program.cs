@@ -18,6 +18,7 @@ namespace ShellEd
             }
 
             Application app = new Application();
+            AppTheme.Initialize();
             return app.Run(new MainWindow());
         }
     }

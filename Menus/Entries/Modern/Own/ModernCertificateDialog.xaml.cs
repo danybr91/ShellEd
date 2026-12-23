@@ -30,7 +30,7 @@ namespace ShellEd
                 (progress, cancellation) => errors = service.InstallCertificate(progress, cancellation), true))) return false;
             if (errors.Count > 0)
             {
-                MessageBox.Show(owner, "El certificado está instalado, pero no se han podido actualizar todas las entradas que ya tenías. "
+                MessageDialog.Show(owner, "El certificado está instalado, pero no se han podido actualizar todas las entradas que ya tenías. "
                     + "Conservan su paquete anterior.\n\n" + string.Join("\n", errors), "Certificado de ShellEd",
                     MessageBoxButton.OK, MessageBoxImage.Warning);
             }
@@ -39,7 +39,7 @@ namespace ShellEd
 
         internal static bool Remove(Window owner, ModernMenuService service)
         {
-            return MessageBox.Show(owner,
+            return MessageDialog.Show(owner,
                 "Las entradas que ya tienes en el menú moderno seguirán ahí y podrás editarlas o quitarlas, pero no podrás añadir otras "
                 + "hasta que vuelvas a instalar el certificado.\n\nWindows pedirá permiso de administrador. ¿Quieres quitarlo?",
                 "Quitar el certificado", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes
@@ -60,7 +60,7 @@ namespace ShellEd
             }
             catch (Exception error)
             {
-                MessageBox.Show(owner, "No se pudo cambiar el certificado.\n\n" + error.Message, "Certificado de ShellEd",
+                MessageDialog.Show(owner, "No se pudo cambiar el certificado.\n\n" + error.Message, "Certificado de ShellEd",
                     MessageBoxButton.OK, MessageBoxImage.Error);
                 return false;
             }

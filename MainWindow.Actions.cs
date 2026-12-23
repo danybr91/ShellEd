@@ -153,7 +153,7 @@ namespace ShellEd
 
             if (HasPendingChanges)
             {
-                MessageBoxResult result = MessageBox.Show(this,
+                MessageBoxResult result = MessageDialog.Show(this,
                     "Al reiniciar ShellEd como administrador se perderán los cambios sin guardar. ¿Quieres continuar?",
                     "Ejecutar como administrador", MessageBoxButton.YesNo, MessageBoxImage.Warning);
                 if (result != MessageBoxResult.Yes)
@@ -176,7 +176,7 @@ namespace ShellEd
             }
             catch (Exception error)
             {
-                MessageBox.Show(this, "No se pudo ejecutar ShellEd como administrador.\n\n" + error.Message,
+                MessageDialog.Show(this, "No se pudo ejecutar ShellEd como administrador.\n\n" + error.Message,
                     "Error al elevar permisos", MessageBoxButton.OK, MessageBoxImage.Error);
             }
         }
@@ -567,7 +567,7 @@ namespace ShellEd
             }
             catch (Exception error)
             {
-                MessageBox.Show(this, "No se pudo quitar «" + removed.Name + "».\n\n" + error.Message,
+                MessageDialog.Show(this, "No se pudo quitar «" + removed.Name + "».\n\n" + error.Message,
                     "Quitar", MessageBoxButton.OK, MessageBoxImage.Error);
                 StatusText = "No se pudo quitar el elemento.";
                 return;
@@ -611,7 +611,7 @@ namespace ShellEd
                 return;
             }
 
-            MessageBoxResult result = MessageBox.Show(this,
+            MessageBoxResult result = MessageDialog.Show(this,
                 "Se descartarán todos los cambios sin guardar y se volverán a cargar los menús guardados. "
                 + "El Registro no se modificará. ¿Quieres continuar?",
                 "Restablecer cambios", MessageBoxButton.YesNo, MessageBoxImage.Warning);
@@ -632,7 +632,7 @@ namespace ShellEd
             }
             catch (Exception error)
             {
-                MessageBox.Show(this, "No se pudieron volver a cargar los menús.\n\n" + error.Message,
+                MessageDialog.Show(this, "No se pudieron volver a cargar los menús.\n\n" + error.Message,
                     "Error al restablecer", MessageBoxButton.OK, MessageBoxImage.Error);
                 StatusText = "No se pudieron restablecer los cambios.";
                 return;
@@ -702,7 +702,7 @@ namespace ShellEd
             }
             catch (Exception error)
             {
-                MessageBox.Show(this, error.Message, "Extensiones clásicas", MessageBoxButton.OK, MessageBoxImage.Error);
+                MessageDialog.Show(this, error.Message, "Extensiones clásicas", MessageBoxButton.OK, MessageBoxImage.Error);
             }
             finally
             {
@@ -772,7 +772,7 @@ namespace ShellEd
             }
             catch (Exception error)
             {
-                MessageBox.Show(this, "No se pudo abrir el Editor del Registro.\n\n" + error.Message,
+                MessageDialog.Show(this, "No se pudo abrir el Editor del Registro.\n\n" + error.Message,
                     "Ver registro", MessageBoxButton.OK, MessageBoxImage.Error);
             }
         }
@@ -800,7 +800,7 @@ namespace ShellEd
             }
             catch (Exception error)
             {
-                MessageBox.Show(this, "No se pudieron consultar las entradas quitadas.\n\n" + error.Message,
+                MessageDialog.Show(this, "No se pudieron consultar las entradas quitadas.\n\n" + error.Message,
                     "Entradas quitadas", MessageBoxButton.OK, MessageBoxImage.Error);
             }
         }
@@ -820,7 +820,7 @@ namespace ShellEd
             }
             catch (Exception error)
             {
-                MessageBox.Show(this, "No se pudo guardar la configuración.\n\n" + error.Message,
+                MessageDialog.Show(this, "No se pudo guardar la configuración.\n\n" + error.Message,
                     "Error de configuración", MessageBoxButton.OK, MessageBoxImage.Error);
             }
         }
@@ -828,7 +828,7 @@ namespace ShellEd
         private void About_Click(object sender, RoutedEventArgs e)
         {
             string version = typeof(MainWindow).Assembly.GetName().Version?.ToString() ?? "";
-            MessageBox.Show(this, "ShellEd\nEditor de menús contextuales de Windows\nVersión " + version,
+            MessageDialog.Show(this, "ShellEd\nEditor de menús contextuales de Windows\nVersión " + version,
                 "Acerca de ShellEd", MessageBoxButton.OK, MessageBoxImage.Information);
         }
     }

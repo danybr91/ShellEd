@@ -2,10 +2,10 @@
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
     <!-- La plantilla de Windows aclara el fondo al pasar el ratón y el texto blanco deja de leerse. -->
     <Style x:Key="AccentButton" TargetType="Button">
-        <Setter Property="Background" Value="#1F4F82" />
+        <Setter Property="Background" Value="{DynamicResource Accent}" />
         <Setter Property="BorderBrush" Value="{Binding Background, RelativeSource={RelativeSource Self}}" />
         <Setter Property="BorderThickness" Value="1" />
-        <Setter Property="Foreground" Value="White" />
+        <Setter Property="Foreground" Value="{DynamicResource AccentInk}" />
         <Setter Property="Cursor" Value="Hand" />
         <Setter Property="Template">
             <Setter.Value>

@@ -20,18 +20,17 @@ namespace ShellEd
             {
                 Border card = new Border
                 {
-                    Background = Brushes.White,
-                    BorderBrush = new SolidColorBrush(Color.FromRgb(224, 227, 232)),
                     BorderThickness = new Thickness(1),
                     Padding = new Thickness(12),
                     Margin = new Thickness(0, 0, 0, 10)
                 };
+                card.SetResourceReference(Border.BackgroundProperty, "Surface");
+                card.SetResourceReference(Border.BorderBrushProperty, "Line");
                 StackPanel content = new StackPanel();
                 content.Children.Add(new TextBlock
                 {
                     Text = example.Title,
                     FontWeight = FontWeights.SemiBold,
-                    Foreground = new SolidColorBrush(Color.FromRgb(52, 58, 64)),
                     Margin = new Thickness(0, 0, 0, 7)
                 });
 
@@ -40,11 +39,11 @@ namespace ShellEd
                     TextBlock command = CreateCommandText(line);
                     Border commandBorder = new Border
                     {
-                        Background = new SolidColorBrush(Color.FromRgb(248, 249, 250)),
                         Padding = new Thickness(8),
                         Margin = new Thickness(0, 0, 0, 5),
                         Child = command
                     };
+                    commandBorder.SetResourceReference(Border.BackgroundProperty, "CodeSurface");
                     content.Children.Add(commandBorder);
                 }
 
@@ -65,11 +64,9 @@ namespace ShellEd
             for (int index = 0; index < line.Segments.Count; index++)
             {
                 CommandPreviewSegment segment = line.Segments[index];
-                text.Inlines.Add(new Run(segment.Text)
-                {
-                    Foreground = new SolidColorBrush(Color.FromRgb(52, 58, 64)),
-                    Background = CommandSyntaxTextBox.GetSegmentBackground(line, index)
-                });
+                var run = new Run(segment.Text);
+                if (CommandSyntaxTextBox.GetSegmentColor(line, index) is { } color) run.SetResourceReference(TextElement.BackgroundProperty, color);
+                text.Inlines.Add(run);
             }
 
             return text;

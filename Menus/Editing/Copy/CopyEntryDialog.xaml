@@ -3,14 +3,14 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Copiar a otro menú" Width="480" SizeToContent="Height" MaxHeight="700"
         ResizeMode="NoResize" WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
-        FontFamily="Segoe UI" Background="#F3F4F6">
+        FontFamily="Segoe UI" Style="{DynamicResource ThemedWindow}">
     <Window.Resources>
         <ResourceDictionary Source="../../../Styles/ButtonStyles.xaml" />
     </Window.Resources>
     <DockPanel Margin="20">
-        <TextBlock x:Name="Heading" DockPanel.Dock="Top" FontSize="17" FontWeight="SemiBold" Foreground="#202124" TextTrimming="CharacterEllipsis" />
+        <TextBlock x:Name="Heading" DockPanel.Dock="Top" FontSize="17" FontWeight="SemiBold" Foreground="{DynamicResource Ink}" TextTrimming="CharacterEllipsis" />
         <TextBlock DockPanel.Dock="Top" Text="El original no cambia. La copia queda sin guardar en el menú que elijas, para que la revises."
-                   TextWrapping="Wrap" Foreground="#525E70" Margin="0,6,0,14" />
+                   TextWrapping="Wrap" Foreground="{DynamicResource SoftInk}" Margin="0,6,0,14" />
         <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0">
             <Button Content="Cancelar" IsCancel="True" Padding="14,6" Margin="0,0,8,0" />
             <Button x:Name="CopyButton" Content="Copiar" IsDefault="True" Click="Copy_Click" Padding="14,6" Style="{StaticResource AccentButton}" />
@@ -25,21 +25,21 @@
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
-            <TextBlock x:Name="KindLabel" Text="Menú" Foreground="#202124" VerticalAlignment="Center" />
+            <TextBlock x:Name="KindLabel" Text="Menú" Foreground="{DynamicResource Ink}" VerticalAlignment="Center" />
             <StackPanel x:Name="KindPanel" Grid.Column="1" Orientation="Horizontal" Margin="0,4">
-                <RadioButton x:Name="ClassicRadio" Content="Clásico" GroupName="CopyKind" Foreground="#202124" Checked="Kind_Checked" VerticalContentAlignment="Center" Margin="0,0,18,0" />
-                <RadioButton x:Name="ModernRadio" Content="Moderno" GroupName="CopyKind" Foreground="#202124" Checked="Kind_Checked" VerticalContentAlignment="Center" />
+                <RadioButton x:Name="ClassicRadio" Content="Clásico" GroupName="CopyKind" Foreground="{DynamicResource Ink}" Checked="Kind_Checked" VerticalContentAlignment="Center" Margin="0,0,18,0" />
+                <RadioButton x:Name="ModernRadio" Content="Moderno" GroupName="CopyKind" Foreground="{DynamicResource Ink}" Checked="Kind_Checked" VerticalContentAlignment="Center" />
             </StackPanel>
-            <TextBlock Grid.Row="1" Text="Sale en" Foreground="#202124" VerticalAlignment="Center" />
+            <TextBlock Grid.Row="1" Text="Sale en" Foreground="{DynamicResource Ink}" VerticalAlignment="Center" />
             <ComboBox x:Name="Places" Grid.Row="1" Grid.Column="1" DisplayMemberPath="Name" Height="30" VerticalContentAlignment="Center" Margin="0,4"
                       SelectionChanged="Places_SelectionChanged" AutomationProperties.Name="Sale en" />
-            <TextBlock Grid.Row="2" Text="Dentro de" Foreground="#202124" VerticalAlignment="Center" />
+            <TextBlock Grid.Row="2" Text="Dentro de" Foreground="{DynamicResource Ink}" VerticalAlignment="Center" />
             <ComboBox x:Name="Menus" Grid.Row="2" Grid.Column="1" DisplayMemberPath="Key" Height="30" VerticalContentAlignment="Center" Margin="0,4"
                       SelectionChanged="Menus_SelectionChanged" AutomationProperties.Name="Dentro de" />
         </Grid>
-        <Border x:Name="MessagePanel" Background="#FFF7E6" BorderBrush="#F0B55A" BorderThickness="1" CornerRadius="4" Padding="10,8" Margin="0,12,0,0">
+        <Border x:Name="MessagePanel" Background="{DynamicResource WarningFill}" BorderBrush="{DynamicResource WarningLine}" BorderThickness="1" CornerRadius="4" Padding="10,8" Margin="0,12,0,0">
             <ScrollViewer VerticalScrollBarVisibility="Auto" MaxHeight="260">
-                <TextBlock x:Name="Message" TextWrapping="Wrap" Foreground="#7A2E0E" AutomationProperties.LiveSetting="Polite" />
+                <TextBlock x:Name="Message" TextWrapping="Wrap" Foreground="{DynamicResource WarningText}" AutomationProperties.LiveSetting="Polite" />
             </ScrollViewer>
         </Border>
     </DockPanel>

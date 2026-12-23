@@ -2,19 +2,19 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Menú contextual moderno" Width="780" Height="500" MinWidth="580" MinHeight="350"
-        WindowStartupLocation="CenterOwner" ShowInTaskbar="False" FontFamily="Segoe UI" Background="#F3F4F6"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False" FontFamily="Segoe UI" Style="{DynamicResource ThemedWindow}"
         Loaded="Window_Loaded">
     <Window.Resources>
         <ResourceDictionary Source="../../../Styles/HandlerTableStyles.xaml" />
     </Window.Resources>
     <DockPanel Margin="20">
         <StackPanel DockPanel.Dock="Top">
-            <TextBlock Text="Menú contextual moderno" FontSize="17" FontWeight="SemiBold" Foreground="#202124" />
+            <TextBlock Text="Menú contextual moderno" FontSize="17" FontWeight="SemiBold" Foreground="{DynamicResource Ink}" />
             <TextBlock Text="Desmarca una extensión para ocultarla y vuelve a marcarla para restaurarla. El cambio solo afecta a tu usuario, pero se aplica a todos sus elementos y también al menú clásico. Los comandos propios de Windows, como Copiar o Propiedades, no se pueden ocultar. En el menú clásico, al ocultar una extensión Windows puede dejar de mostrar también otra."
-                       TextWrapping="Wrap" Foreground="#525E70" Margin="0,6,0,10" />
+                       TextWrapping="Wrap" Foreground="{DynamicResource SoftInk}" Margin="0,6,0,10" />
         </StackPanel>
         <StackPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
-            <TextBlock x:Name="Status" TextWrapping="Wrap" Foreground="#525E70" Margin="0,0,0,10" />
+            <TextBlock x:Name="Status" TextWrapping="Wrap" Foreground="{DynamicResource SoftInk}" Margin="0,0,0,10" />
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                 <Button Content="Personalizar en Windows" Click="Customize_Click" Padding="14,6" Margin="0,0,8,0" />
                 <Button Content="Cancelar" IsCancel="True" Padding="14,6" Margin="0,0,8,0" />
@@ -27,7 +27,7 @@
                       Checked="Scope_Changed" Unchecked="Scope_Changed" DockPanel.Dock="Top" Margin="0,0,0,8" />
             <DataGrid x:Name="Registrations" AutoGenerateColumns="False"
                       CanUserAddRows="False" CanUserDeleteRows="False" HeadersVisibility="Column"
-                      GridLinesVisibility="Horizontal" Background="White" RowHeight="32">
+                      GridLinesVisibility="Horizontal" Background="{DynamicResource Surface}" RowHeight="32">
                 <DataGrid.Columns>
                     <DataGridTemplateColumn Header="Mostrar" Width="64">
                         <DataGridTemplateColumn.CellTemplate>

@@ -167,7 +167,7 @@ namespace ShellEd
             string menu = modern ? "moderno" : "clásico";
             if (modern == windowsUsesModern)
             {
-                if (MessageBox.Show(this, closesFolders + "\n\n¿Quieres reiniciarlo ahora?", title,
+                if (MessageDialog.Show(this, closesFolders + "\n\n¿Quieres reiniciarlo ahora?", title,
                     MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
             }
             else
@@ -175,12 +175,12 @@ namespace ShellEd
                 try
                 {
                     IList<string> unexpected = modern ? WindowsMenuSupport.FindUnexpectedOverrides() : new List<string>();
-                    if (unexpected.Count > 0 && MessageBox.Show(this,
+                    if (unexpected.Count > 0 && MessageDialog.Show(this,
                         "Para activar el menú moderno hay que borrar estas claves del Registro, que contienen algo más que el ajuste del menú clásico:\n\n"
                         + string.Join("\n", unexpected) + "\n\n¿Quieres borrarlas con todo su contenido?", title,
                         MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
 
-                    if (MessageBox.Show(this,
+                    if (MessageDialog.Show(this,
                         $"Windows pasará a usar el menú {menu} para tu usuario. Para aplicarlo hay que reiniciar el Explorador. {closesFolders}\n\n"
                         + "¿Quieres cambiar el menú y reiniciarlo ahora?",
                         title, MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
@@ -191,7 +191,7 @@ namespace ShellEd
                 catch (Exception error)
                 {
                     UpdateWindowsMenu();
-                    MessageBox.Show(this, "No se pudo cambiar el menú de Windows.\n\n" + error.Message, title,
+                    MessageDialog.Show(this, "No se pudo cambiar el menú de Windows.\n\n" + error.Message, title,
                         MessageBoxButton.OK, MessageBoxImage.Error);
                     return;
                 }
@@ -662,19 +662,12 @@ namespace ShellEd
 
             string error = CommandValidationService.GetWarning(SelectedEntry);
             bool isValid = error == null;
-            CommandValidationPanel.Background = isValid
-                ? new SolidColorBrush(Color.FromRgb(234, 247, 238))
-                : new SolidColorBrush(Color.FromRgb(255, 247, 230));
-            CommandValidationPanel.BorderBrush = isValid
-                ? new SolidColorBrush(Color.FromRgb(169, 214, 181))
-                : new SolidColorBrush(Color.FromRgb(240, 181, 90));
-            CommandValidationIcon.Background = isValid
-                ? new SolidColorBrush(Color.FromRgb(45, 125, 70))
-                : new SolidColorBrush(Color.FromRgb(181, 71, 8));
+            string color = isValid ? "Ok" : "Warning";
+            CommandValidationPanel.SetResourceReference(System.Windows.Controls.Border.BackgroundProperty, color + "Fill");
+            CommandValidationPanel.SetResourceReference(System.Windows.Controls.Border.BorderBrushProperty, color + "Line");
+            CommandValidationIcon.SetResourceReference(System.Windows.Controls.Border.BackgroundProperty, color + "Badge");
             CommandValidationSymbol.Text = isValid ? "✓" : "!";
-            CommandValidationText.Foreground = isValid
-                ? new SolidColorBrush(Color.FromRgb(37, 92, 53))
-                : new SolidColorBrush(Color.FromRgb(122, 46, 14));
+            CommandValidationText.SetResourceReference(System.Windows.Controls.TextBlock.ForegroundProperty, color + "Text");
             CommandValidationText.Text = isValid
                 ? "No se detectan problemas en la ruta ni en los parámetros."
                 : error;
@@ -1792,7 +1785,7 @@ namespace ShellEd
         {
             const string message = "El cambio se ha guardado, pero el Explorador de Windows no lo aplicará hasta que se reinicie. "
                 + "Al reiniciarlo se cerrarán las ventanas de carpetas abiertas.\n\n¿Quieres reiniciarlo ahora?";
-            if (MessageBox.Show(this, message, "Extensiones", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+            if (MessageDialog.Show(this, message, "Extensiones", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
             {
                 StatusText = "Cambios guardados. Se verán cuando se reinicie el Explorador de Windows.";
                 return;

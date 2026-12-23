@@ -59,12 +59,12 @@ namespace ShellEd
             }
             catch (Exception error) when (entry.IsMachine && error is UnauthorizedAccessException or SecurityException)
             {
-                MessageBox.Show(this, "Esta entrada se quitó para todo el equipo. Abre ShellEd como administrador para recuperarla.",
+                MessageDialog.Show(this, "Esta entrada se quitó para todo el equipo. Abre ShellEd como administrador para recuperarla.",
                     "Entradas quitadas", MessageBoxButton.OK, MessageBoxImage.Warning);
             }
             catch (Exception error)
             {
-                MessageBox.Show(this, "No se pudo recuperar la entrada.\n\n" + error.Message,
+                MessageDialog.Show(this, "No se pudo recuperar la entrada.\n\n" + error.Message,
                     "Entradas quitadas", MessageBoxButton.OK, MessageBoxImage.Error);
             }
         }

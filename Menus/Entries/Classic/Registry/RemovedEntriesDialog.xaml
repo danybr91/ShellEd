@@ -2,15 +2,15 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Entradas quitadas" Width="700" Height="440" MinWidth="530" MinHeight="320"
-        WindowStartupLocation="CenterOwner" ShowInTaskbar="False" FontFamily="Segoe UI" Background="#F3F4F6">
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False" FontFamily="Segoe UI" Style="{DynamicResource ThemedWindow}">
     <Window.Resources>
         <ResourceDictionary Source="../../../../Styles/HandlerTableStyles.xaml" />
     </Window.Resources>
     <DockPanel Margin="20">
         <StackPanel DockPanel.Dock="Top">
-            <TextBlock Text="Entradas quitadas" FontSize="17" FontWeight="SemiBold" Foreground="#202124" />
+            <TextBlock Text="Entradas quitadas" FontSize="17" FontWeight="SemiBold" Foreground="{DynamicResource Ink}" />
             <TextBlock Text="Selecciona una entrada para devolverla al menú. La recuperación se aplica al momento."
-                       TextWrapping="Wrap" Foreground="#525E70" Margin="0,6,0,14" />
+                       TextWrapping="Wrap" Foreground="{DynamicResource SoftInk}" Margin="0,6,0,14" />
         </StackPanel>
         <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,14,0,0">
             <Button Content="Cerrar" IsCancel="True" Padding="14,6" Margin="0,0,8,0" />
@@ -20,7 +20,7 @@
         <Grid>
             <DataGrid x:Name="Entries" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False"
                       CanUserDeleteRows="False" HeadersVisibility="Column" GridLinesVisibility="Horizontal"
-                      HorizontalGridLinesBrush="#E3E7ED" BorderBrush="#CDD2D9" Background="White"
+                      HorizontalGridLinesBrush="{DynamicResource GridLine}" BorderBrush="{DynamicResource FieldLine}" Background="{DynamicResource Surface}"
                       RowHeight="32" SelectionMode="Single" SelectionChanged="Entries_SelectionChanged">
                 <DataGrid.Columns>
                     <DataGridTextColumn Header="Entrada" Binding="{Binding Name}" Width="2*" ElementStyle="{StaticResource HandlerCellText}" />

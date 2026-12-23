@@ -178,7 +178,7 @@ namespace ShellEd
         private bool EnsureModernSlot()
         {
             if (HasFreeModernSlot) return true;
-            MessageBox.Show(this, ModernMenuService.FullMessage, "Menú moderno", MessageBoxButton.OK, MessageBoxImage.Information);
+            MessageDialog.Show(this, ModernMenuService.FullMessage, "Menú moderno", MessageBoxButton.OK, MessageBoxImage.Information);
             StatusText = "No quedan huecos en el menú moderno.";
             return false;
         }

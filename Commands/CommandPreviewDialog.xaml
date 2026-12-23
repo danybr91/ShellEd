@@ -4,7 +4,7 @@
         Title="Ejemplos del comando" Height="560" Width="760"
         MinHeight="420" MinWidth="600" ResizeMode="CanResize"
         WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
-        FontFamily="Segoe UI" Background="#F3F4F6">
+        FontFamily="Segoe UI" Style="{DynamicResource ThemedWindow}">
     <Grid Margin="22">
         <Grid.RowDefinitions>
             <RowDefinition Height="*" />
