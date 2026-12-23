@@ -1,3 +1,4 @@
+using ShellEd.ModernMenu;
 using System;
 using System.IO;
 using System.Linq;
@@ -18,7 +19,7 @@ namespace ShellEd.Probe
             if (args.Length > 1 && args[0] == "--anotar")
             {
                 string file = args[1] + "." + Guid.NewGuid().ToString("N");
-                File.WriteAllText(file + ".tmp", JsonSerializer.Serialize(args.Skip(2).Append("cwd=" + Environment.CurrentDirectory)));
+                File.WriteAllText(file + ".tmp", JsonSerializer.Serialize(args.Skip(2).Append("cwd=" + Environment.CurrentDirectory).Append("informes=" + !ErrorReporting.IsDisabled)));
                 File.Move(file + ".tmp", file + ".json");
                 return 0;
             }

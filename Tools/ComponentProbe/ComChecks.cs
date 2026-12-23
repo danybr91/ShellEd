@@ -155,6 +155,7 @@ namespace ShellEd.Probe
             int invoked = Children(command).Single().Invoke(items, IntPtr.Zero);
             var results = LogicChecks.ReadResults(root, 1);
             Check("Al pulsar una hija se abre el programa con el archivo", invoked == 0 && results.Count == 1 && results[0][0] == target);
+            Check("Los fallos de ese programa se siguen informando a Windows", results.Count == 1 && results[0][2] == "informes=True");
             WriteNode("Primera");
             command.GetState(items, 0, out state);
             Check(MenuVisibility.IsClassicForced() ? "Con el menú clásico activo queda oculta" : "Con el menú moderno activo se muestra",

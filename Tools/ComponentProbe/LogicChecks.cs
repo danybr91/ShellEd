@@ -1,6 +1,7 @@
 using ShellEd.ModernMenu;
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
 using System.IO;
 using System.Linq;
 using System.Reflection;
@@ -95,10 +96,24 @@ namespace ShellEd.Probe
                 Check("Se abre el programa una vez por archivo, con su ruta exacta", results.Count == 2
                     && files.All(file => results.Any(arguments => arguments[0] == file)));
                 Check("El programa empieza en la carpeta del archivo", results.All(arguments => arguments[1] == "cwd=" + folder));
+                Check("Un programa que no existe da el error de Windows", GetLaunchError(Path.Combine(folder, "no existe.exe")) == 2);
             }
             finally
             {
                 Directory.Delete(folder, true);
+            }
+        }
+
+        private static int GetLaunchError(string executable)
+        {
+            try
+            {
+                CommandLauncher.Launch(new ModernMenuNode { Executable = executable }, Array.Empty<string>());
+                return 0;
+            }
+            catch (Win32Exception error)
+            {
+                return error.NativeErrorCode;
             }
         }
 

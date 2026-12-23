@@ -15,6 +15,31 @@ namespace ShellEd.ModernMenu
         private const int CancelledByUser = 1223;
         private const uint MessageError = 0x10;
         private const uint MessageForeground = 0x10000;
+        private const uint DefaultErrorMode = 0x04000000;
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct StartupInfo
+        {
+            public int Size;
+            public IntPtr Reserved, Desktop, Title;
+            public int X, Y, Width, Height, Columns, Rows, Fill, Flags;
+            public short ShowWindow, ReservedSize;
+            public IntPtr ReservedData, Input, Output, Error;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct ProcessInformation
+        {
+            public IntPtr Process, Thread;
+            public int ProcessId, ThreadId;
+        }
+
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        private static extern bool CreateProcessW(string application, char[] commandLine, IntPtr processSecurity, IntPtr threadSecurity,
+            bool inheritHandles, uint flags, IntPtr environment, string folder, in StartupInfo startup, out ProcessInformation process);
+
+        [DllImport("kernel32.dll")]
+        private static extern bool CloseHandle(IntPtr handle);
 
         [DllImport("user32.dll", CharSet = CharSet.Unicode)]
         private static extern int MessageBoxW(IntPtr owner, string text, string caption, uint type);
@@ -70,22 +95,37 @@ namespace ShellEd.ModernMenu
         private static void Run(string executable, string arguments, string path)
         {
             string folder = path == null ? null : Directory.Exists(path) ? path : Path.GetDirectoryName(path);
-            var start = new ProcessStartInfo(executable)
-            {
-                Arguments = arguments,
-                UseShellExecute = false,
-                WorkingDirectory = Directory.Exists(folder) ? folder : string.Empty
-            };
+            if (!Directory.Exists(folder)) folder = null;
             try
             {
-                Process.Start(start)?.Dispose();
+                Create(executable, arguments, folder);
             }
             catch (Win32Exception error) when (error.NativeErrorCode == ElevationRequired)
             {
                 // El programa necesita administrador: Windows pide el permiso.
-                start.UseShellExecute = true;
-                Process.Start(start)?.Dispose();
+                Process.Start(new ProcessStartInfo(executable)
+                {
+                    Arguments = arguments,
+                    UseShellExecute = true,
+                    WorkingDirectory = folder ?? string.Empty
+                })?.Dispose();
             }
+        }
+
+        /// <summary>
+        /// Process.Start no permite indicar el modo de error, y el programa heredaría el de este proceso: sus fallos dejarían
+        /// de informarse. Véase <see cref="ErrorReporting"/>.
+        /// </summary>
+        private static void Create(string executable, string arguments, string folder)
+        {
+            char[] commandLine = $"\"{executable}\" {arguments}\0".ToCharArray();
+            var startup = new StartupInfo { Size = Marshal.SizeOf<StartupInfo>() };
+            if (!CreateProcessW(null, commandLine, IntPtr.Zero, IntPtr.Zero, false, DefaultErrorMode, IntPtr.Zero, folder, startup, out ProcessInformation process))
+            {
+                throw new Win32Exception(Marshal.GetLastWin32Error());
+            }
+            CloseHandle(process.Thread);
+            CloseHandle(process.Process);
         }
     }
 }

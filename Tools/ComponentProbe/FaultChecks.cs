@@ -77,6 +77,8 @@ namespace ShellEd.Probe
                     bool recovered = ComHost.TryCreate(Faulty, out IExplorerCommand other) == 0 && other.GetTitle(IntPtr.Zero, out _) == 0;
                     Check($"{fault}, {name}: {(code == 1 ? "oculta" : $"0x{code:X8}")} en {time} ms; siguiente llamada {next} ms; se recupera en {clock.ElapsedMilliseconds} ms",
                         code != 0 && time < Watchdog.LimitMilliseconds + 1000 && next < 200 && alive == survives && recovered);
+                    // Si Windows preparase su informe, tardaría más de un segundo.
+                    if (fault is "memoria no valida" or "desbordamiento de pila") Check($"{fault}, {name}: Windows no retiene el proceso", time < 1000);
                     // Soltar un objeto de un proceso cerrado tampoco debe esperar.
                     clock.Restart();
                     Marshal.FinalReleaseComObject(command);

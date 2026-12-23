@@ -16,6 +16,8 @@ namespace ShellEd.ModernMenu
 
         private volatile MenuSite site;
 
+        static MenuCommand() => ErrorReporting.Disable();
+
         internal abstract ModernMenuNode ReadNode();
 
         /// <summary>Solo las entradas del primer nivel deciden dónde aparecen.</summary>
