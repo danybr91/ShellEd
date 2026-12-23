@@ -7,6 +7,7 @@ namespace ShellEd
     {
         private int slot;
         private ModernPlacement placement;
+        private ModernPlacement savedPlacement;
 
         /// <summary>Posición con la que está guardado un comando dentro de su menú, o -1 si todavía no se ha guardado.</summary>
         internal int SavedIndex { get; private set; } = -1;
@@ -35,7 +36,6 @@ namespace ShellEd
                 if (slot == value) return;
                 slot = value;
                 OnPropertyChanged(nameof(Badge));
-                UpdatePlacement();
             }
         }
 
@@ -50,10 +50,26 @@ namespace ShellEd
             set => placement = value;
         }
 
-        /// <summary>Vuelve a leer lo elegido en la Configuración de Windows.</summary>
-        internal void UpdatePlacement()
+        /// <summary>Vuelve a leer lo elegido en la Configuración de Windows, salvo que haya un cambio sin guardar.</summary>
+        internal void UpdatePlacement(bool force = false)
         {
-            placement = ModernMenuPreferences.ReadPlacement(((IModernPlacement)this).Family);
+            if (!force && (slot == 0 || placement != savedPlacement)) return;
+            placement = savedPlacement = ModernMenuPreferences.ReadPlacement(((IModernPlacement)this).Family);
+        }
+
+        /// <summary>Sitio de una entrada nueva: el de Windows, o el menú principal si ahí no saldría.</summary>
+        internal void SetDefaultPlacement()
+        {
+            placement = !ModernMenuPreferences.IsSupported ? ModernPlacement.Unknown
+                : ModernMenuPreferences.ShowsExtensions ? ModernPlacement.Extensions : ModernPlacement.MainMenu;
+        }
+
+        /// <summary>Guarda dónde sale. Va con el hueco, que puede cambiar al ordenar o haber sido de otra entrada.</summary>
+        internal void SavePlacement()
+        {
+            string family = ((IModernPlacement)this).Family;
+            if (placement != ModernPlacement.Unknown && ModernMenuPreferences.ReadPlacement(family) != placement) ModernMenuPreferences.WritePlacement(family, placement);
+            savedPlacement = placement;
         }
 
         /// <summary>Sitios en los que aparece. Los comandos de un submenú no lo usan.</summary>
@@ -95,6 +111,11 @@ namespace ShellEd
             Children = IsMenu ? Children.OfType<OwnModernMenuEntry>().Select(child => child.ToNode()).ToList() : null
         };
 
-        internal OwnModernMenuEntry Duplicate() => FromNode(ToNode());
+        internal OwnModernMenuEntry Duplicate()
+        {
+            OwnModernMenuEntry copy = FromNode(ToNode());
+            copy.placement = placement;
+            return copy;
+        }
     }
 }

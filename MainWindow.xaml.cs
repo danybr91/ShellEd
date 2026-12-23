@@ -54,6 +54,7 @@ namespace ShellEd
                 UpdateWindowsMenu();
                 foreach (OwnModernMenuEntry entry in modernEntries.OfType<OwnModernMenuEntry>()) entry.UpdatePlacement();
                 if (IsModernMenu) RefreshPreviewLocally();
+                NotifyPlacement();
             };
         }
     }

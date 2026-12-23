@@ -21,12 +21,13 @@ namespace ShellEd
 
     /// <summary>
     /// Lo que se elige en la Configuración de Windows, en Personalización > Menú contextual. Microsoft no documenta dónde
-    /// lo guarda, así que un valor con otro formato se da por desconocido.
+    /// lo guarda, así que un valor con otro formato se da por desconocido y no se cambia.
     /// </summary>
     internal static class ModernMenuPreferences
     {
         private const string Path = @"Software\Microsoft\Windows\CurrentVersion\Explorer\ContextMenu\Preferences\";
         private const string ExtensionsSubmenu = "ShowExtensions";
+        private const string BackupPath = @"Software\ShellEd\ModernPlacement";
 
         /// <summary>Las versiones anteriores de Windows no tienen esta página ni separan las extensiones.</summary>
         public static bool IsSupported => ReadDefault(ExtensionsSubmenu) != null || Read(ExtensionsSubmenu) != null;
@@ -58,6 +59,33 @@ namespace ShellEd
             {
                 return ModernPlacement.Unknown;
             }
+        }
+
+        /// <summary>
+        /// Cambia solo el valor de esa aplicación y comprueba que ha quedado escrito. La primera vez guarda el que tenía.
+        /// </summary>
+        public static void WritePlacement(string family, ModernPlacement placement)
+        {
+            if (placement == ModernPlacement.Unknown) return;
+            if (ReadPlacement(family) == ModernPlacement.Unknown)
+            {
+                throw new InvalidOperationException("Windows guarda dónde sale esta entrada con un formato que ShellEd no conoce, así que no se ha cambiado.");
+            }
+
+            using (RegistryKey key = Registry.CurrentUser.CreateSubKey(Path + "extensions\\" + family))
+            {
+                using (RegistryKey backup = Registry.CurrentUser.CreateSubKey(BackupPath))
+                {
+                    // Un texto vacío indica que no tenía valor.
+                    if (backup.GetValue(family) == null)
+                    {
+                        if (key.GetValue("Enabled") is int previous) backup.SetValue(family, previous, RegistryValueKind.DWord);
+                        else backup.SetValue(family, string.Empty, RegistryValueKind.String);
+                    }
+                }
+                key.SetValue("Enabled", placement == ModernPlacement.MainMenu ? 1 : 0, RegistryValueKind.DWord);
+            }
+            if (ReadPlacement(family) != placement) throw new InvalidOperationException("Windows no ha conservado el cambio de sitio de la entrada.");
         }
 
         private static int? Read(string name) => ReadValue(Registry.CurrentUser, name, "Enabled");

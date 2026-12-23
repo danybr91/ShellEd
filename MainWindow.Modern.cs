@@ -26,7 +26,7 @@ namespace ShellEd
             {
                 OwnModernMenuEntry entry = OwnModernMenuEntry.FromNode(node, slot);
                 entry.MarkChildrenSaved();
-                entry.UpdatePlacement();
+                entry.UpdatePlacement(true);
                 modernEntries.Add(entry);
                 LoadModernIcons(entry);
             }
@@ -48,6 +48,7 @@ namespace ShellEd
         private OwnModernMenuEntry CreateModernEntry(string name, MenuEntryKind kind)
         {
             var entry = new OwnModernMenuEntry { Name = name, Kind = kind, Executable = string.Empty };
+            entry.SetDefaultPlacement();
             string extension = extendedBaseMode == MenuEditorMode.File && previewFileByExtension ? GetModernPreviewExtension() : null;
             if (navigationPath.Count == 0) ModernMenuScope.Assign(entry.Scope, extendedBaseMode, isDesktopContext, extension);
             return entry;
@@ -62,10 +63,92 @@ namespace ShellEd
             + (ModernMenuPreferences.ShowsExtensions ? null
                 : "\nEn la Configuración de Windows está desactivado el submenú de extensiones: lo que no está en el menú principal no sale.");
 
+        /// <summary>Cambios sin guardar de otras aplicaciones, por familia de paquete.</summary>
+        private readonly Dictionary<string, ModernPlacement> modernPlacements = new Dictionary<string, ModernPlacement>();
+
+        private IModernPlacement SelectedPlacement => ShowsModernRoot ? SelectedEntry as IModernPlacement : null;
+        public bool ShowsPlacement => SelectedPlacement != null;
+        public bool CanChangePlacement => SelectedPlacement is { } item && item.Placement != ModernPlacement.Unknown;
+        public bool IsPlacedInMainMenu => SelectedPlacement?.Placement == ModernPlacement.MainMenu;
+        public bool IsPlacedInExtensions => SelectedPlacement?.Placement == ModernPlacement.Extensions;
+
+        public string PlacementNote
+        {
+            get
+            {
+                if (SelectedPlacement is not { } item) return null;
+                if (item.Placement == ModernPlacement.Unknown)
+                {
+                    return ModernMenuPreferences.IsSupported
+                        ? "Windows guarda esta opción con un formato que ShellEd no conoce. Elígelo en la Configuración de Windows."
+                        : "Esta versión de Windows no permite elegirlo.";
+                }
+
+                string note = item is ModernMenuEntry ? "Se aplica a todas las entradas de esta aplicación." : null;
+                if (item.Placement == ModernPlacement.Extensions && !ModernMenuPreferences.ShowsExtensions)
+                {
+                    note = (note == null ? null : note + "\n") + "Ahora no sale en el menú: el submenú de extensiones está desactivado en la Configuración de Windows.";
+                }
+                return note;
+            }
+        }
+
+        private void Placement_Click(object sender, RoutedEventArgs e)
+        {
+            SetPlacement(((FrameworkElement)e.OriginalSource).Tag as string == "Main" ? ModernPlacement.MainMenu : ModernPlacement.Extensions);
+        }
+
+        /// <summary>Cambia en la simulación dónde sale la entrada elegida.</summary>
+        private void SetPlacement(ModernPlacement placement)
+        {
+            IModernPlacement item = SelectedPlacement;
+            if (!CanChangePlacement || item.Placement == placement) return;
+            ModernPlacement previous = item.Placement;
+            void Apply(ModernPlacement value)
+            {
+                item.Placement = value;
+                if (item is ModernMenuEntry)
+                {
+                    if (ModernMenuPreferences.ReadPlacement(item.Family) == value) modernPlacements.Remove(item.Family);
+                    else modernPlacements[item.Family] = value;
+                }
+                RefreshPreviewLocally();
+                NotifyPlacement();
+            }
+
+            Apply(placement);
+            undoRedoService.Record(() => Apply(previous), () => Apply(placement), owner: item);
+            StatusText = "Cambios en la simulación. Guarda para aplicar el cambio.";
+        }
+
+        private void NotifyPlacement()
+        {
+            OnPropertyChanged(nameof(ShowsPlacement));
+            OnPropertyChanged(nameof(CanChangePlacement));
+            OnPropertyChanged(nameof(IsPlacedInMainMenu));
+            OnPropertyChanged(nameof(IsPlacedInExtensions));
+            OnPropertyChanged(nameof(PlacementNote));
+        }
+
+        private void SaveModernPlacements()
+        {
+            foreach (OwnModernMenuEntry entry in modernEntries.OfType<OwnModernMenuEntry>().Where(entry => entry.Slot > 0)) entry.SavePlacement();
+            foreach (var (family, placement) in modernPlacements)
+            {
+                if (ModernMenuPreferences.ReadPlacement(family) != placement) ModernMenuPreferences.WritePlacement(family, placement);
+            }
+            modernPlacements.Clear();
+        }
+
         /// <summary>Muestra el menú moderno completo. Si no ha cambiado, no toca la vista previa.</summary>
         private void FillModernPreview()
         {
             OnPropertyChanged(nameof(ModernPreviewNote));
+            foreach (IModernPlacement entry in modernPreviewExtensions)
+            {
+                entry.Placement = entry.Family != null && modernPlacements.TryGetValue(entry.Family, out ModernPlacement pending)
+                    ? pending : ModernMenuPreferences.ReadPlacement(entry.Family);
+            }
             var preview = modernPreviewComposer.Compose(modernPreviewExtensions, CurrentEntries, extendedBaseMode, isDesktopContext, GetModernPreviewExtension());
             if (!preview.SequenceEqual(previewMenuEntries)) FillPreview(preview);
         }

@@ -25,6 +25,7 @@ namespace ShellEd.Probe
             ["migracion"] = ModernServiceChecks.RunMigration,
             ["editor"] = ModernEditorChecks.Run,
             ["vista"] = ModernPreviewChecks.Run,
+            ["sitio"] = ModernPreviewChecks.RunPlacement,
             ["ajustes"] = SettingsChecks.Run,
             ["almacen"] = ModernServiceChecks.RunStorage
         };

@@ -626,6 +626,7 @@ namespace ShellEd
 
             extensions.Reset();
             externalCommands.Reset();
+            modernPlacements.Clear();
             undoRedoService.Clear();
             SelectedEntry = null;
             SetMode(MenuEditorMode.Extended);

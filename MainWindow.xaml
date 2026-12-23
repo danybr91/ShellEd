@@ -479,6 +479,8 @@
                         </StackPanel.Style>
                         <TextBlock Text="{Binding SelectionDescription}" FontSize="12" Foreground="{StaticResource Muted}"
                                    TextWrapping="Wrap" TextAlignment="Center" />
+                        <local:ModernPlacementEditor ButtonBase.Click="Placement_Click" MaxWidth="350" Margin="0,20,0,0"
+                                        Visibility="{Binding ShowsPlacement, Converter={StaticResource BooleanToVisibilityConverter}}" />
                         <StackPanel Margin="0,16,0,0" MaxWidth="350">
                             <StackPanel.Style>
                                 <Style TargetType="StackPanel">
@@ -545,6 +547,8 @@
                         <TextBox Text="{Binding SelectedEntry.Name, UpdateSourceTrigger=PropertyChanged}" Margin="0,4,0,12" Padding="8,6"
                                  LostKeyboardFocus="EditorTextBox_LostKeyboardFocus" />
 
+                        <local:ModernPlacementEditor ButtonBase.Click="Placement_Click" Margin="0,0,0,12"
+                                        Visibility="{Binding ShowsPlacement, Converter={StaticResource BooleanToVisibilityConverter}}" />
                         <StackPanel Orientation="Horizontal" Visibility="{Binding IsClassicMenu, Converter={StaticResource BooleanToVisibilityConverter}}">
                             <TextBlock Text="Visibilidad" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource Ink}" />
                             <TextBlock Text=" (Mayús para alternar " FontSize="12" Foreground="{StaticResource Muted}" />

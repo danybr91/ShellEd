@@ -58,6 +58,105 @@ namespace ShellEd.Probe
                 && ModernMenuPreferences.ReadPlacement("Zeta_123") == ModernPlacement.MainMenu && ModernMenuPreferences.ReadPlacement("Nueva_1") == ModernPlacement.Extensions);
         }
 
+        /// <summary>El campo que elige entre el menú principal y «Extensiones».</summary>
+        public static void RunPlacement()
+        {
+            using var registry = new TestRegistry();
+            using var folder = new TestFolder();
+            var context = new ModernServiceChecks.Context(folder.Path);
+            context.Service.InstallCertificate(null, CancellationToken.None);
+            SetPreference("ShowExtensions", 1);
+            var driver = ModernEditorChecks.CreateDriver(context);
+            var window = driver.Window;
+            void Add(string name)
+            {
+                driver.Call("AddCommand_Click", null, null);
+                window.SelectedEntry.Name = name;
+                window.SelectedEntry.Executable = "notepad.exe";
+            }
+            void Save()
+            {
+                driver.Show();
+                driver.Call("SaveChanges");
+            }
+            ModernPlacement Read(int slot) => ModernMenuPreferences.ReadPlacement(ModernPackageBuilder.GetFamilyName(slot));
+
+            Add("Primera");
+            Check("Una entrada nueva empieza en «Extensiones»", window.IsPlacedInExtensions && window.CanChangePlacement && window.PlacementNote == null);
+            driver.Call("SetPlacement", ModernPlacement.MainMenu);
+            Check("Se cambia en la simulación, sin tocar Windows", window.IsPlacedInMainMenu && window.CanUndo && Value(ModernPackageBuilder.GetFamilyName(1)) == null);
+            Save();
+            Check("Al guardar se escribe en Windows", Value(ModernPackageBuilder.GetFamilyName(1)) is 1 && !window.CanUndo);
+            Add("Segunda");
+            Save();
+            Check("La que se queda en «Extensiones» no escribe nada", Value(ModernPackageBuilder.GetFamilyName(2)) == null);
+
+            driver.Selected = driver.Find("Primera");
+            driver.Call("SetPlacement", ModernPlacement.Extensions);
+            driver.Call("UndoLastChange");
+            Check("Se puede deshacer", window.IsPlacedInMainMenu && !window.CanUndo);
+            driver.Selected = driver.Find("Segunda");
+            driver.Call("SetPlacement", ModernPlacement.MainMenu);
+            driver.Call("SetPlacement", ModernPlacement.Extensions);
+            driver.Call("DiscardPendingChanges");
+            Check("Descartar la deja como estaba", window.IsPlacedInExtensions);
+
+            var entries = driver.Get<System.Collections.ObjectModel.ObservableCollection<MenuEntry>>("modernEntries");
+            entries.Move(0, 1);
+            Save();
+            Check("Al ordenar, cada entrada conserva su sitio", context.Titles() == "1:Segunda,2:Primera"
+                && Read(1) == ModernPlacement.Extensions && Read(2) == ModernPlacement.MainMenu);
+            using (var backup = Registry.CurrentUser.OpenSubKey(@"Software\ShellEd\ModernPlacement"))
+            {
+                Check("Conserva el valor que había antes del primer cambio", backup.GetValue(ModernPackageBuilder.GetFamilyName(1)) is "");
+            }
+
+            SetPreference(@"extensions\" + ModernPackageBuilder.GetFamilyName(1), 1);
+            foreach (OwnModernMenuEntry entry in entries) entry.UpdatePlacement();
+            driver.Selected = driver.Find("Segunda");
+            Check("Un cambio hecho en la Configuración se ve en ShellEd", window.IsPlacedInMainMenu);
+
+            SetPreference(@"extensions\" + Family, 0);
+            SetPreference(@"extensions\Vecina_1", 0);
+            var other = new ModernMenuEntry("Otra", "Abrir con Otra", "*", "{1}", Family);
+            driver.Selected = other;
+            Check("La entrada de otra aplicación solo permite elegir el sitio", window.ShowsPlacement && window.CanChangePlacement && !window.CanEditSelection
+                && window.PlacementNote.StartsWith("Se aplica a todas"));
+            driver.Call("SetPlacement", ModernPlacement.MainMenu);
+            Check("Tampoco escribe hasta guardar", window.IsPlacedInMainMenu && Value(Family) is 0);
+            driver.Call("SaveChanges");
+            Check("Al guardar cambia solo esa aplicación", Value(Family) is 1 && Value("Vecina_1") is 0 && !window.CanUndo);
+            using (var backup = Registry.CurrentUser.OpenSubKey(@"Software\ShellEd\ModernPlacement"))
+            {
+                Check("Y guarda copia del valor anterior", backup.GetValue(Family) is 0 && backup.GetValue("Vecina_1") == null);
+            }
+
+            driver.Selected = null;
+            driver.Selected = other;
+            SetPreference("ShowExtensions", 0);
+            driver.Call("SetPlacement", ModernPlacement.Extensions);
+            Check("Avisa si ahí no va a salir", window.PlacementNote.Contains("no sale en el menú") && window.ModernPreviewNote.Contains("desactivado"));
+            driver.Call("DiscardPendingChanges");
+            driver.Selected = null;
+            Add("Tercera");
+            Check("Con el submenú desactivado, una nueva empieza en el menú principal", window.IsPlacedInMainMenu);
+            driver.Call("DiscardPendingChanges");
+
+            using (var key = Registry.CurrentUser.CreateSubKey(Preferences + @"extensions\" + Family)) key.SetValue("Enabled", "1");
+            driver.Selected = new ModernMenuEntry("Otra", "Abrir con Otra", "*", "{1}", Family);
+            driver.Call("SetPlacement", ModernPlacement.Extensions);
+            Check("Con un formato desconocido se desactiva y lo explica", window.ShowsPlacement && !window.CanChangePlacement && !window.CanUndo
+                && window.PlacementNote.Contains("formato"));
+            Check("Y no se escribe", ModernPackageChecks.Fails(() => ModernMenuPreferences.WritePlacement(Family, ModernPlacement.Extensions)) && Value(Family) is "1");
+            driver.ClearHistory();
+        }
+
+        private static object Value(string family)
+        {
+            using var key = Registry.CurrentUser.OpenSubKey(Preferences + @"extensions\" + family);
+            return key?.GetValue("Enabled");
+        }
+
         internal static void SetPreference(string name, int value)
         {
             using var key = Registry.CurrentUser.CreateSubKey(Preferences + name);

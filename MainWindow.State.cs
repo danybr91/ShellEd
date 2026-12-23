@@ -427,6 +427,7 @@ namespace ShellEd
                 OnPropertyChanged(nameof(CanToggleExtendedEntry));
                 OnPropertyChanged(nameof(SelectionDescription));
                 OnPropertyChanged(nameof(SelectedEntryScope));
+                NotifyPlacement();
             }
         }
 
@@ -1019,7 +1020,7 @@ namespace ShellEd
                 if (SelectedEntry is ModernMenuEntry)
                 {
                     return SelectedEntry.Name + "\n\n" + SelectedEntry.Origin
-                        + "\n\nEsta entrada es de otra aplicación y no se puede editar. Puedes ocultarla o mostrarla desde «Extensiones».";
+                        + "\n\nEsta entrada es de otra aplicación: solo puedes elegir dónde sale, u ocultarla desde «Extensiones».";
                 }
 
                 if (!SelectedEntry.CanEdit && !SelectedEntry.IsSeparator)
@@ -1885,6 +1886,7 @@ namespace ShellEd
 
             try
             {
+                if (IsModernMenu) SaveModernPlacements();
                 bool orderChanged = IsClassicMenu && RegistryMenuEntry.SaveAll(entriesByMode, saveGlobally);
                 bool visibilityChanged = extensions.Save(out bool needsExplorerRestart);
                 visibilityChanged |= externalCommands.Save();
