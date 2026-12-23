@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Windows;
@@ -48,7 +49,11 @@ namespace ShellEd
             }
 
             SetContextTarget(MenuEditorMode.File);
-            Activated += (sender, e) => UpdateWindowsMenu();
+            Activated += (sender, e) =>
+            {
+                UpdateWindowsMenu();
+                foreach (OwnModernMenuEntry entry in modernEntries.OfType<OwnModernMenuEntry>()) entry.UpdatePlacement();
+            };
         }
     }
 }

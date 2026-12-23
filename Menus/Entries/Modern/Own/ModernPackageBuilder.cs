@@ -19,6 +19,9 @@ namespace ShellEd
 
         public static string GetPackageName(int slot) => NamePrefix + slot.ToString("D3");
 
+        /// <summary>Nombre con el que Windows guarda los ajustes del paquete. El sufijo sale del nombre del certificado.</summary>
+        public static string GetFamilyName(int slot) => GetPackageName(slot) + "_t9ga3bpkcrfzr";
+
         public static bool IsOwnPackage(string name) => name?.StartsWith(NamePrefix, StringComparison.OrdinalIgnoreCase) == true;
 
         public static void Build(string path, int slot, Version version, X509Certificate2 certificate)

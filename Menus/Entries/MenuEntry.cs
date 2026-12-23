@@ -124,6 +124,9 @@ namespace ShellEd
         /// <summary>Identificador que se muestra junto a la entrada, o null si no tiene.</summary>
         public virtual string Badge => null;
 
+        /// <summary>Parte del menú moderno en la que sale, o null si no se sabe.</summary>
+        public virtual string PlacementText => null;
+
         public abstract bool CanEdit { get; }
         public abstract bool CanShowHide { get; }
         public abstract bool CanMove { get; }

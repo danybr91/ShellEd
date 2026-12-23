@@ -1,8 +1,11 @@
+using Microsoft.Win32;
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.IO;
 using System.Linq;
+using System.Security.Cryptography;
+using System.Text;
 using System.Threading;
 using System.Windows;
 using System.Windows.Controls;
@@ -75,6 +78,30 @@ namespace ShellEd.Probe
             Save(driver);
             Check("Tras ordenar y guardar, editar cambia la entrada correcta", context.Titles() == "1:Herramientas,2:Bloc de notas"
                 && driver.Find("Bloc de notas").Badge == "Menú 002" && driver.Find("Herramientas").Children.All(child => child.Badge == null));
+
+            const string preferences = @"Software\Microsoft\Windows\CurrentVersion\Explorer\ContextMenu\Preferences\";
+            string Placement(object enabled, object showExtensions = null)
+            {
+                using (var key = Registry.CurrentUser.CreateSubKey(preferences + @"extensions\ShellEd.Menu.002_t9ga3bpkcrfzr"))
+                {
+                    if (enabled == null) key.DeleteValue("Enabled", false);
+                    else key.SetValue("Enabled", enabled);
+                }
+                using (var key = Registry.CurrentUser.CreateSubKey(preferences + "ShowExtensions"))
+                {
+                    if (showExtensions == null) key.DeleteValue("Enabled", false);
+                    else key.SetValue("Enabled", showExtensions);
+                }
+                ((OwnModernMenuEntry)driver.Find("Bloc de notas")).UpdatePlacement();
+                return driver.Find("Bloc de notas").PlacementText;
+            }
+            Check("Dice dónde sale según Windows, y nada si no se sabe", Placement(1) == "Principal" && Placement(0) == "Extensiones"
+                && Placement(0, 1) == "Extensiones" && Placement(0, 0) == null && Placement("x") == null && Placement(null) == null
+                && driver.Find("Herramientas").PlacementText == null);
+            byte[] hash = SHA256.HashData(Encoding.Unicode.GetBytes(ModernCertificate.Subject));
+            string bits = string.Concat(hash.Take(8).Select(value => Convert.ToString(value, 2).PadLeft(8, '0'))) + "0";
+            string publisher = string.Concat(Enumerable.Range(0, 13).Select(index => "0123456789abcdefghjkmnpqrstvwxyz"[Convert.ToInt32(bits.Substring(index * 5, 5), 2)]));
+            Check("El nombre de familia corresponde al certificado", ModernPackageBuilder.GetFamilyName(7) == "ShellEd.Menu.007_" + publisher);
 
             driver.Selected = driver.Find("Herramientas");
             driver.Call("DuplicateSelectedEntry");
