@@ -161,24 +161,31 @@ namespace ShellEd.Probe
         {
             using var folder = new TestFolder();
             var storage = new ModernMenuStorage(folder.Path);
-            var reserve = new ModernPackageReserve(storage, 1);
             var registrar = new ModernPackageRegistrar(storage);
-            using X509Certificate2 certificate = reserve.Create(null, CancellationToken.None);
+            // Los huecos más altos: los primeros pueden ser entradas reales de este equipo.
+            const int slot = ModernMenuSlots.Maximum;
+            const string count = "@(Get-AppxPackage -Name 'ShellEd.Menu.*').Count";
+            string before = WindowsPowerShell.RunAsync(count, CancellationToken.None).GetAwaiter().GetResult().Trim();
+            string package = Path.Combine(folder.Path, "prueba.msix");
+            using (X509Certificate2 certificate = ModernCertificate.Create()) ModernPackageBuilder.Build(package, slot, new Version(1, 0, 0, 0), certificate);
+            var packages = new Dictionary<int, string> { [slot] = package };
             string message = null;
             try
             {
-                registrar.Register(new Dictionary<int, string> { [1] = reserve.GetPackage(certificate.Thumbprint, 1) });
+                registrar.Register(packages);
             }
             catch (InvalidOperationException error)
             {
                 message = error.Message;
             }
             Check("Windows rechaza un paquete sin el certificado instalado, con un mensaje claro: " + message, message?.Contains("no confía") == true);
+            IList<string> errors = registrar.Update(packages);
+            Check("Al actualizar, el error dice de qué hueco es: " + errors.FirstOrDefault(), errors.Count == 1 && errors[0].StartsWith("Menú 200: "));
             var clock = Stopwatch.StartNew();
-            registrar.Unregister(new[] { 1, 2 });
+            registrar.Unregister(new[] { slot - 1, slot });
             Check($"Quitar un paquete que no está no falla ({clock.ElapsedMilliseconds} ms)", true);
-            string left = WindowsPowerShell.RunAsync("@(Get-AppxPackage -Name 'ShellEd.Menu.*').Count", CancellationToken.None).GetAwaiter().GetResult();
-            Check("No queda ningún paquete registrado", left.Trim() == "0");
+            string left = WindowsPowerShell.RunAsync(count, CancellationToken.None).GetAwaiter().GetResult().Trim();
+            Check($"Los paquetes registrados siguen siendo los mismos ({left})", left == before);
         }
 
         internal static bool Fails(Action action)

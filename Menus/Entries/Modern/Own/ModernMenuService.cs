@@ -65,9 +65,10 @@ namespace ShellEd
 
         /// <summary>
         /// Instala el certificado, o lo renueva: firma la reserva nueva y después, con un solo permiso de administrador,
-        /// sustituye el anterior. Si se rechaza el permiso o algo falla, todo queda como estaba.
+        /// sustituye el anterior. Si se rechaza el permiso o algo falla, todo queda como estaba. Después pasa las entradas
+        /// que ya había a los paquetes nuevos; devuelve los errores de las que no se pudo, que siguen con el anterior.
         /// </summary>
-        public void InstallCertificate(IProgress<double> progress, CancellationToken cancellation)
+        public IList<string> InstallCertificate(IProgress<double> progress, CancellationToken cancellation)
         {
             using var _ = sync.EnterScope();
             using X509Certificate2 certificate = reserve.Create(progress, cancellation);
@@ -79,6 +80,25 @@ namespace ShellEd
             finally
             {
                 DeleteUnusedReserves();
+            }
+            return UpdatePackages(certificate.Thumbprint);
+        }
+
+        /// <summary>Solo cambia los paquetes: los datos de las entradas no se tocan.</summary>
+        private IList<string> UpdatePackages(string thumbprint)
+        {
+            // Un hueco de una reserva mayor que la de ahora no tiene paquete nuevo y sigue con el suyo.
+            var packages = storage.GetUsedSlots().ToDictionary(slot => slot, slot => reserve.GetPackage(thumbprint, slot))
+                .Where(item => File.Exists(item.Value)).ToDictionary();
+            if (packages.Count == 0) return Array.Empty<string>();
+            try
+            {
+                DeployComponent();
+                return registrar.Update(packages);
+            }
+            catch (Exception error)
+            {
+                return new[] { error.Message };
             }
         }
 

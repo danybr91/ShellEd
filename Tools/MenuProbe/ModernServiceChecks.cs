@@ -136,8 +136,20 @@ namespace ShellEd.Probe
             var entries = service.Load(out _).ToList();
             entries.Add((0, new ModernMenuNode { Title = "Dos" }));
             service.Save(entries);
-            Check("Tras renovar, lo anterior sigue y se puede agregar", context.Titles() == "1:Uno,2:Dos"
-                && context.Registrar.Packages[1].Contains(first) && !context.Registrar.Packages[2].Contains(first));
+            Check("Tras renovar, lo anterior pasa al paquete nuevo y se puede agregar", context.Titles() == "1:Uno,2:Dos"
+                && !context.Registrar.Packages[1].Contains(first) && !context.Registrar.Packages[2].Contains(first));
+
+            string second = service.FindCertificate().Thumbprint;
+            string data = context.Storage.ReadText(1) + context.Storage.ReadText(2);
+            context.Registrar.FailOn = 1;
+            context.Registrar.Log.Clear();
+            IList<string> errors = service.InstallCertificate(null, CancellationToken.None);
+            Check("Si una no se puede actualizar, conserva su paquete y se siguen actualizando las demás", errors.Count == 1
+                && context.Registrar.Packages[1].Contains(second) && !context.Registrar.Packages[2].Contains(second)
+                && service.GetCertificateState() == ModernCertificateState.Valid);
+            Check("Actualizar no las quita ni cambia sus datos", data == context.Storage.ReadText(1) + context.Storage.ReadText(2)
+                && string.Join(",", context.Registrar.Log) == "actualizar 1,2");
+            context.Registrar.FailOn = 0;
 
             service.RemoveCertificate();
             Check("Al quitar el certificado las entradas siguen", context.Trust.Items.Count == 0 && context.ReserveCount == 0
@@ -146,6 +158,10 @@ namespace ShellEd.Probe
             entries[0].Node.Title = "Uno cambiada";
             service.Save(entries.Take(1).ToList());
             Check("Sin certificado se pueden editar y quitar", context.Titles() == "1:Uno cambiada" && context.Registrar.Slots() == "1");
+            context.Registrar.Log.Clear();
+            service.InstallCertificate(null, CancellationToken.None);
+            Check("Al volver a instalarlo, la que quedaba pasa al paquete nuevo", context.Titles() == "1:Uno cambiada"
+                && context.Registrar.Packages[1].Contains(service.FindCertificate().Thumbprint) && string.Join(",", context.Registrar.Log) == "actualizar 1");
         }
 
         /// <summary>De una reserva de 200 huecos, como la de las primeras versiones, a la de ahora.</summary>
@@ -175,9 +191,9 @@ namespace ShellEd.Probe
             context.Trust.Calls = 0;
             service.InstallCertificate(null, CancellationToken.None);
             string second = service.FindCertificate().Thumbprint;
-            Check("Renovar pide un solo permiso y conserva lo registrado, también el hueco 120", context.Trust.Calls == 1
+            Check("Renovar pide un solo permiso y actualiza lo registrado, menos el hueco 120, que sigue como estaba", context.Trust.Calls == 1
                 && context.Trust.Items.Count == 1 && context.ReserveCount == 1 && context.Registrar.Slots() == "1,2,3,120"
-                && context.Registrar.Packages.Values.All(package => package.Contains(first)) && service.Load(out _).Count == 4);
+                && context.Registrar.Packages.All(item => item.Value.Contains(item.Key == 120 ? first : second)) && service.Load(out _).Count == 4);
 
             entries = service.Load(out _).ToList();
             entries.RemoveAll(entry => entry.Slot is 2 or 120);
@@ -188,7 +204,7 @@ namespace ShellEd.Probe
             entries.Add((0, new ModernMenuNode { Title = "Más" }));
             service.Save(entries);
             Check("El hueco antiguo se repone con el paquete nuevo, y el 120 no vuelve", context.Registrar.Slots() == "1,2,3,4"
-                && context.Registrar.Packages[1].Contains(first) && context.Registrar.Packages[2].Contains(second) && context.Registrar.Packages[4].Contains(second));
+                && context.Registrar.Packages[2].Contains(second) && context.Registrar.Packages[4].Contains(second));
 
             context.Storage.WriteText(120, new ModernMenuNode { Title = "Antigua" }.ToJson());
             entries = service.Load(out _).ToList();
@@ -304,6 +320,13 @@ namespace ShellEd.Probe
                     if (slot == FailOn) throw new IOException("Fallo provocado.");
                     Packages[slot] = package;
                 }
+            }
+
+            public IList<string> Update(IReadOnlyDictionary<int, string> packages)
+            {
+                Log.Add("actualizar " + string.Join(",", packages.Keys.Order()));
+                foreach (var (slot, package) in packages.Where(item => item.Key != FailOn)) Packages[slot] = package;
+                return packages.Keys.Where(slot => slot == FailOn).Select(slot => $"Menú {slot:D3}: fallo provocado.").ToList();
             }
 
             public void Unregister(IReadOnlyCollection<int> slots)

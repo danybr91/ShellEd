@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Windows;
 
 namespace ShellEd
@@ -24,8 +25,16 @@ namespace ShellEd
         /// <summary>Instala el certificado o lo renueva. Devuelve falso si se cancela o no se puede.</summary>
         internal static bool Install(Window owner, ModernMenuService service)
         {
-            return Change(owner, () => ProgressDialog.Run(owner, "Preparando el certificado y los huecos del menú moderno. Al terminar, Windows pedirá permiso de administrador.",
-                service.InstallCertificate, true));
+            IList<string> errors = Array.Empty<string>();
+            if (!Change(owner, () => ProgressDialog.Run(owner, "Preparando el certificado y los huecos del menú moderno. Al terminar, Windows pedirá permiso de administrador.",
+                (progress, cancellation) => errors = service.InstallCertificate(progress, cancellation), true))) return false;
+            if (errors.Count > 0)
+            {
+                MessageBox.Show(owner, "El certificado está instalado, pero no se han podido actualizar todas las entradas que ya tenías. "
+                    + "Conservan su paquete anterior.\n\n" + string.Join("\n", errors), "Certificado de ShellEd",
+                    MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+            return true;
         }
 
         internal static bool Remove(Window owner, ModernMenuService service)
