@@ -27,6 +27,8 @@ namespace ShellEd.Probe
             Check("Se agregan en huecos seguidos", context.Titles() == "1:Uno,2:Dos,3:Tres" && context.Registrar.Slots() == "1,2,3");
             Check("El componente se copia antes de registrar", File.Exists(Path.Combine(context.Storage.Component, "componente.dll"))
                 && context.Registrar.Log[0] == "cerrar" && context.Registrar.Log[1] == "registrar 1,2,3");
+            string logo = Path.Combine(context.Storage.Root, "logo.png");
+            Check("El icono queda donde lo busca Windows", File.Exists(logo));
             context.Registrar.Log.Clear();
 
             var entries = service.Load(out _).ToList();
@@ -101,8 +103,10 @@ namespace ShellEd.Probe
 
             File.WriteAllText(Path.Combine(context.Source, "componente.dll"), "versión nueva");
             context.Registrar.Log.Clear();
+            File.Delete(logo);
             service.UpdateComponent();
             service.UpdateComponent();
+            Check("El icono se repone al iniciar ShellEd", File.Exists(logo));
             Check("El componente se actualiza una sola vez al cambiar", context.Registrar.Log.Count == 1
                 && File.ReadAllText(Path.Combine(context.Storage.Component, "componente.dll")) == "versión nueva");
         }

@@ -220,8 +220,26 @@ namespace ShellEd
             }
         }
 
+        /// <summary>Windows no usa el icono de dentro del paquete, sino el que está junto al componente.</summary>
+        private void DeployLogo()
+        {
+            string path = Path.Combine(storage.Root, ModernPackageBuilder.LogoName);
+            byte[] logo = ModernPackageBuilder.ReadLogo();
+            try
+            {
+                if (File.Exists(path) && File.ReadAllBytes(path).AsSpan().SequenceEqual(logo)) return;
+                Directory.CreateDirectory(storage.Root);
+                File.WriteAllBytes(path, logo);
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+            {
+                // Windows puede estar leyéndolo. Sin él las entradas funcionan igual: se intentará la próxima vez.
+            }
+        }
+
         private void DeployComponent()
         {
+            DeployLogo();
             // El paquete tiene que nombrar un programa, aunque Windows nunca lo abre: se usa el de ShellEd.
             var files = Directory.GetFiles(componentSource)
                 .Concat(new[] { Path.Combine(AppContext.BaseDirectory, "ShellEd.exe") }.Where(File.Exists))

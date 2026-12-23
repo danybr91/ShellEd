@@ -14,6 +14,7 @@ namespace ShellEd
     internal static class ModernPackageBuilder
     {
         private const string NamePrefix = "ShellEd.Menu.";
+        internal const string LogoName = "logo.png";
         private const uint StreamCreate = 0x1001;
         private const uint FileAttributeNormal = 0x80;
 
@@ -38,12 +39,12 @@ namespace ShellEd
                 <?xml version="1.0" encoding="utf-8"?>
                 <Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10" xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10" xmlns:uap10="http://schemas.microsoft.com/appx/manifest/uap/windows10/10" xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities" xmlns:com="http://schemas.microsoft.com/appx/manifest/com/windows10" xmlns:desktop4="http://schemas.microsoft.com/appx/manifest/desktop/windows10/4" xmlns:desktop5="http://schemas.microsoft.com/appx/manifest/desktop/windows10/5" IgnorableNamespaces="uap uap10 rescap com desktop4 desktop5">
                   <Identity Name="{GetPackageName(slot)}" Publisher="{ModernCertificate.Subject}" Version="{version}" ProcessorArchitecture="x64" />
-                  <Properties><DisplayName>ShellEd · Menú {slot:D3}</DisplayName><PublisherDisplayName>ShellEd</PublisherDisplayName><Logo>logo.png</Logo><uap10:AllowExternalContent>true</uap10:AllowExternalContent></Properties>
+                  <Properties><DisplayName>ShellEd · Menú {slot:D3}</DisplayName><PublisherDisplayName>ShellEd</PublisherDisplayName><Logo>{LogoName}</Logo><uap10:AllowExternalContent>true</uap10:AllowExternalContent></Properties>
                   <Resources><Resource Language="es-ES" /></Resources>
                   <Dependencies><TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.22000.0" MaxVersionTested="10.0.26200.0" /></Dependencies>
                   <Capabilities><rescap:Capability Name="runFullTrust" /></Capabilities>
                   <Applications><Application Id="App" Executable="componente\ShellEd.exe" uap10:TrustLevel="mediumIL" uap10:RuntimeBehavior="win32App">
-                    <uap:VisualElements AppListEntry="none" DisplayName="ShellEd · Menú {slot:D3}" Description="Entrada del menú contextual creada con ShellEd" BackgroundColor="transparent" Square150x150Logo="logo.png" Square44x44Logo="logo.png" />
+                    <uap:VisualElements AppListEntry="none" DisplayName="ShellEd · Menú {slot:D3}" Description="Entrada del menú contextual creada con ShellEd" BackgroundColor="transparent" Square150x150Logo="{LogoName}" Square44x44Logo="{LogoName}" />
                     <Extensions>
                       <com:Extension Category="windows.comServer"><com:ComServer><com:SurrogateServer DisplayName="ShellEd"><com:Class Id="{classId}" Path="componente\ShellEd.ModernMenu.comhost.dll" ThreadingModel="STA" /></com:SurrogateServer></com:ComServer></com:Extension>
                       <desktop4:Extension Category="windows.fileExplorerContextMenus"><desktop4:FileExplorerContextMenus>
@@ -65,7 +66,7 @@ namespace ShellEd
             {
                 var settings = new PackageSettings { HashMethod = hashMethod };
                 factory.CreatePackageWriter(output, ref settings, out IAppxPackageWriter writer);
-                writer.AddPayloadFile("logo.png", "image/png", 0, CreateStream(ReadLogo()));
+                writer.AddPayloadFile(LogoName, "image/png", 0, CreateStream(ReadLogo()));
                 writer.Close(CreateStream(Encoding.UTF8.GetBytes(manifest)));
                 output.Commit(0);
             }
@@ -76,7 +77,8 @@ namespace ShellEd
             }
         }
 
-        private static byte[] ReadLogo()
+        /// <summary>Un solo icono con fondo transparente para los dos temas: tener uno por tema exige un resources.pri.</summary>
+        internal static byte[] ReadLogo()
         {
             using Stream logo = typeof(ModernPackageBuilder).Assembly.GetManifestResourceStream("ShellEd.MenuLogo.png");
             using var copy = new MemoryStream();
