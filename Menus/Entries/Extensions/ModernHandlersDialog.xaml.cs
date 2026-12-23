@@ -1,10 +1,10 @@
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
-using System.Diagnostics;
 using System.Linq;
 using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Controls;
 
 namespace ShellEd
 {
@@ -71,16 +71,22 @@ namespace ShellEd
                 (unreadable > 0 ? $" No se pudieron leer {unreadable} manifiestos." : string.Empty);
         }
 
-        private void Customize_Click(object sender, RoutedEventArgs e)
+        private async void Customize_Click(object sender, RoutedEventArgs e)
         {
+            var button = (Button)sender;
+            button.IsEnabled = false;
             try
             {
-                Process.Start(new ProcessStartInfo("ms-settings:personalization-contextmenu") { UseShellExecute = true });
+                await WindowsSettings.OpenAsync("ms-settings:personalization-contextmenu");
             }
             catch (Win32Exception error)
             {
                 MessageBox.Show(this, "No se pudo abrir la personalización del menú contextual. " + error.Message,
                     "Menú contextual moderno", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+            finally
+            {
+                button.IsEnabled = true;
             }
         }
     }
