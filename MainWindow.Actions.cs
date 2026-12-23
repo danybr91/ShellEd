@@ -310,6 +310,18 @@ namespace ShellEd
                 : "Vista previa del fondo de " + previewFolderPath + ".";
         }
 
+        private void PreviewMenuControl_SelectionRequested(object sender, MenuEntry entry)
+        {
+            if (entry != null)
+            {
+                RevealEntry(entry);
+                return;
+            }
+
+            CloseSubmenu();
+            SelectedEntry = null;
+        }
+
         private void PreviewMenuControl_EntryActivated(object sender, EventArgs e)
         {
             OpenSelectedPreviewEntry();

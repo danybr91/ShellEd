@@ -32,7 +32,7 @@ namespace ShellEd.Probe
         }
 
         /// <summary>Llena la vista previa, que la ventana no actualiza mientras está oculta.</summary>
-        public void Show() => Call("FillPreview", (IEnumerable<MenuEntry>)Entries.ToList());
+        public void Show() => Call("FillPreview", (IEnumerable<MenuEntry>)Call("CreateModeEntries", MenuEditorMode.Extended));
 
         public string Names() => string.Join(",", Entries.Select(entry => entry.Name));
 

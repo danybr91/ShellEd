@@ -21,6 +21,7 @@ namespace ShellEd
         private bool dropIndicatorIsBelow;
         private bool isIndented;
         private bool isPending;
+        private bool isSubmenuOpen;
         private string saveError;
 
         public MenuEntry()
@@ -139,6 +140,16 @@ namespace ShellEd
 
         /// <summary>Indica si se puede elegir en la vista previa.</summary>
         public virtual bool IsSelectable => !IsSeparator;
+
+        /// <summary>Indica si responde al ratón y al teclado en la vista previa.</summary>
+        public virtual bool IsInteractive => IsSelectable;
+
+        /// <summary>Tiene su submenú flotante abierto en la vista previa.</summary>
+        public bool IsSubmenuOpen
+        {
+            get { return isSubmenuOpen; }
+            set { SetField(ref isSubmenuOpen, value); }
+        }
 
         /// <summary>Está dentro de un grupo de la vista previa del menú moderno.</summary>
         public bool IsIndented

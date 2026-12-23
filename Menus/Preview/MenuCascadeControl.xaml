@@ -1,0 +1,16 @@
+<UserControl x:Class="ShellEd.MenuCascadeControl" x:Name="Cascade"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="clr-namespace:ShellEd">
+    <Grid x:Name="Area" Background="Transparent" MouseLeave="Area_MouseLeave" SizeChanged="Area_SizeChanged"
+          ScrollViewer.ScrollChanged="Area_ScrollChanged">
+        <local:MenuPreviewControl x:Name="RootMenu" ItemsSource="{Binding ItemsSource, ElementName=Cascade}"
+                                  ShowIcons="{Binding ShowIcons, ElementName=Cascade}" IsModern="{Binding IsModern, ElementName=Cascade}" />
+        <local:MenuPreviewControl x:Name="FirstFlyout" Visibility="Collapsed" HorizontalAlignment="Left" VerticalAlignment="Top"
+                                  EmptyText="Submenú vacío. Ábrelo con doble clic para añadir elementos."
+                                  ShowIcons="{Binding ShowIcons, ElementName=Cascade}" IsModern="{Binding IsModern, ElementName=Cascade}" />
+        <local:MenuPreviewControl x:Name="SecondFlyout" Visibility="Collapsed" HorizontalAlignment="Left" VerticalAlignment="Top"
+                                  EmptyText="Submenú vacío. Ábrelo con doble clic para añadir elementos."
+                                  ShowIcons="{Binding ShowIcons, ElementName=Cascade}" IsModern="{Binding IsModern, ElementName=Cascade}" />
+    </Grid>
+</UserControl>

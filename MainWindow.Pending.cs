@@ -53,12 +53,12 @@ namespace ShellEd
                 else entry.SaveError = null;
             }
 
-            foreach (MenuEntry entry in previewMenuEntries.Where(entry => !entry.CanEdit))
+            foreach (MenuEntry entry in ShownEntries.Where(entry => !entry.CanEdit))
             {
                 entry.IsPending = IsOtherAppPending(entry);
                 if (!entry.IsPending) entry.SaveError = null;
             }
-            pendingEntries = pending;
+            foreach (ModernSampleEntry group in previewMenuEntries.OfType<ModernSampleEntry>()) group.IsPending = group.Children.Any(entry => entry.IsPending);            pendingEntries = pending;
             reorderedMenus = reordered;
             PendingCount = pending.Count + (isRootReordered ? 1 : 0) + externalCommands.Pending.Count + modernPlacements.Count + extensions.PendingCount;
             OnPropertyChanged(nameof(PendingCount));
@@ -328,7 +328,7 @@ namespace ShellEd
             MenuEntry menu = roots.FirstOrDefault(item => item.Children.Contains(entry));
             if (menu == null && !roots.Contains(entry))
             {
-                entry = previewMenuEntries.FirstOrDefault(item => ReferenceEquals(item, entry)
+                entry = ShownEntries.FirstOrDefault(item => ReferenceEquals(item, entry)
                     || (entry.VisibilitySetting != null && item.VisibilitySetting == entry.VisibilitySetting));
                 if (entry == null) return;
             }

@@ -1,21 +1,23 @@
 using System;
 using System.Collections;
+using System.Collections.Specialized;
+using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
+using System.Windows.Media;
 
 namespace ShellEd
 {
-    /// <summary>Muestra el menú contextual y gestiona sus interacciones visuales.</summary>
+    /// <summary>Muestra un nivel del menú contextual y gestiona sus interacciones visuales.</summary>
     public partial class MenuPreviewControl : UserControl
     {
         public static readonly DependencyProperty ItemsSourceProperty = DependencyProperty.Register(
             nameof(ItemsSource), typeof(IEnumerable), typeof(MenuPreviewControl), new PropertyMetadata(null));
 
-        public static readonly DependencyProperty SelectedItemProperty = DependencyProperty.Register(
-            nameof(SelectedItem), typeof(MenuEntry), typeof(MenuPreviewControl),
-            new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.BindsTwoWayByDefault));
+        public static readonly DependencyProperty EmptyTextProperty = DependencyProperty.Register(
+            nameof(EmptyText), typeof(string), typeof(MenuPreviewControl), new PropertyMetadata(null));
 
         public static readonly DependencyProperty ShowIconsProperty = DependencyProperty.Register(
             nameof(ShowIcons), typeof(bool), typeof(MenuPreviewControl), new PropertyMetadata(false));
@@ -26,25 +28,74 @@ namespace ShellEd
         private Point dragStartPoint;
         private MenuEntry? dragCandidate;
         private MenuEntry? dropIndicatorEntry;
+        private MenuEntry? hoveredEntry;
+        private bool isSelecting;
 
         public MenuPreviewControl()
         {
             InitializeComponent();
+            ((INotifyCollectionChanged)MenuList.Items).CollectionChanged += (sender, e) => ItemsChanged?.Invoke(this, EventArgs.Empty);
+            MouseLeave += (sender, e) => hoveredEntry = null;
         }
-
         public event EventHandler? EntryActivated;
         public event EventHandler<MenuEntryMoveRequestedEventArgs>? MoveRequested;
+        internal event EventHandler? ItemsChanged;
 
+        /// <summary>El ratón ha pasado a otra entrada.</summary>
+        internal event EventHandler<MenuEntry>? EntryHovered;
+
+        /// <summary>La persona ha elegido una entrada.</summary>
+        internal event EventHandler<MenuEntry>? EntryChosen;
+
+        /// <summary>Se ha pulsado una tecla que abre o cierra submenús.</summary>
+        internal event EventHandler<KeyEventArgs>? KeyRequested;
         public IEnumerable? ItemsSource
         {
             get { return (IEnumerable?)GetValue(ItemsSourceProperty); }
             set { SetValue(ItemsSourceProperty, value); }
         }
 
-        public MenuEntry? SelectedItem
+        /// <summary>Texto que se muestra si no hay entradas.</summary>
+        public string? EmptyText
         {
-            get { return (MenuEntry?)GetValue(SelectedItemProperty); }
-            set { SetValue(SelectedItemProperty, value); }
+            get { return (string?)GetValue(EmptyTextProperty); }
+            set { SetValue(EmptyTextProperty, value); }
+        }
+
+        internal MenuEntry? FocusedEntry => (Keyboard.FocusedElement is ListBoxItem item && MenuList.ItemContainerGenerator.IndexFromContainer(item) >= 0
+            ? item.DataContext : MenuList.SelectedItem) as MenuEntry;
+
+        internal MenuEntry? FirstEntry => MenuList.Items.Cast<MenuEntry>().FirstOrDefault(entry => entry.IsInteractive);
+
+        /// <summary>Marca la entrada elegida, o ninguna si no está en este nivel.</summary>
+        internal void Select(MenuEntry? entry)
+        {
+            isSelecting = true;
+            try
+            {
+                MenuList.SelectedItem = entry != null && MenuList.Items.Contains(entry) ? entry : null;
+            }
+            finally
+            {
+                isSelecting = false;
+            }
+        }
+
+        internal void ScrollIntoView(MenuEntry entry) => MenuList.ScrollIntoView(entry);
+
+        internal void FocusEntry(MenuEntry entry)
+        {
+            MenuList.ScrollIntoView(entry);
+            MenuList.UpdateLayout();
+            (MenuList.ItemContainerGenerator.ContainerFromItem(entry) as ListBoxItem)?.Focus();
+        }
+
+        /// <summary>Sitio que ocupa una entrada, o null si no se ve.</summary>
+        internal Rect? GetBounds(MenuEntry entry, Visual area)
+        {
+            MenuList.UpdateLayout();
+            return MenuList.ItemContainerGenerator.ContainerFromItem(entry) is ListBoxItem { IsVisible: true } item
+                ? item.TransformToAncestor(area).TransformBounds(new Rect(item.RenderSize)) : null;
         }
 
         public bool ShowIcons
@@ -65,15 +116,23 @@ namespace ShellEd
             EntryActivated?.Invoke(this, EventArgs.Empty);
         }
 
-        private void MenuList_KeyDown(object sender, KeyEventArgs e)
+        private void MenuList_PreviewKeyDown(object sender, KeyEventArgs e)
         {
-            if (e.Key != Key.Enter || SelectedItem == null)
-            {
-                return;
-            }
+            if (Keyboard.Modifiers == ModifierKeys.None) KeyRequested?.Invoke(this, e);
+        }
 
-            EntryActivated?.Invoke(this, EventArgs.Empty);
-            e.Handled = true;
+        private void MenuList_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            // Al volver a llenar la lista se pierde la selección, pero no la ha cambiado nadie.
+            if (!isSelecting && MenuList.SelectedItem is MenuEntry entry) EntryChosen?.Invoke(this, entry);
+        }
+
+        private void MenuList_MouseMove(object sender, MouseEventArgs e)
+        {
+            var item = ItemsControl.ContainerFromElement(MenuList, e.OriginalSource as DependencyObject) as ListBoxItem;
+            if (item?.DataContext is not MenuEntry entry || ReferenceEquals(hoveredEntry, entry)) return;
+            hoveredEntry = entry;
+            EntryHovered?.Invoke(this, entry);
         }
 
         private void MenuList_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)

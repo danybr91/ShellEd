@@ -164,6 +164,7 @@ namespace ShellEd.Probe
         }
 
         internal static string Describe(IEnumerable<MenuEntry> entries) => string.Join(",", entries.Select(entry => entry.IsSeparator ? "-"
-            : entry is ModernSampleEntry { Buttons: { } buttons } ? $"[{buttons.Count}]" : (entry.IsIndented ? ">" : null) + entry.Name));
+            : entry is ModernSampleEntry { Buttons: { } buttons } ? $"[{buttons.Count}]" : (entry.IsIndented ? ">" : null) + entry.Name
+            + (entry is ModernSampleEntry { IsHeading: true } ? string.Concat(entry.Children.Select(child => ",>" + child.Name)) : null)));
     }
 }

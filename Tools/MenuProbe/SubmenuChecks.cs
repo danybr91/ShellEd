@@ -58,7 +58,7 @@ namespace ShellEd.Probe
 
             driver.Open("Con anidado");
             Check("Los submenús anidados no están en la lista", driver.Names() == "primero,ultimo");
-            Check("Tampoco en la vista previa", string.Join(",", driver.Get<ObservableCollection<MenuEntry>>("previewMenuEntries")
+            Check("Tampoco en la vista previa", string.Join(",", driver.Window.OpenMenu.Children
                 .Where(entry => !entry.IsSeparator).Select(entry => entry.Name)) == "primero,ultimo");
             Check("Dentro de un submenú no se ofrece «Añadir menú»", !IsMenuOffered(driver));
             driver.Call("AddNewEntry", NewMenu());

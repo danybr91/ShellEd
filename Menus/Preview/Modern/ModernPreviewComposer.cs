@@ -44,7 +44,7 @@ namespace ShellEd
                 AddGroup(menu, HiddenTitle, null, others);
             }
 
-            foreach (MenuEntry entry in entries) entry.IsIndented = others.Contains(entry);
+            foreach (MenuEntry entry in entries) entry.IsIndented = !showsExtensions && others.Contains(entry);
             return menu;
         }
 
@@ -64,14 +64,22 @@ namespace ShellEd
             return entries;
         }
 
-        private void AddGroup(List<MenuEntry> menu, string title, string glyph, IEnumerable<MenuEntry> entries)
+        private void AddGroup(List<MenuEntry> menu, string title, string glyph, IList<MenuEntry> entries)
         {
             if (!samples.TryGetValue(title, out ModernSampleEntry heading))
             {
                 samples[title] = heading = new ModernSampleEntry(title, glyph, glyph != null) { IsHeading = true };
             }
             menu.Add(heading);
-            menu.AddRange(entries);
+            if (!heading.IsMenu)
+            {
+                menu.AddRange(entries);
+            }
+            else if (!entries.SequenceEqual(heading.Children))
+            {
+                heading.Children.Clear();
+                foreach (MenuEntry entry in entries) heading.Children.Add(entry);
+            }
         }
 
         private IEnumerable<MenuEntry> GetFileCommands(string extension)

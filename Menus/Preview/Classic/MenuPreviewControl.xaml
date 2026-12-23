@@ -24,14 +24,15 @@
         <Grid>
         <ListBox x:Name="MenuList"
                  ItemsSource="{Binding ItemsSource, RelativeSource={RelativeSource AncestorType={x:Type local:MenuPreviewControl}}}"
-                 SelectedItem="{Binding SelectedItem, RelativeSource={RelativeSource AncestorType={x:Type local:MenuPreviewControl}}, Mode=TwoWay}"
+                 IsSynchronizedWithCurrentItem="False"
                  BorderThickness="0" Background="Transparent" Padding="0"
                  ScrollViewer.VerticalScrollBarVisibility="Auto"
                  AllowDrop="True"
                  PreviewMouseLeftButtonDown="MenuList_PreviewMouseLeftButtonDown"
                  PreviewMouseMove="MenuList_PreviewMouseMove"
                  DragOver="MenuList_DragOver" Drop="MenuList_Drop"
-                 MouseDoubleClick="MenuList_MouseDoubleClick" KeyDown="MenuList_KeyDown"
+                 SelectionChanged="MenuList_SelectionChanged" MouseMove="MenuList_MouseMove"
+                 MouseDoubleClick="MenuList_MouseDoubleClick" PreviewKeyDown="MenuList_PreviewKeyDown"
                  Unloaded="MenuList_Unloaded">
             <ListBox.ItemContainerStyle>
                 <Style TargetType="ListBoxItem">
@@ -48,7 +49,7 @@
                         <DataTrigger Binding="{Binding CanEdit}" Value="True">
                             <Setter Property="Cursor" Value="Hand" />
                         </DataTrigger>
-                        <DataTrigger Binding="{Binding IsSelectable}" Value="False">
+                        <DataTrigger Binding="{Binding IsInteractive}" Value="False">
                             <Setter Property="Focusable" Value="False" />
                             <Setter Property="IsHitTestVisible" Value="False" />
                         </DataTrigger>
@@ -200,6 +201,10 @@
                             </MultiDataTrigger.Conditions>
                             <Setter TargetName="DropLineBottom" Property="Visibility" Value="Visible" />
                         </MultiDataTrigger>
+                        <DataTrigger Binding="{Binding IsSubmenuOpen}" Value="True">
+                            <Setter TargetName="MenuRow" Property="Opacity" Value="1" />
+                            <Setter TargetName="RowContainer" Property="Background" Value="#DCE6F2" />
+                        </DataTrigger>
                         <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType={x:Type ListBoxItem}}}" Value="True">
                             <Setter TargetName="MenuRow" Property="Opacity" Value="1" />
                             <Setter TargetName="RowContainer" Property="Background" Value="{DynamicResource {x:Static SystemColors.HighlightBrushKey}}" />
@@ -213,18 +218,17 @@
                 </DataTemplate>
             </ListBox.ItemTemplate>
         </ListBox>
-            <TextBlock Text="No hay entradas para este elemento." Foreground="#596579" Margin="12,8" IsHitTestVisible="False">
+            <TextBlock Text="{Binding EmptyText, RelativeSource={RelativeSource AncestorType={x:Type local:MenuPreviewControl}}}" TextWrapping="Wrap" Foreground="#596579" Margin="12,8" IsHitTestVisible="False">
                 <TextBlock.Style>
                     <Style TargetType="TextBlock">
                         <Setter Property="Visibility" Value="Collapsed" />
                         <Style.Triggers>
-                            <MultiDataTrigger>
-                                <MultiDataTrigger.Conditions>
-                                    <Condition Binding="{Binding IsModern, RelativeSource={RelativeSource AncestorType={x:Type local:MenuPreviewControl}}}" Value="True" />
-                                    <Condition Binding="{Binding HasItems, ElementName=MenuList}" Value="False" />
-                                </MultiDataTrigger.Conditions>
+                            <DataTrigger Binding="{Binding HasItems, ElementName=MenuList}" Value="False">
                                 <Setter Property="Visibility" Value="Visible" />
-                            </MultiDataTrigger>
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding EmptyText, RelativeSource={RelativeSource AncestorType={x:Type local:MenuPreviewControl}}}" Value="{x:Null}">
+                                <Setter Property="Visibility" Value="Collapsed" />
+                            </DataTrigger>
                         </Style.Triggers>
                     </Style>
                 </TextBlock.Style>

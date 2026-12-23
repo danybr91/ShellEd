@@ -18,10 +18,11 @@ namespace ShellEd
         /// <summary>Botones de la fila de iconos, o null si es una fila normal.</summary>
         public IReadOnlyList<ModernSampleEntry> Buttons { get; init; }
 
-        /// <summary>Título de un grupo de entradas que van debajo.</summary>
+        /// <summary>Título de un grupo de entradas, que van debajo o, si es un menú, en su submenú.</summary>
         public bool IsHeading { get; init; }
 
         public override bool IsSelectable => false;
+        public override bool IsInteractive => IsHeading && IsMenu;
         public override bool CanEdit => false;
         public override bool CanShowHide => false;
         public override bool CanMove => false;

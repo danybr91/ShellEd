@@ -18,6 +18,7 @@ namespace ShellEd.Probe
             ["quitar"] = SubmenuChecks.RunRemoval,
             ["pendientes"] = PendingChecks.RunClassic,
             ["pendientes-moderno"] = PendingChecks.RunModern,
+            ["flotantes"] = CascadeChecks.Run,
             ["catalogo"] = CatalogChecks.Run,
             ["certificado"] = ModernPackageChecks.RunCertificate,
             ["reserva"] = ModernPackageChecks.RunReserve,

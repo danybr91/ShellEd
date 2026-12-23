@@ -335,7 +335,7 @@ namespace ShellEd
         private async Task RefreshModernPreviewAsync(int requestId, MenuEditorMode target, bool desktop)
         {
             string extension = GetModernPreviewExtension();
-            bool IsCurrent() => requestId == previewRequestId && IsLoaded && IsModernMenu && navigationPath.Count == 0;
+            bool IsCurrent() => requestId == previewRequestId && IsLoaded && IsModernMenu;
             try
             {
                 var result = await GetTitledModernCatalogAsync();
@@ -425,8 +425,16 @@ namespace ShellEd
             }
         }
 
-        public bool IsInSubmenu
-        {
+        /// <summary>Submenú cuyo contenido se está editando, o null en el primer nivel.</summary>
+        public MenuEntry OpenMenu => navigationPath.LastOrDefault();
+
+        /// <summary>Entradas propias o editables del primer nivel, aunque haya un submenú abierto.</summary>
+        private IList<MenuEntry> RootEntries => navigationPath.Count == 0 ? CurrentEntries : CreateModeEntries(currentMode);
+
+        /// <summary>Lo que muestra la vista previa, sin el contenido de los submenús de las entradas.</summary>
+        private IEnumerable<MenuEntry> ShownEntries => previewMenuEntries.Concat(previewMenuEntries.OfType<ModernSampleEntry>().SelectMany(entry => entry.Children));
+
+        public bool IsInSubmenu        {
             get { return navigationPath.Count > 0; }
         }
 
@@ -450,14 +458,14 @@ namespace ShellEd
             MenuEntry entry = SelectedEntry;
             if (entry == null) return;
 
-            if (previewMenuEntries.Contains(entry))
+            if (ShownEntries.Contains(entry))
             {
                 RunPreviewRefresh(() => OnPropertyChanged(nameof(SelectedEntry)));
             }
             else if (CurrentEntries?.Contains(entry) != true)
             {
                 SelectedEntry = entry.Origin == null ? null
-                    : previewMenuEntries.FirstOrDefault(candidate => candidate.Origin == entry.Origin && candidate.Verb == entry.Verb);
+                    : ShownEntries.FirstOrDefault(candidate => candidate.Origin == entry.Origin && candidate.Verb == entry.Verb);
             }
         }
 
@@ -1165,6 +1173,7 @@ namespace ShellEd
             SelectedEntry = null;
             CurrentEntries = CreateModeEntries(mode);
             OnPropertyChanged(nameof(IsInSubmenu));
+            OnPropertyChanged(nameof(OpenMenu));
             OnPropertyChanged(nameof(ContextDescription));
             OnPropertyChanged(nameof(IsExtendedMode));
             OnPropertyChanged(nameof(PreviewHeading));
@@ -1249,110 +1258,101 @@ namespace ShellEd
             }
 
             MenuEditorMode target = currentMode == MenuEditorMode.Extended ? extendedBaseMode : currentMode;
-            if (ShowsModernRoot)
+            int requestId = ++previewRequestId;
+            IsPreviewLoading = true;
+            if (IsModernMenu)
             {
-                int requestId = ++previewRequestId;
-                IsPreviewLoading = true;
                 await RefreshModernPreviewAsync(requestId, target, isDesktopContext);
                 return;
             }
-            if (navigationPath.Count == 0)
+
+            const bool includeExtended = true;
+            try
             {
-                int requestId = ++previewRequestId;
-                const bool includeExtended = true;
-                IsPreviewLoading = true;
-                try
+                IntPtr owner = new WindowInteropHelper(this).EnsureHandle();
+                string? association = null;
+                async Task<IList<MenuEntry>> ReadShellEntries(bool includeExtended)
                 {
-                    IntPtr owner = new WindowInteropHelper(this).EnsureHandle();
-                    string? association = null;
-                    async Task<IList<MenuEntry>> ReadShellEntries(bool includeExtended)
+                    IList<MenuEntry> shellEntries;
+                    if (target == MenuEditorMode.Background)
                     {
-                        IList<MenuEntry> shellEntries;
-                        if (target == MenuEditorMode.Background)
+                        shellEntries = await WindowsMenuEntry.ReadFolderBackgroundAsync(
+                            previewFolderPath, owner, includeExtended, isDesktopContext);
+                    }
+                    else if (target == MenuEditorMode.Folder)
+                    {
+                        shellEntries = await WindowsMenuEntry.ReadFolderAsync(
+                            previewFolderPath, owner, includeExtended);
+                    }
+                    else if (previewFileByExtension)
+                    {
+                        if (!TryNormalizePreviewExtension(PreviewExtension, out string extension))
                         {
-                            shellEntries = await WindowsMenuEntry.ReadFolderBackgroundAsync(
-                                previewFolderPath, owner, includeExtended, isDesktopContext);
-                        }
-                        else if (target == MenuEditorMode.Folder)
-                        {
-                            shellEntries = await WindowsMenuEntry.ReadFolderAsync(
-                                previewFolderPath, owner, includeExtended);
-                        }
-                        else if (previewFileByExtension)
-                        {
-                            if (!TryNormalizePreviewExtension(PreviewExtension, out string extension))
-                            {
-                                throw new InvalidOperationException("Escribe una extensión válida, por ejemplo .txt.");
-                            }
-
-                            association = extension;
-                            string sampleFilePath = FindPreviewFileForExtension(extension);
-                            shellEntries = await WindowsMenuEntry.ReadFileByExtensionAsync(
-                                extension, sampleFilePath, owner, includeExtended);
-                        }
-                        else
-                        {
-                            string filePath = GetGeneralPreviewFile();
-                            if (String.IsNullOrWhiteSpace(filePath) || !System.IO.File.Exists(filePath))
-                            {
-                                throw new InvalidOperationException("No se encontró el archivo genérico para consultar el menú.");
-                            }
-
-                            association = System.IO.Path.GetExtension(filePath);
-                            shellEntries = await WindowsMenuEntry.ReadFileAsync(
-                                filePath, owner, includeExtended);
+                            throw new InvalidOperationException("Escribe una extensión válida, por ejemplo .txt.");
                         }
 
-                        return shellEntries;
+                        association = extension;
+                        string sampleFilePath = FindPreviewFileForExtension(extension);
+                        shellEntries = await WindowsMenuEntry.ReadFileByExtensionAsync(
+                            extension, sampleFilePath, owner, includeExtended);
+                    }
+                    else
+                    {
+                        string filePath = GetGeneralPreviewFile();
+                        if (String.IsNullOrWhiteSpace(filePath) || !System.IO.File.Exists(filePath))
+                        {
+                            throw new InvalidOperationException("No se encontró el archivo genérico para consultar el menú.");
+                        }
+
+                        association = System.IO.Path.GetExtension(filePath);
+                        shellEntries = await WindowsMenuEntry.ReadFileAsync(
+                            filePath, owner, includeExtended);
                     }
 
-                    IList<MenuEntry> normalEntries = await ReadShellEntries(false);
-                    if (requestId != previewRequestId) return;
-                    IList<MenuEntry> shellEntries = await ReadShellEntries(includeExtended);
-                    WindowsMenuEntry.MarkExtendedEntries(shellEntries, normalEntries);
-                    // La primera consulta de un proceso puede llegar sin las extensiones modernas, que parecerían exclusivas de Mayús.
-                    if (requestId == previewRequestId && shellEntries.Any(entry => entry.IsExtended && Guid.TryParse(entry.Verb, out _)))
-                    {
-                        WindowsMenuEntry.MarkExtendedEntries(shellEntries, await ReadShellEntries(false));
-                    }
-
-                    if (requestId == previewRequestId && IsLoaded && navigationPath.Count == 0)
-                    {
-                        var preview = MenuPreviewComposer.Compose(shellEntries, CurrentEntries.Where(IsPreviewEntryVisible).ToList());
-                        externalCommands.Attach(preview, target, isDesktopContext, association, saveGlobally, includeExtended);
-                        extensions.RememberTitles(preview);
-                        // Windows no da identificador a algunas entradas válidas, como la de Microsoft Defender: solo sobran las que tampoco tienen nombre.
-                        for (int index = preview.Count - 1; index >= 0; index--)
-                        {
-                            if (preview[index] is WindowsMenuEntry entry && !entry.IsSeparator
-                                && (ModernMenuSlots.IsOwnClass(entry.Verb) || (entry.Origin == null && string.IsNullOrWhiteSpace(entry.Verb) && string.IsNullOrWhiteSpace(entry.Name)) || extensions.IsHiddenEntry(entry, target, isDesktopContext, association)))
-                            {
-                                preview.RemoveAt(index);
-                            }
-                        }
-                        FillPreview(WindowsMenuEntry.NormalizeSeparators(preview));
-                    }
+                    return shellEntries;
                 }
-                catch (Exception error)
+
+                IList<MenuEntry> normalEntries = await ReadShellEntries(false);
+                if (requestId != previewRequestId) return;
+                IList<MenuEntry> shellEntries = await ReadShellEntries(includeExtended);
+                WindowsMenuEntry.MarkExtendedEntries(shellEntries, normalEntries);
+                // La primera consulta de un proceso puede llegar sin las extensiones modernas, que parecerían exclusivas de Mayús.
+                if (requestId == previewRequestId && shellEntries.Any(entry => entry.IsExtended && Guid.TryParse(entry.Verb, out _)))
                 {
-                    if (requestId == previewRequestId && IsLoaded && navigationPath.Count == 0)
-                    {
-                        StatusText = "No se pudo leer el menú de Windows: " + error.Message;
-                    }
+                    WindowsMenuEntry.MarkExtendedEntries(shellEntries, await ReadShellEntries(false));
                 }
-                finally
+
+                if (requestId == previewRequestId && IsLoaded)
                 {
-                    if (requestId == previewRequestId && navigationPath.Count == 0)
+                    var preview = MenuPreviewComposer.Compose(shellEntries, RootEntries.Where(IsPreviewEntryVisible).ToList());
+                    externalCommands.Attach(preview, target, isDesktopContext, association, saveGlobally, includeExtended);
+                    extensions.RememberTitles(preview);
+                    // Windows no da identificador a algunas entradas válidas, como la de Microsoft Defender: solo sobran las que tampoco tienen nombre.
+                    for (int index = preview.Count - 1; index >= 0; index--)
                     {
-                        IsPreviewLoading = false;
+                        if (preview[index] is WindowsMenuEntry entry && !entry.IsSeparator
+                            && (ModernMenuSlots.IsOwnClass(entry.Verb) || (entry.Origin == null && string.IsNullOrWhiteSpace(entry.Verb) && string.IsNullOrWhiteSpace(entry.Name)) || extensions.IsHiddenEntry(entry, target, isDesktopContext, association)))
+                        {
+                            preview.RemoveAt(index);
+                        }
                     }
+                    FillPreview(WindowsMenuEntry.NormalizeSeparators(preview));
                 }
-                return;
             }
-
-            ++previewRequestId;
-            IsPreviewLoading = false;
-            FillPreview(CurrentEntries.Where(IsPreviewEntryVisible).ToList());
+            catch (Exception error)
+            {
+                if (requestId == previewRequestId && IsLoaded)
+                {
+                    StatusText = "No se pudo leer el menú de Windows: " + error.Message;
+                }
+            }
+            finally
+            {
+                if (requestId == previewRequestId)
+                {
+                    IsPreviewLoading = false;
+                }
+            }
         }
 
         private void FillPreview(IEnumerable<MenuEntry> entries)
@@ -1378,7 +1378,7 @@ namespace ShellEd
                 return;
             }
 
-            if (ShowsModernRoot)
+            if (IsModernMenu)
             {
                 // Si todavía se está leyendo, al terminar se mostrará con los cambios.
                 if (!IsPreviewLoading) FillModernPreview();
@@ -1386,13 +1386,6 @@ namespace ShellEd
             }
 
             List<MenuEntry> editableEntries = GetPreviewEditableEntries();
-            if (navigationPath.Count > 0)
-            {
-                IsPreviewLoading = false;
-                FillPreview(editableEntries);
-                return;
-            }
-
             RunPreviewRefresh(() =>
             {
                 UpdateRootPreview(editableEntries);
@@ -1410,7 +1403,9 @@ namespace ShellEd
                 if (entry.CanEdit
                     && (!currentEntries.Contains(entry) || !IsPreviewEntryVisible(entry)))
                 {
-                    previewMenuEntries.RemoveAt(index);
+                    // Al recargar el Registro las entradas se vuelven a crear.
+                    if (FindByIdentity(editableEntries, GetIdentity(entry)) is { } reloaded && !previewMenuEntries.Contains(reloaded)) previewMenuEntries[index] = reloaded;
+                    else previewMenuEntries.RemoveAt(index);
                 }
             }
 
@@ -1429,13 +1424,7 @@ namespace ShellEd
 
         private List<MenuEntry> GetPreviewEditableEntries()
         {
-            IEnumerable<MenuEntry> entries = CurrentEntries;
-            if (navigationPath.Count == 0 && currentMode == MenuEditorMode.Extended)
-            {
-                entries = CreateModeEntries(currentMode);
-            }
-
-            return entries.Where(IsPreviewEntryVisible).ToList();
+            return CreateModeEntries(currentMode).Where(IsPreviewEntryVisible).ToList();
         }
 
         private int FindEditablePreviewInsertionIndex(MenuEntry entry, IList<MenuEntry> editableEntries)
@@ -1464,12 +1453,13 @@ namespace ShellEd
 
         private void RefreshPreviewOrderLocally(ObservableCollection<MenuEntry> collection)
         {
-            if (CurrentEntries == null || !IsLoaded)
+            // El contenido de los submenús se actualiza solo.
+            if (CurrentEntries == null || !IsLoaded || IsInSubmenu)
             {
                 return;
             }
 
-            if (ShowsModernRoot)
+            if (IsModernMenu)
             {
                 RefreshPreviewLocally();
                 return;
@@ -1521,7 +1511,7 @@ namespace ShellEd
 
         private bool IsEntryShownForOrdering(MenuEntry entry)
         {
-            return entry != null && previewMenuEntries.Contains(entry)
+            return entry != null && (IsInSubmenu ? CurrentEntries : ShownEntries).Contains(entry)
                 && (showExtendedEntries || !entry.IsExtended)
                 // En el menú moderno solo se ordenan las del mismo grupo.
                 && (!ShowsModernRoot || SelectedEntry == null || ModernPreviewComposer.IsInExtensions(entry) == ModernPreviewComposer.IsInExtensions(SelectedEntry));
@@ -1866,6 +1856,7 @@ namespace ShellEd
         private void NotifyNavigationChanged()
         {
             OnPropertyChanged(nameof(IsInSubmenu));
+            OnPropertyChanged(nameof(OpenMenu));
             OnPropertyChanged(nameof(IsFilePreviewTarget));
             OnPropertyChanged(nameof(IsFolderPreviewTarget));
             OnPropertyChanged(nameof(IsFolderContextPreviewTarget));
@@ -2076,7 +2067,6 @@ namespace ShellEd
             SelectedEntry = menu;
             NotifyNavigationChanged();
             StatusText = String.Empty;
-            if (navigationPath.Count == 0) RefreshPreviewMenu();
         }
 
         private void MoveSelected(int offset)

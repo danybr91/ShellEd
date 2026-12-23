@@ -139,8 +139,9 @@ namespace ShellEd
                 entry.Placement = entry.Family != null && modernPlacements.TryGetValue(entry.Family, out ModernPlacement pending)
                     ? pending : ModernMenuPreferences.ReadPlacement(entry.Family);
             }
-            var preview = modernPreviewComposer.Compose(modernPreviewExtensions, CurrentEntries, extendedBaseMode, isDesktopContext, GetModernPreviewExtension());
+            var preview = modernPreviewComposer.Compose(modernPreviewExtensions, RootEntries, extendedBaseMode, isDesktopContext, GetModernPreviewExtension());
             if (!preview.SequenceEqual(previewMenuEntries)) FillPreview(preview);
+            else UpdatePendingChanges();
         }
 
         /// <summary>Quita del menú lo que esté guardado de esta entrada. Devuelve falso si todavía no lo estaba.</summary>
