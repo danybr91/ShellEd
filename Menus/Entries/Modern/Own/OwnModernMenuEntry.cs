@@ -5,8 +5,22 @@ namespace ShellEd
     /// <summary>Entrada del menú moderno creada con ShellEd, que se puede editar.</summary>
     public sealed class OwnModernMenuEntry : MenuEntry
     {
+        private int slot;
+
         /// <summary>Hueco que ocupa en el menú, o 0 si todavía no se ha guardado.</summary>
-        internal int Slot { get; set; }
+        internal int Slot
+        {
+            get => slot;
+            set
+            {
+                if (slot == value) return;
+                slot = value;
+                OnPropertyChanged(nameof(Badge));
+            }
+        }
+
+        /// <summary>El mismo nombre que muestra Windows en su Configuración, sin «ShellEd».</summary>
+        public override string Badge => slot > 0 ? $"Menú {slot:D3}" : null;
 
         /// <summary>Sitios en los que aparece. Los comandos de un submenú no lo usan.</summary>
         internal ModernMenuNode Scope { get; } = new();

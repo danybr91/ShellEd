@@ -34,7 +34,9 @@ namespace ShellEd.Probe
                 && CommandValidationService.GetWarning(window.SelectedEntry).Contains(".bat"));
             window.SelectedEntry.Executable = "notepad.exe";
             Check("Un programa válido no da avisos", CommandValidationService.GetWarning(window.SelectedEntry) == null);
+            Check("Sin guardar no tiene identificador", window.SelectedEntry.Badge == null);
             Check("Se guarda", Save(driver) && context.Titles() == "1:Bloc" && !window.CanUndo);
+            Check("Al guardar muestra el identificador de su hueco", driver.Find("Bloc").Badge == "Menú 001");
 
             driver.Call("AddMenu_Click", null, null);
             window.SelectedEntry.Name = "Herramientas";
@@ -71,7 +73,8 @@ namespace ShellEd.Probe
             driver.Selected = driver.Find("Bloc");
             window.SelectedEntry.Name = "Bloc de notas";
             Save(driver);
-            Check("Tras ordenar y guardar, editar cambia la entrada correcta", context.Titles() == "1:Herramientas,2:Bloc de notas");
+            Check("Tras ordenar y guardar, editar cambia la entrada correcta", context.Titles() == "1:Herramientas,2:Bloc de notas"
+                && driver.Find("Bloc de notas").Badge == "Menú 002" && driver.Find("Herramientas").Children.All(child => child.Badge == null));
 
             driver.Selected = driver.Find("Herramientas");
             driver.Call("DuplicateSelectedEntry");

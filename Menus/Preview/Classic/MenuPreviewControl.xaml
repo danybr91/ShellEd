@@ -79,6 +79,8 @@
                             <TextBlock DockPanel.Dock="Right" Text="Oculta" FontSize="10" Margin="4,0" VerticalAlignment="Center"
                                        Visibility="{Binding VisibilitySetting.IsHidden, FallbackValue=Collapsed, Converter={StaticResource BooleanToVisibilityConverter}}" />
                             <TextBlock x:Name="ExtendedTag" DockPanel.Dock="Right" Text="Mayús" FontSize="9" Foreground="#624600" Margin="4,0,3,0" VerticalAlignment="Center" Visibility="Collapsed" />
+                            <TextBlock x:Name="Badge" DockPanel.Dock="Right" Text="{Binding Badge}" FontSize="9" Foreground="#624600" Margin="4,0,3,0" VerticalAlignment="Center"
+                                       ToolTip="Nombre de esta entrada en la Configuración de Windows: «ShellEd · Menú» y su número" />
                             <TextBlock DockPanel.Dock="Right" Text="{Binding ShortcutText}" Margin="12,0,7,0" Foreground="#666B73" VerticalAlignment="Center" />
                             <TextBlock DockPanel.Dock="Right" Text="›" Margin="12,0,7,0" Foreground="#666B73" FontSize="16" VerticalAlignment="Center">
                                 <TextBlock.Style>
@@ -102,6 +104,9 @@
                         </DockPanel>
                     </Grid>
                     <DataTemplate.Triggers>
+                        <DataTrigger Binding="{Binding Badge}" Value="{x:Null}">
+                            <Setter TargetName="Badge" Property="Visibility" Value="Collapsed" />
+                        </DataTrigger>
                         <DataTrigger Binding="{Binding IsExtended}" Value="True">
                             <Setter TargetName="ExtendedTag" Property="Visibility" Value="Visible" />
                             <Setter TargetName="RowContainer" Property="Background" Value="#FFD54F" />
@@ -141,6 +146,7 @@
                             <Setter TargetName="RowContainer" Property="Background" Value="{DynamicResource {x:Static SystemColors.HighlightBrushKey}}" />
                             <Setter TargetName="EntryName" Property="Foreground" Value="{DynamicResource {x:Static SystemColors.HighlightTextBrushKey}}" />
                             <Setter TargetName="ExtendedTag" Property="Foreground" Value="{DynamicResource {x:Static SystemColors.HighlightTextBrushKey}}" />
+                            <Setter TargetName="Badge" Property="Foreground" Value="{DynamicResource {x:Static SystemColors.HighlightTextBrushKey}}" />
                         </DataTrigger>
                     </DataTemplate.Triggers>
                 </DataTemplate>

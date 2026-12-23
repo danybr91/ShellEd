@@ -121,6 +121,9 @@ namespace ShellEd
             get { return Kind == MenuEntryKind.Menu ? "Menú" : "Entrada"; }
         }
 
+        /// <summary>Identificador que se muestra junto a la entrada, o null si no tiene.</summary>
+        public virtual string Badge => null;
+
         public abstract bool CanEdit { get; }
         public abstract bool CanShowHide { get; }
         public abstract bool CanMove { get; }
@@ -145,6 +148,11 @@ namespace ShellEd
         }
 
         public event PropertyChangedEventHandler PropertyChanged;
+
+        protected void OnPropertyChanged(string propertyName)
+        {
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
+        }
 
         private void SetField<T>(ref T field, T value, [CallerMemberName] string propertyName = null)
         {
