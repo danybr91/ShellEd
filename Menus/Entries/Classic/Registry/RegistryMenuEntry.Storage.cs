@@ -23,8 +23,21 @@ namespace ShellEd
         /// <summary>Lee un menú. Del ámbito específico solo carga las entradas creadas con ShellEd.</summary>
         public static IList<MenuEntry> Load(MenuEditorMode mode, string specificScope = null)
         {
-            List<MenuEntry> entries = new List<MenuEntry>();
             List<MenuEntryRegistryLocation> locations = new List<MenuEntryRegistryLocation>();
+            IList<MenuEntry> entries = Read(mode, specificScope, locations);
+            loadedLocations[mode] = locations;
+            return entries;
+        }
+
+        /// <summary>Lee un menú solo para consultarlo.</summary>
+        internal static IList<MenuEntry> Read(MenuEditorMode mode, string specificScope)
+        {
+            return Read(mode, specificScope, new List<MenuEntryRegistryLocation>());
+        }
+
+        private static IList<MenuEntry> Read(MenuEditorMode mode, string specificScope, IList<MenuEntryRegistryLocation> locations)
+        {
+            List<MenuEntry> entries = new List<MenuEntry>();
             foreach (string scope in GetScopes(mode))
             {
                 using (RegistryKey verbs = Registry.ClassesRoot.OpenSubKey(scope))
@@ -39,7 +52,6 @@ namespace ShellEd
                 ReadEntries(verbs, specificScope, mode == MenuEditorMode.Extended, entries, locations, true);
             }
 
-            loadedLocations[mode] = locations;
             return entries;
         }
 

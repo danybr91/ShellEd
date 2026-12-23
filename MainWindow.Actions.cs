@@ -215,8 +215,13 @@ namespace ShellEd
 
         private void FilePreviewKind_Click(object sender, RoutedEventArgs e)
         {
+            SelectFileKind(ReferenceEquals(sender, ExtensionFileContextRadio));
+        }
+
+        private void SelectFileKind(bool byExtension)
+        {
             bool previousByExtension = previewFileByExtension;
-            previewFileByExtension = ReferenceEquals(sender, ExtensionFileContextRadio);
+            previewFileByExtension = byExtension;
             if (!SwitchSpecificScope())
             {
                 previewFileByExtension = previousByExtension;
@@ -225,6 +230,7 @@ namespace ShellEd
             }
 
             useSecondaryMenuType = previewFileByExtension;
+            UpdateContextSelectorState(extendedBaseMode, isDesktopContext);
             OnPropertyChanged(nameof(IsExtensionFilePreview));
             OnPropertyChanged(nameof(PreviewHeading));
             RefreshPreviewMenu();

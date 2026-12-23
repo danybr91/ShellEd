@@ -153,8 +153,10 @@ namespace ShellEd
         internal OwnModernMenuEntry Duplicate()
         {
             OwnModernMenuEntry copy = FromNode(ToNode());
-            copy.placement = placement;
+            copy.CopyPlacement(this);
             return copy;
         }
+
+        internal void CopyPlacement(OwnModernMenuEntry source) => placement = source.placement;
     }
 }
