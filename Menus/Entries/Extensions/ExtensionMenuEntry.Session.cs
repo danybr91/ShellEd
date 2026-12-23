@@ -225,7 +225,7 @@ namespace ShellEd
                     .OrderBy(entry => entry.ItemType.StartsWith('.'))
                     .ThenBy(entry => entry.Package, StringComparer.OrdinalIgnoreCase)
                     .DistinctBy(entry => entry.ClassId, StringComparer.OrdinalIgnoreCase)
-                    .Select(entry => new ModernMenuEntry(entry.Package, GetModernName(entry), entry.ItemType, entry.ClassId)
+                    .Select(entry => new ModernMenuEntry(entry.Package, GetModernName(entry), entry.ItemType, entry.ClassId, entry.Family)
                     {
                         DisplayIcon = menuItems.TryGetValue(entry.ClassId, out var item) ? item.DisplayIcon : null
                     }).ToList();

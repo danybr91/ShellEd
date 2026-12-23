@@ -226,10 +226,8 @@
                 </Grid>
                 <Grid Grid.Row="1">
                     <DockPanel LastChildFill="True">
-                        <TextBlock DockPanel.Dock="Top" Text="Extensiones de aplicaciones" FontWeight="SemiBold" Foreground="{StaticResource Ink}"
-                                   Margin="2,0,2,6" Visibility="{Binding IsModernMenu, Converter={StaticResource BooleanToVisibilityConverter}}" />
                         <TextBlock DockPanel.Dock="Bottom" FontSize="11" Foreground="{StaticResource Muted}" Margin="2,8,2,0" TextWrapping="Wrap"
-                                   Text="El resto del menú moderno lo controla Windows. Las entradas atenuadas son de otras aplicaciones: puedes ocultarlas desde «Extensiones». Windows decide el orden final, y en su Configuración eliges qué entradas salen en el menú principal."
+                                   Text="{Binding ModernPreviewNote}"
                                    Visibility="{Binding IsModernMenu, Converter={StaticResource BooleanToVisibilityConverter}}" />
                         <local:MenuPreviewControl x:Name="PreviewMenuControl"
                                                   ItemsSource="{Binding PreviewMenuEntries}"

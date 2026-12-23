@@ -342,8 +342,8 @@ namespace ShellEd
                 var result = await GetTitledModernCatalogAsync();
                 if (IsCurrent())
                 {
-                    FillPreview(ComposeModernPreview(
-                        extensions.GetModernPreview(result.Entries.Where(entry => entry.Matches(target, desktop, extension))), CurrentEntries));
+                    modernPreviewExtensions = extensions.GetModernPreview(result.Entries.Where(entry => entry.Matches(target, desktop, extension)));
+                    FillModernPreview();
                     if (result.Unreadable > 0) StatusText = $"No se pudieron leer {result.Unreadable} manifiestos.";
                     if (unreadableModernEntries > 0) StatusText = $"No se pudieron leer {unreadableModernEntries} entradas propias. Sus archivos se conservan.";
                 }
@@ -352,7 +352,8 @@ namespace ShellEd
             {
                 if (IsCurrent())
                 {
-                    FillPreview(CurrentEntries);
+                    modernPreviewExtensions = new List<ModernMenuEntry>();
+                    FillModernPreview();
                     StatusText = "No se pudieron leer las extensiones de otras aplicaciones: " + error.Message;
                 }
             }
@@ -1323,7 +1324,7 @@ namespace ShellEd
             }
 
             MenuEditorMode target = currentMode == MenuEditorMode.Extended ? extendedBaseMode : currentMode;
-            if (IsModernMenu && navigationPath.Count == 0)
+            if (ShowsModernRoot)
             {
                 int requestId = ++previewRequestId;
                 IsPreviewLoading = true;
@@ -1451,6 +1452,13 @@ namespace ShellEd
                 return;
             }
 
+            if (ShowsModernRoot)
+            {
+                // Si todavía se está leyendo, al terminar se mostrará con los cambios.
+                if (!IsPreviewLoading) FillModernPreview();
+                return;
+            }
+
             List<MenuEntry> editableEntries = GetPreviewEditableEntries();
             if (navigationPath.Count > 0)
             {
@@ -1535,6 +1543,12 @@ namespace ShellEd
                 return;
             }
 
+            if (ShowsModernRoot)
+            {
+                RefreshPreviewLocally();
+                return;
+            }
+
             List<MenuEntry> orderedEntries = collection
                 .Where(entry => IsPreviewEntryVisible(entry) && previewMenuEntries.Contains(entry))
                 .ToList();
@@ -1582,7 +1596,9 @@ namespace ShellEd
         private bool IsEntryShownForOrdering(MenuEntry entry)
         {
             return entry != null && previewMenuEntries.Contains(entry)
-                && (showExtendedEntries || !entry.IsExtended);
+                && (showExtendedEntries || !entry.IsExtended)
+                // En el menú moderno solo se ordenan las del mismo grupo.
+                && (!ShowsModernRoot || SelectedEntry == null || ModernPreviewComposer.IsInExtensions(entry) == ModernPreviewComposer.IsInExtensions(SelectedEntry));
         }
 
         private static List<MenuEntry> CaptureCollectionOrder(ObservableCollection<MenuEntry> collection)

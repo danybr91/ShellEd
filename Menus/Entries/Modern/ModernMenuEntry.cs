@@ -1,10 +1,12 @@
 namespace ShellEd
 {
-    public sealed class ModernMenuEntry : MenuEntry
+    public sealed class ModernMenuEntry : MenuEntry, IModernPlacement
     {
-        internal ModernMenuEntry(string package, string verb, string itemType, string classId)
+        internal ModernMenuEntry(string package, string verb, string itemType, string classId, string family = null)
         {
             Package = package;
+            Family = family;
+            placement = ModernMenuPreferences.ReadPlacement(family);
             Name = verb;
             ItemType = itemType;
             ClassId = classId;
@@ -12,10 +14,20 @@ namespace ShellEd
             Verb = classId;
         }
 
+        private ModernPlacement placement;
+
         public string Package { get; }
+        internal string Family { get; }
+        string IModernPlacement.Family => Family;
+        ModernPlacement IModernPlacement.Placement
+        {
+            get => placement;
+            set => placement = value;
+        }
         public string ItemType { get; }
         public string ClassId { get; }
 
+        public override bool IsFromOtherApp => true;
         public override bool CanEdit => false;
         public override bool CanShowHide => false;
         public override bool CanMove => false;

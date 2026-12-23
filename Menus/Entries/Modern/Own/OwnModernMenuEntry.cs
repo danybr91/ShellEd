@@ -3,7 +3,7 @@ using System.Linq;
 namespace ShellEd
 {
     /// <summary>Entrada del menú moderno creada con ShellEd, que se puede editar.</summary>
-    public sealed class OwnModernMenuEntry : MenuEntry
+    public sealed class OwnModernMenuEntry : MenuEntry, IModernPlacement
     {
         private int slot;
         private ModernPlacement placement;
@@ -42,20 +42,18 @@ namespace ShellEd
         /// <summary>El mismo nombre que muestra Windows en su Configuración, sin «ShellEd».</summary>
         public override string Badge => slot > 0 ? $"Menú {slot:D3}" : null;
 
-        public override string PlacementText => placement switch
+        string IModernPlacement.Family => slot > 0 ? ModernPackageBuilder.GetFamilyName(slot) : null;
+
+        ModernPlacement IModernPlacement.Placement
         {
-            ModernPlacement.MainMenu => "Principal",
-            ModernPlacement.Extensions => "Extensiones",
-            _ => null
-        };
+            get => placement;
+            set => placement = value;
+        }
 
         /// <summary>Vuelve a leer lo elegido en la Configuración de Windows.</summary>
         internal void UpdatePlacement()
         {
-            ModernPlacement current = ModernMenuPlacement.Read(slot);
-            if (placement == current) return;
-            placement = current;
-            OnPropertyChanged(nameof(PlacementText));
+            placement = ModernMenuPreferences.ReadPlacement(((IModernPlacement)this).Family);
         }
 
         /// <summary>Sitios en los que aparece. Los comandos de un submenú no lo usan.</summary>

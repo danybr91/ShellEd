@@ -48,7 +48,8 @@
                         <DataTrigger Binding="{Binding CanEdit}" Value="True">
                             <Setter Property="Cursor" Value="Hand" />
                         </DataTrigger>
-                        <DataTrigger Binding="{Binding IsSeparator}" Value="True">
+                        <DataTrigger Binding="{Binding IsSelectable}" Value="False">
+                            <Setter Property="Focusable" Value="False" />
                             <Setter Property="IsHitTestVisible" Value="False" />
                         </DataTrigger>
                     </Style.Triggers>
@@ -64,6 +65,9 @@
                                     <DataTrigger Binding="{Binding IsModern, RelativeSource={RelativeSource AncestorType={x:Type local:MenuPreviewControl}}}" Value="True">
                                         <Setter Property="Height" Value="32" />
                                     </DataTrigger>
+                                    <DataTrigger Binding="{Binding IsIndented}" Value="True">
+                                        <Setter Property="Margin" Value="18,0,0,0" />
+                                    </DataTrigger>
                                     <DataTrigger Binding="{Binding IsSeparator}" Value="True">
                                         <Setter Property="Height" Value="7" />
                                     </DataTrigger>
@@ -73,8 +77,23 @@
                         <Border x:Name="SeparatorLine" Height="1" Background="#C8CCD2" Margin="7,0" VerticalAlignment="Center" Visibility="Collapsed" />
                         <Border x:Name="DropLineTop" Height="2" Background="#1F4F82" Margin="4,0" VerticalAlignment="Top" Visibility="Collapsed" />
                         <Border x:Name="DropLineBottom" Height="2" Background="#1F4F82" Margin="4,0" VerticalAlignment="Bottom" Visibility="Collapsed" />
+                        <ItemsControl x:Name="IconRow" ItemsSource="{Binding Buttons, FallbackValue={x:Null}}" Margin="2,0" Opacity="0.45" Visibility="Collapsed">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <UniformGrid Rows="1" />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding Glyph}" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="15" Foreground="#202124"
+                                               HorizontalAlignment="Center" VerticalAlignment="Center" AutomationProperties.Name="{Binding Name}" />
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
                         <DockPanel x:Name="MenuRow" LastChildFill="True" Margin="2,0">
-                            <Image Source="{Binding DisplayIcon}" Width="16" Height="16" Stretch="Uniform" Margin="5,0,9,0" VerticalAlignment="Center"
+                            <TextBlock x:Name="Glyph" Text="{Binding Glyph, FallbackValue={x:Null}}" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="15"
+                                       Foreground="#202124" Width="16" Margin="5,0,9,0" VerticalAlignment="Center" Visibility="Collapsed" />
+                            <Image x:Name="EntryIcon" Source="{Binding DisplayIcon}" Width="16" Height="16" Stretch="Uniform" Margin="5,0,9,0" VerticalAlignment="Center"
                                    Visibility="{Binding ShowIcons, RelativeSource={RelativeSource AncestorType={x:Type local:MenuPreviewControl}}, Converter={StaticResource BooleanToVisibilityConverter}}" />
                             <TextBlock DockPanel.Dock="Right" Text="Oculta" FontSize="10" Margin="4,0" VerticalAlignment="Center"
                                        Visibility="{Binding VisibilitySetting.IsHidden, FallbackValue=Collapsed, Converter={StaticResource BooleanToVisibilityConverter}}" />
@@ -83,8 +102,6 @@
                                        ToolTip="No sale en el menú de Windows hasta que le añadas un elemento" />
                             <TextBlock x:Name="Badge" DockPanel.Dock="Right" Text="{Binding Badge}" FontSize="9" Foreground="#624600" Margin="4,0,3,0" VerticalAlignment="Center"
                                        ToolTip="Nombre de esta entrada en la Configuración de Windows: «ShellEd · Menú» y su número" />
-                            <TextBlock x:Name="Placement" DockPanel.Dock="Right" Text="{Binding PlacementText}" FontSize="9" Foreground="#666B73" Margin="4,0,3,0" VerticalAlignment="Center"
-                                       ToolTip="Dónde sale en el menú, según la Configuración de Windows: en el menú principal o en «Extensiones de aplicaciones»" />
                             <TextBlock DockPanel.Dock="Right" Text="{Binding ShortcutText}" Margin="12,0,7,0" Foreground="#666B73" VerticalAlignment="Center" />
                             <TextBlock DockPanel.Dock="Right" Text="›" Margin="12,0,7,0" Foreground="#666B73" FontSize="16" VerticalAlignment="Center">
                                 <TextBlock.Style>
@@ -108,9 +125,6 @@
                         </DockPanel>
                     </Grid>
                     <DataTemplate.Triggers>
-                        <DataTrigger Binding="{Binding PlacementText}" Value="{x:Null}">
-                            <Setter TargetName="Placement" Property="Visibility" Value="Collapsed" />
-                        </DataTrigger>
                         <DataTrigger Binding="{Binding Badge}" Value="{x:Null}">
                             <Setter TargetName="Badge" Property="Visibility" Value="Collapsed" />
                         </DataTrigger>
@@ -132,6 +146,32 @@
                         </DataTrigger>
                         <DataTrigger Binding="{Binding CanEdit}" Value="False">
                             <Setter TargetName="MenuRow" Property="Opacity" Value="0.45" />
+                        </DataTrigger>
+                        <DataTrigger Binding="{Binding IsFromOtherApp}" Value="True">
+                            <Setter TargetName="MenuRow" Property="Opacity" Value="0.7" />
+                        </DataTrigger>
+                        <DataTrigger Binding="{Binding IsHeading, FallbackValue=False}" Value="True">
+                            <Setter TargetName="MenuRow" Property="Opacity" Value="0.7" />
+                            <Setter TargetName="EntryName" Property="FontWeight" Value="SemiBold" />
+                        </DataTrigger>
+                        <MultiDataTrigger>
+                            <MultiDataTrigger.Conditions>
+                                <Condition Binding="{Binding IsSelectable}" Value="False" />
+                                <Condition Binding="{Binding ShowIcons, RelativeSource={RelativeSource AncestorType={x:Type local:MenuPreviewControl}}}" Value="True" />
+                            </MultiDataTrigger.Conditions>
+                            <Setter TargetName="Glyph" Property="Visibility" Value="Visible" />
+                            <Setter TargetName="EntryIcon" Property="Visibility" Value="Collapsed" />
+                        </MultiDataTrigger>
+                        <DataTrigger Binding="{Binding Glyph, FallbackValue={x:Null}}" Value="{x:Null}">
+                            <Setter TargetName="Glyph" Property="Visibility" Value="Collapsed" />
+                        </DataTrigger>
+                        <DataTrigger Binding="{Binding Buttons.Count, FallbackValue=0}" Value="4">
+                            <Setter TargetName="IconRow" Property="Visibility" Value="Visible" />
+                            <Setter TargetName="MenuRow" Property="Visibility" Value="Collapsed" />
+                        </DataTrigger>
+                        <DataTrigger Binding="{Binding Buttons.Count, FallbackValue=0}" Value="5">
+                            <Setter TargetName="IconRow" Property="Visibility" Value="Visible" />
+                            <Setter TargetName="MenuRow" Property="Visibility" Value="Collapsed" />
                         </DataTrigger>
                         <DataTrigger Binding="{Binding IsSeparator}" Value="True">
                             <Setter TargetName="SeparatorLine" Property="Visibility" Value="Visible" />
@@ -157,7 +197,6 @@
                             <Setter TargetName="EntryName" Property="Foreground" Value="{DynamicResource {x:Static SystemColors.HighlightTextBrushKey}}" />
                             <Setter TargetName="ExtendedTag" Property="Foreground" Value="{DynamicResource {x:Static SystemColors.HighlightTextBrushKey}}" />
                             <Setter TargetName="EmptyTag" Property="Foreground" Value="{DynamicResource {x:Static SystemColors.HighlightTextBrushKey}}" />
-                            <Setter TargetName="Placement" Property="Foreground" Value="{DynamicResource {x:Static SystemColors.HighlightTextBrushKey}}" />
                             <Setter TargetName="Badge" Property="Foreground" Value="{DynamicResource {x:Static SystemColors.HighlightTextBrushKey}}" />
                         </DataTrigger>
                     </DataTemplate.Triggers>

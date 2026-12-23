@@ -19,6 +19,7 @@ namespace ShellEd
         private bool isEnabled = true;
         private bool isDropTarget;
         private bool dropIndicatorIsBelow;
+        private bool isIndented;
 
         public MenuEntry()
         {
@@ -131,8 +132,18 @@ namespace ShellEd
         /// <summary>Identificador que se muestra junto a la entrada, o null si no tiene.</summary>
         public virtual string Badge => null;
 
-        /// <summary>Parte del menú moderno en la que sale, o null si no se sabe.</summary>
-        public virtual string PlacementText => null;
+        /// <summary>Entrada de otra aplicación del menú moderno: solo se elige dónde sale.</summary>
+        public virtual bool IsFromOtherApp => false;
+
+        /// <summary>Indica si se puede elegir en la vista previa.</summary>
+        public virtual bool IsSelectable => !IsSeparator;
+
+        /// <summary>Está dentro de un grupo de la vista previa del menú moderno.</summary>
+        public bool IsIndented
+        {
+            get { return isIndented; }
+            set { SetField(ref isIndented, value); }
+        }
 
         public abstract bool CanEdit { get; }
         public abstract bool CanShowHide { get; }

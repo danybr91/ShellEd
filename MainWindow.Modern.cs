@@ -26,6 +26,7 @@ namespace ShellEd
             {
                 OwnModernMenuEntry entry = OwnModernMenuEntry.FromNode(node, slot);
                 entry.MarkChildrenSaved();
+                entry.UpdatePlacement();
                 modernEntries.Add(entry);
                 LoadModernIcons(entry);
             }
@@ -52,14 +53,21 @@ namespace ShellEd
             return entry;
         }
 
-        /// <summary>Junta las extensiones de otros programas con las entradas propias, donde Windows suele colocarlas.</summary>
-        private static List<MenuEntry> ComposeModernPreview(IEnumerable<ModernMenuEntry> extensions, IEnumerable<MenuEntry> own)
+        private readonly ModernPreviewComposer modernPreviewComposer = new ModernPreviewComposer();
+        private IList<ModernMenuEntry> modernPreviewExtensions = new List<ModernMenuEntry>();
+
+        private bool ShowsModernRoot => IsModernMenu && navigationPath.Count == 0;
+
+        public string ModernPreviewNote => "Lo atenuado es de Windows o de otras aplicaciones. Los comandos de Windows son una muestra, y Windows decide el orden final."
+            + (ModernMenuPreferences.ShowsExtensions ? null
+                : "\nEn la Configuración de Windows está desactivado el submenú de extensiones: lo que no está en el menú principal no sale.");
+
+        /// <summary>Muestra el menú moderno completo. Si no ha cambiado, no toca la vista previa.</summary>
+        private void FillModernPreview()
         {
-            var preview = extensions.Cast<MenuEntry>().ToList();
-            int index = preview.FindIndex(entry => entry is ModernMenuEntry extension && (extension.ItemType.StartsWith('.')
-                || string.Compare(extension.Package, ModernPackageBuilder.GetPackageName(1), StringComparison.OrdinalIgnoreCase) > 0));
-            preview.InsertRange(index < 0 ? preview.Count : index, own);
-            return preview;
+            OnPropertyChanged(nameof(ModernPreviewNote));
+            var preview = modernPreviewComposer.Compose(modernPreviewExtensions, CurrentEntries, extendedBaseMode, isDesktopContext, GetModernPreviewExtension());
+            if (!preview.SequenceEqual(previewMenuEntries)) FillPreview(preview);
         }
 
         /// <summary>Guarda las entradas propias. Si falla, el menú queda como estaba y se conservan los cambios en la ventana.</summary>

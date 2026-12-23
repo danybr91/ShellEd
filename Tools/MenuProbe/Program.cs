@@ -24,6 +24,7 @@ namespace ShellEd.Probe
             ["renovacion"] = ModernServiceChecks.RunRenewal,
             ["migracion"] = ModernServiceChecks.RunMigration,
             ["editor"] = ModernEditorChecks.Run,
+            ["vista"] = ModernPreviewChecks.Run,
             ["ajustes"] = SettingsChecks.Run,
             ["almacen"] = ModernServiceChecks.RunStorage
         };

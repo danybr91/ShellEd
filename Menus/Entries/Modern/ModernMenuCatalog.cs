@@ -15,6 +15,7 @@ namespace ShellEd
         private sealed class Package
         {
             public string Name { get; set; }
+            public string PackageFamilyName { get; set; }
             public string InstallLocation { get; set; }
         }
 
@@ -28,7 +29,7 @@ namespace ShellEd
         internal static async Task<(IList<ModernMenuEntry> Entries, int Unreadable)> LoadAsync(CancellationToken cancellation)
         {
             const string script = """
-                $packages = @(Get-AppxPackage | Where-Object { $_.InstallLocation } | Select-Object Name, InstallLocation)
+                $packages = @(Get-AppxPackage | Where-Object { $_.InstallLocation } | Select-Object Name, PackageFamilyName, InstallLocation)
                 ConvertTo-Json -InputObject $packages -Compress
                 """;
             string json = await WindowsPowerShell.RunAsync(script, cancellation).ConfigureAwait(false);
@@ -61,7 +62,7 @@ namespace ShellEd
                                 string id = (string)verb.Attribute("Id");
                                 if (string.IsNullOrWhiteSpace(id) || !Guid.TryParse((string)verb.Attribute("Clsid"), out Guid clsid))
                                     continue;
-                                entries.Add(new ModernMenuEntry(package.Name, id, type, clsid.ToString("B")));
+                                entries.Add(new ModernMenuEntry(package.Name, id, type, clsid.ToString("B"), package.PackageFamilyName));
                             }
                         }
                     }
