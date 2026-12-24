@@ -45,6 +45,8 @@ namespace ShellEd
             removedCopies.Remove(location.Identity);
         }
 
+        internal static bool IsInRegistry(string path) => Exists(path);
+
         private static bool Exists(string path)
         {
             using RegistryKey key = Registry.ClassesRoot.OpenSubKey(path);

@@ -11,6 +11,9 @@ namespace ShellEd
         public bool IsMachine { get; init; }
         public bool IsDisabled { get; init; }
         public bool KeyCreated { get; init; }
+
+        /// <summary>La copia no se puede leer: solo se puede eliminar.</summary>
+        public bool IsDamaged { get; init; }
         public DateTime RemovedAt { get; init; }
 
         /// <summary>Ámbito de una entrada del menú moderno, o null si es del clásico.</summary>
@@ -20,7 +23,7 @@ namespace ShellEd
         public string MenuType { get { return IsModern ? "Moderno" : "Clásico"; } }
 
         /// <summary>Sitio del que se quitó, con el menú que la contenía si era de un submenú.</summary>
-        public string Scope { get { return IsModern ? ModernScope : MenuScopeDescription.DescribeWithMenu(Path); } }
+        public string Scope { get { return IsModern ? ModernScope : IsDamaged ? "Copia dañada" : MenuScopeDescription.DescribeWithMenu(Path); } }
         public string Owner { get { return IsMachine ? "Todo el equipo" : "Este usuario"; } }
     }
 }

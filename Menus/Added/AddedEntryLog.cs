@@ -48,12 +48,18 @@ namespace ShellEd
             else RegistryMenuEntry.Remove(entry);
         }
 
-        /// <summary>Lo que quitó una versión anterior de ShellEd, que no actualizaba el registro, tampoco se ha borrado sin él.</summary>
-        private IEnumerable<string> GetRemovedIdentities()
+        /// <summary>Olvida lo que se quitó y cuya copia se va a eliminar: no se ha borrado sin ShellEd.</summary>
+        public void Forget(IEnumerable<RemovedMenuEntry> removed)
         {
-            foreach (RemovedMenuEntry entry in RemovedEntryStore.Load()) yield return entry.Path.ToLowerInvariant();
-            foreach (RemovedMenuEntry entry in modernMenu?.LoadRemoved() ?? Array.Empty<RemovedMenuEntry>()) yield return AddedEntry.GetIdentity(modernMenu.ReadRemoved(entry.Id));
+            HashSet<string> identities = GetIdentities(removed).ToHashSet();
+            Write(Read().Where(entry => !identities.Contains(entry.Identity)));
         }
+
+        /// <summary>Lo que quitó una versión anterior de ShellEd, que no actualizaba el registro, tampoco se ha borrado sin él.</summary>
+        private IEnumerable<string> GetRemovedIdentities() => GetIdentities(RemovedEntryStore.Load().Concat(modernMenu?.LoadRemoved() ?? Array.Empty<RemovedMenuEntry>()));
+
+        private IEnumerable<string> GetIdentities(IEnumerable<RemovedMenuEntry> removed) => removed.Where(entry => !entry.IsDamaged)
+            .Select(entry => entry.IsModern ? AddedEntry.GetIdentity(modernMenu.ReadRemoved(entry.Id)) : entry.Path.ToLowerInvariant());
 
         private static List<AddedEntry> Read()
         {

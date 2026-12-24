@@ -46,20 +46,20 @@ namespace ShellEd
             foreach (string id in store?.GetSubKeyNames() ?? Array.Empty<string>())
             {
                 using RegistryKey record = store.OpenSubKey(id);
-                if (record?.GetValue("Path") is not string path)
-                {
-                    continue;
-                }
-
+                if (record == null) continue;
+                string path = record.GetValue("Path") as string;
+                bool isDisabled = record.GetValue("Disabled") is 1, isDamaged;
+                using (RegistryKey data = record.OpenSubKey(DataKey)) isDamaged = path?.Contains(@"\shell\", StringComparison.OrdinalIgnoreCase) != true || (data == null && !isDisabled);
                 DateTime.TryParse(record.GetValue("RemovedAt") as string, CultureInfo.InvariantCulture,
                     DateTimeStyles.RoundtripKind, out DateTime removedAt);
                 entries.Add(new RemovedMenuEntry
                 {
                     Id = id,
-                    Path = path,
-                    Name = record.GetValue("Name") as string ?? path,
+                    Path = path ?? String.Empty,
+                    Name = record.GetValue("Name") as string ?? path ?? "Sin nombre",
+                    IsDamaged = isDamaged,
                     IsMachine = record.GetValue("Machine") is 1,
-                    IsDisabled = record.GetValue("Disabled") is 1,
+                    IsDisabled = isDisabled,
                     KeyCreated = record.GetValue("KeyCreated") is 1,
                     RemovedAt = removedAt
                 });
@@ -68,8 +68,13 @@ namespace ShellEd
             return entries.OrderByDescending(entry => entry.RemovedAt).ToList();
         }
 
-        /// <summary>Borra la copia de una entrada que ya está guardada en otro menú.</summary>
-        public static void Forget(string id) => Registry.CurrentUser.DeleteSubKeyTree(StorePath + "\\" + id, false);
+        /// <summary>Borra una copia. No toca ninguna entrada de los menús.</summary>
+        public static void Forget(string id)
+        {
+            // Sin identificador se borrarían todas.
+            ArgumentException.ThrowIfNullOrEmpty(id);
+            Registry.CurrentUser.DeleteSubKeyTree(StorePath + "\\" + id, false);
+        }
 
         /// <summary>Anota el sitio nuevo de un menú en las copias de lo que se quitó de él, para que se pueda recuperar.</summary>
         public static void MoveMenu(string oldPath, string newPath)

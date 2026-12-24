@@ -33,9 +33,17 @@ namespace ShellEd
                         RemovedAt = File.GetLastWriteTime(file)
                     });
                 }
-                catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException)
+                catch (JsonException)
                 {
-                    // Una copia dañada no se puede recuperar.
+                    // No se puede recuperar, pero sí eliminar.
+                    entries.Add(new RemovedMenuEntry
+                    {
+                        Id = Path.GetFileNameWithoutExtension(file), Name = "Sin nombre", ModernScope = "Copia dañada", RemovedAt = File.GetLastWriteTime(file), IsDamaged = true
+                    });
+                }
+                catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+                {
+                    // Otro programa la tiene abierta.
                 }
             }
             return entries.OrderByDescending(entry => entry.RemovedAt).ToList();

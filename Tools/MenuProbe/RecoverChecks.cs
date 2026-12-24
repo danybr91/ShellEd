@@ -104,7 +104,7 @@ namespace ShellEd.Probe
         private static void CheckDialog(WindowDriver driver, ModernServiceChecks.Context context, RemovedMenuEntry menu, RemovedMenuEntry command)
         {
             var dialog = new RemovedEntriesDialog(context.Service, (string)driver.Call("DescribeCurrentMenu"),
-                removed => (((MenuEntryCopy, string))driver.Call("PrepareRecovery", removed)).Item2);
+                removed => (((MenuEntryCopy, string))driver.Call("PrepareRecovery", removed)).Item2, removed => (string)driver.Call("GetDeletionBlock", removed), (owner, copies) => false);
             var list = (DataGrid)dialog.FindName("Entries");
             string Text() => ((TextBlock)dialog.FindName("Message")).Text;
             bool IsEnabled(string button) => ((Button)dialog.FindName(button)).IsEnabled;

@@ -209,6 +209,9 @@ namespace ShellEd
 
         public ModernMenuNode ReadRemoved(string id) => RemovedModernEntryStore.Read(storage, id);
 
+        /// <summary>Elimina una copia para siempre. Solo es un archivo: el paquete y el hueco se liberaron al quitar la entrada.</summary>
+        public void ForgetRemoved(string id) => RemovedModernEntryStore.Delete(storage, id);
+
         /// <summary>Borra la copia de una entrada quitada que ha vuelto al menú.</summary>
         public void DeleteRemoved(string id)
         {

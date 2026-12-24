@@ -120,7 +120,8 @@ namespace ShellEd
         {
             try
             {
-                var dialog = new RemovedEntriesDialog(SupportsModernMenu ? modernMenu : null, DescribeCurrentMenu(), removed => PrepareRecovery(removed).Error) { Owner = this };
+                UpdatePendingChanges();
+                var dialog = new RemovedEntriesDialog(SupportsModernMenu ? modernMenu : null, DescribeCurrentMenu(), removed => PrepareRecovery(removed).Error, GetDeletionBlock, DeleteRemovedCopies) { Owner = this };
                 if (dialog.ShowDialog() == true && !(dialog.UsesCurrentMenu ? RecoverHere(dialog.SelectedEntry) : RecoverEntry(dialog.SelectedEntry)))
                 {
                     MessageDialog.Show(this, StatusText, "Entradas quitadas", MessageBoxButton.OK, MessageBoxImage.Information);
