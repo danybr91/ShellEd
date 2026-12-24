@@ -9,7 +9,7 @@
     <DockPanel Margin="20">
         <StackPanel DockPanel.Dock="Top">
             <TextBlock Text="Entradas quitadas" FontSize="17" FontWeight="SemiBold" Foreground="{DynamicResource Ink}" />
-            <TextBlock Text="Selecciona una entrada para devolverla al menú. La recuperación se aplica al momento."
+            <TextBlock Text="Selecciona una entrada para devolverla al menú. Se aplicará cuando guardes el menú."
                        TextWrapping="Wrap" Foreground="{DynamicResource SoftInk}" Margin="0,6,0,14" />
         </StackPanel>
         <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,14,0,0">

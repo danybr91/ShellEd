@@ -67,7 +67,7 @@ namespace ShellEd
                 .Select(entry => entry.ClassId).ToHashSet(StringComparer.OrdinalIgnoreCase);
             var visible = handlers.Where(handler => matching.Contains(handler.ClassId)).ToList();
             Registrations.ItemsSource = visible;
-            Status.Text = $"{visible.Count} {(visible.Count == 1 ? "extensión" : "extensiones")}. Los cambios se aplicarán al pulsar «Guardar todos» en la ventana principal." +
+            Status.Text = $"{visible.Count} {(visible.Count == 1 ? "extensión" : "extensiones")}. Los cambios se aplicarán al pulsar «Guardar menú» en la ventana principal." +
                 (unreadable > 0 ? $" No se pudieron leer {unreadable} manifiestos." : string.Empty);
         }
 

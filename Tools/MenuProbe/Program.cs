@@ -15,7 +15,6 @@ namespace ShellEd.Probe
         {
             ["submenus"] = SubmenuChecks.Run,
             ["vacios"] = SubmenuChecks.RunEmpty,
-            ["quitar"] = SubmenuChecks.RunRemoval,
             ["pendientes"] = PendingChecks.RunClassic,
             ["pendientes-moderno"] = PendingChecks.RunModern,
             ["flotantes"] = CascadeChecks.Run,

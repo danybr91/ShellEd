@@ -266,7 +266,7 @@ namespace ShellEd
                 if (source == null || !WindowsMenuEntry.IsRegisteredVerb(source) || owned != setting.OriginalHidden
                     || (existing != null && !owned) || (!owned && source.GetValue("ProgrammaticAccessOnly") != null))
                 {
-                    throw new InvalidOperationException("La entrada de Windows ha cambiado. Restablece los cambios e inténtalo de nuevo.");
+                    throw new InvalidOperationException("La entrada de Windows ha cambiado fuera de ShellEd. Pulsa «Refrescar» e inténtalo de nuevo.");
                 }
 
                 if (setting.IsHidden)
@@ -341,7 +341,7 @@ namespace ShellEd
                         || (source.GetValue("Extended") != null) != setting.OriginalExtended))
                     || (setting.Position != setting.OriginalPosition && !Equals(existing?.GetValue("Position"), setting.OriginalPosition)))
                 {
-                    throw new InvalidOperationException("La entrada ha cambiado. Restablece los cambios y vuelve a intentarlo.");
+                    throw new InvalidOperationException("La entrada ha cambiado fuera de ShellEd. Pulsa «Refrescar» e inténtalo de nuevo.");
                 }
 
                 if (setting.IsExtended != setting.OriginalExtended && !setting.IsExtended)

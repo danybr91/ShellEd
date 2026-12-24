@@ -32,7 +32,7 @@ namespace ShellEd
         }
 
         private static bool SaveStaticVerbOrder(
-            IDictionary<MenuEditorMode, ObservableCollection<MenuEntry>> entriesByMode, Func<string, bool> includes)
+            IDictionary<MenuEditorMode, ObservableCollection<MenuEntry>> entriesByMode)
         {
             bool changed = false;
             foreach (var mode in entriesByMode.Keys)
@@ -40,7 +40,7 @@ namespace ShellEd
                 if (!loadedLocations.TryGetValue(mode, out var locations)) continue;
                 var current = Descendants(entriesByMode[mode]).Where(entry => entry.CanReorder && entry.RegistryMetadata != null)
                     .SelectMany(entry => entry.RegistryMetadata.Locations).ToList();
-                foreach (string scope in locations.Concat(current).Select(location => location.ScopePath).Distinct(StringComparer.OrdinalIgnoreCase).Where(includes))
+                foreach (string scope in locations.Concat(current).Select(location => location.ScopePath).Distinct(StringComparer.OrdinalIgnoreCase))
                 {
                     var original = locations.Where(location => StringComparer.OrdinalIgnoreCase.Equals(location.ScopePath, scope))
                         .Select(location => location.KeyName).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
@@ -92,7 +92,7 @@ namespace ShellEd
         }
 
         /// <summary>Renombra los elementos propios de un submenú, porque Windows los ordena por el nombre de su clave.</summary>
-        private static bool SaveSubmenuOrder(IDictionary<MenuEditorMode, ObservableCollection<MenuEntry>> entriesByMode, Func<string, bool> includes)
+        private static bool SaveSubmenuOrder(IDictionary<MenuEditorMode, ObservableCollection<MenuEntry>> entriesByMode)
         {
             var entries = entriesByMode.Values.SelectMany(Descendants).ToList();
             var reviewed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -106,7 +106,6 @@ namespace ShellEd
                 if (children.Count < 2 || children.Any(location => !location.IsLegacyShellEd || !location.HasCurrentUser || location.HasLocalMachine)) continue;
 
                 string scope = children[0].ScopePath;
-                if (!includes(scope)) continue;
                 var names = children.Select(location => location.KeyName).ToList();
                 if (!reviewed.Add(scope) || names.SequenceEqual(names.OrderBy(name => name, StringComparer.OrdinalIgnoreCase))) continue;
 

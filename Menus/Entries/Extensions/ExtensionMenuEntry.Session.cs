@@ -279,7 +279,10 @@ namespace ShellEd
 
                 if (after.Count == 0) return;
                 Apply(after);
-                history.Record(() => Apply(before), () => Apply(after), owner: this);
+                string text = names[after[0].Target];
+                bool isSingle = after.All(item => item.Name == text) && !string.IsNullOrWhiteSpace(text);
+                history.Record(isSingle ? $"Extensión «{text}» " + (after[0].Hide ? "ocultada" : "mostrada") : "Extensiones cambiadas",
+                    () => Apply(before), () => Apply(after), owner: this);
             }
 
             private void Apply(IEnumerable<(string Target, string Name, bool Hide)> changes)
@@ -328,7 +331,7 @@ namespace ShellEd
             {
                 if (ExistsForUser(path))
                 {
-                    throw new InvalidOperationException("La extensión ha cambiado. Restablece los cambios e inténtalo de nuevo.");
+                    throw new InvalidOperationException("La extensión ha cambiado fuera de ShellEd. Pulsa «Refrescar» e inténtalo de nuevo.");
                 }
 
                 using var key = Registry.CurrentUser.CreateSubKey(ClassesPath + path);

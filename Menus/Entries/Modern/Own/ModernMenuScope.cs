@@ -38,6 +38,15 @@ namespace ShellEd
                 || node.Extensions.Contains(extension ?? string.Empty, StringComparer.OrdinalIgnoreCase);
         }
 
+        /// <summary>Uno de los menús en los que sale una entrada.</summary>
+        public static CopyDestination GetDestination(ModernMenuNode node)
+        {
+            bool Has(string place) => node.Places == null || node.Places.Contains(place);
+            return Has(ModernMenuPlaces.File) ? new CopyDestination(null, true, MenuEditorMode.File, false, node.Extensions?.FirstOrDefault())
+                : Has(ModernMenuPlaces.Folder) ? new CopyDestination(null, true, MenuEditorMode.Folder)
+                : new CopyDestination(null, true, MenuEditorMode.Background, !Has(ModernMenuPlaces.Background));
+        }
+
         public static string Describe(ModernMenuNode node)
         {
             bool Has(string place) => node.Places == null || node.Places.Contains(place);

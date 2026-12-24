@@ -4,6 +4,7 @@ using System.Collections.ObjectModel;
 using System.Linq;
 using System.Reflection;
 using System.Runtime.ExceptionServices;
+using System.Windows;
 
 namespace ShellEd.Probe
 {
@@ -13,6 +14,87 @@ namespace ShellEd.Probe
         private const BindingFlags Members = BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public;
 
         public MainWindow Window { get; } = new MainWindow();
+
+        /// <summary>Respuesta a «Guardar», «Deshacer cambios» o «Cancelar». Sin ella, preguntar es un fallo.</summary>
+        public MessageBoxResult? Answer { get; set; }
+
+        /// <summary>Respuesta a si se sustituye lo que ha cambiado fuera de ShellEd.</summary>
+        public bool Overwrites { get; set; }
+
+        public string Question { get; private set; }
+        public string Error { get; private set; }
+
+        public WindowDriver()
+        {
+            Set("showSaveErrors", (Action<string>)(text => Error = text));
+            Set("askPendingChanges", (Func<string, MessageBoxResult>)(text =>
+            {
+                Question = text;
+                return Answer ?? throw new InvalidOperationException("Pregunta inesperada: " + text);
+            }));
+            Set("confirmOverwrite", (Func<string, bool>)(text =>
+            {
+                Question = text;
+                return Overwrites;
+            }));
+        }
+
+        public UndoRedoService History => Get<UndoRedoService>("undoRedoService");
+
+        public void Remove(string name)
+        {
+            Selected = Find(name);
+            Call("Remove_Click", null, null);
+            Show();
+        }
+
+        public void Rename(string name, string value)
+        {
+            Selected = Find(name);
+            Selected.Name = value;
+        }
+
+        public void AddCommand(string name, string program = "notepad.exe")
+        {
+            Call("AddCommand_Click", null, null);
+            Selected.Name = name;
+            Selected.Executable = program;
+            Show();
+        }
+
+        public bool Save()
+        {
+            Question = Error = null;
+            bool saved = (bool)Call("SaveChanges");
+            Show();
+            return saved;
+        }
+
+        public void Undo(int count = 1)
+        {
+            for (int index = 0; index < count; index++) Call("UndoLastChange");
+            Show();
+        }
+
+        public void Redo(int count = 1)
+        {
+            for (int index = 0; index < count; index++) Call("RedoLastChange");
+            Show();
+        }
+
+        public void Close()
+        {
+            Call("CloseSubmenu");
+            Show();
+        }
+
+        /// <summary>Vuelve a leer el menú moderno, que puede ser otro que el de este equipo.</summary>
+        public void ReloadModern()
+        {
+            Call("LoadModernEntries");
+            Call("SetMode", Get<MenuEditorMode>("currentMode"));
+            Call("UpdatePendingChanges");
+        }
 
         public MenuEntry Selected
         {
@@ -38,9 +120,9 @@ namespace ShellEd.Probe
 
         /// <summary>Lo que sigue sin guardar, para explicar un fallo.</summary>
         public string Pending() => string.Join(",", Get<IReadOnlyCollection<MenuEntry>>("pendingEntries").Select(entry => entry.Name))
-            + $" (total {Window.PendingCount}, orden {Get<bool>("isRootReordered")}, menús {string.Join(",", Get<IReadOnlyCollection<MenuEntry>>("reorderedMenus").Select(entry => entry.Name))})";
+            + " quitadas " + string.Join(",", Get<IReadOnlyDictionary<MenuEntry, MenuEntry>>("removedEntries").Keys.Select(entry => entry.Name)) + $" ({Error}; total {Window.PendingCount}, orden {Get<bool>("isRootReordered")}, menús {string.Join(",", Get<IReadOnlyCollection<MenuEntry>>("reorderedMenus").Select(entry => entry.Name))})";
 
-        public void ClearHistory() => Get<UndoRedoService>("undoRedoService").Clear();
+        public void ClearHistory() => Call("ClearHistories");
 
         public T Get<T>(string field) => (T)typeof(MainWindow).GetField(field, Members).GetValue(Window);
 

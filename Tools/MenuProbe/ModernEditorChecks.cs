@@ -38,14 +38,14 @@ namespace ShellEd.Probe
             window.SelectedEntry.Executable = "notepad.exe";
             Check("Un programa válido no da avisos", CommandValidationService.GetWarning(window.SelectedEntry) == null);
             Check("Sin guardar no tiene identificador", window.SelectedEntry.Badge == null);
-            Check("Se guarda", Save(driver) && context.Titles() == "1:Bloc" && !window.CanUndo);
+            Check("Se guarda", Save(driver) && context.Titles() == "1:Bloc" && window.CanUndo);
             Check("Al guardar muestra el identificador de su hueco", driver.Find("Bloc").Badge == "Menú 001");
 
             driver.Call("AddMenu_Click", null, null);
             window.SelectedEntry.Name = "Herramientas";
-            Check("Un menú vacío se guarda y queda marcado", Save(driver) && context.Titles() == "1:Bloc,2:Herramientas" && !window.CanUndo
+            Check("Un menú vacío se guarda y queda marcado", Save(driver) && context.Titles() == "1:Bloc,2:Herramientas" && window.PendingCount == 0
                 && driver.Find("Herramientas").IsEmptyMenu && !driver.Find("Bloc").IsEmptyMenu && context.Storage.Load(out _)[1].Node.Children?.Count == 0);
-            driver.Call("ReloadModernMenu");
+            driver.ReloadModern();
             Check("Al volver a cargarlo sigue siendo un menú", driver.Find("Herramientas").IsEmptyMenu);
             driver.Open("Herramientas");
             driver.Call("AddEntryMenu_Opened", null, null);
@@ -103,50 +103,28 @@ namespace ShellEd.Probe
             driver.Show();
             Check("Al volver a los archivos siguen en su sitio", driver.Names() == "Herramientas,Herramientas - copia,Bloc de notas");
 
-            driver.Selected = driver.Find("Herramientas - copia");
-            driver.Call("Remove_Click", null, null);
-            Check("Quitar es definitivo y no deja nada pendiente", driver.Entries.Count == 2 && !window.CanUndo && !window.CanRedo);
-            Check("Quitar conserva una copia", context.Titles() == "1:Herramientas,3:Bloc de notas,4:Carpeta" && context.Service.LoadRemoved().Count == 1);
-            context.Service.Restore(context.Service.LoadRemoved()[0]);
-            driver.Call("ReloadModernMenu");
-            Check("Una quitada se recupera en su menú", driver.Names() == "Herramientas,Bloc de notas,Herramientas - copia");
+            driver.Remove("Herramientas - copia");
+            Check("Quitar no cambia nada hasta guardar", driver.Entries.Count == 2 && context.Titles().Contains("Herramientas - copia") && context.Service.LoadRemoved().Count == 0);
+            Save(driver);
+            Check("Al guardar conserva una copia", context.Titles() == "1:Herramientas,3:Bloc de notas,4:Carpeta" && context.Service.LoadRemoved().Count == 1);
 
             driver.Open("Herramientas");
-            driver.Selected = driver.Find("Uno");
-            window.SelectedEntry.Name = "Uno pendiente";
-            driver.Call("AddCommand_Click", null, null);
-            window.SelectedEntry.Name = "Sin guardar";
-            driver.Call("Remove_Click", null, null);
-            Check("Quitar algo sin guardar no toca lo guardado", driver.Names() == "Dos,Dos - copia,Uno pendiente"
-                && Children(context, 0) == "Dos,Dos - copia,Uno" && context.Service.LoadRemoved().Count == 0);
-            driver.Selected = driver.Find("Dos");
-            driver.Call("Remove_Click", null, null);
-            Check("Dentro de un submenú se quita ya, y lo pendiente de otro no se guarda ni se pierde", Children(context, 0) == "Dos - copia,Uno"
-                && driver.Names() == "Dos - copia,Uno pendiente" && window.CanUndo);
-            Undo(driver);
-            Check("Lo pendiente se puede deshacer, y lo quitado no vuelve", driver.Names() == "Dos - copia,Uno" && !window.CanUndo);
-            driver.Call("RedoLastChange");
-            driver.Selected = driver.Find("Uno pendiente");
-            driver.Call("Remove_Click", null, null);
-            Check("Quitar lo que tenía cambios se los lleva", Children(context, 0) == "Dos - copia" && !window.CanUndo && !window.CanRedo);
-            driver.Selected = driver.Find("Dos - copia");
-            driver.Call("Remove_Click", null, null);
-            Check("Al quitar el último, el menú queda vacío", Children(context, 0) == "" && !window.CanUndo);
-            driver.Call("CloseSubmenu");
-            var removedChildren = context.Service.LoadRemoved();
-            Check("Hay una copia de cada comando, con su menú", removedChildren.Count == 3 && removedChildren.All(entry => entry.Scope.Contains("Dentro de «Herramientas»")
-                && !context.Service.NeedsSlot(entry)) && removedChildren.Any(entry => entry.Name == "Uno"));
-            foreach (var entry in removedChildren.OrderBy(entry => entry.Name).ToList()) context.Service.Restore(entry);
-            Check("Al recuperarlos vuelven a su menú, sin ocupar huecos", Children(context, 0) == "Dos,Dos - copia,Uno" && context.Service.LoadRemoved().Count == 0
-                && context.Storage.Load(out _)[0].Node.Children.All(child => child.Menu == null && child.Places == null));
-            driver.Call("ReloadModernMenu");
-
+            driver.AddCommand("Sin guardar");
+            driver.Remove("Sin guardar");
+            Check("Quitar algo sin guardar no deja nada pendiente", driver.Names() == "Dos,Dos - copia,Uno" && window.PendingCount == 0 && window.CanUndo);
+            foreach (string name in new[] { "Dos", "Dos - copia", "Uno" }) driver.Remove(name);
+            driver.Close();
+            Save(driver);
+            var removedChildren = context.Service.LoadRemoved().Where(entry => entry.Scope.Contains("Dentro de «Herramientas»")).ToList();
+            Check("Al quitar el último, el menú queda vacío, con una copia de cada comando", Children(context, 0) == "" && removedChildren.Count == 3);
+            driver.ReloadModern();
+            driver.ClearHistory();
             driver.Show();
-            context.Registrar.FailRemoval = true;
-            Check("Si no se puede quitar, sigue en su sitio", ModernPackageChecks.Fails(() => context.Service.Remove(1)) && Children(context, 0) == "Dos,Dos - copia,Uno"
-                && context.Service.LoadRemoved().Count == 0);
-            context.Registrar.FailRemoval = false;
-
+            foreach (var entry in removedChildren.OrderBy(entry => entry.Name)) driver.Call("RecoverEntry", entry);
+            Save(driver);
+            Check("Al recuperarlos vuelven a su menú, sin ocupar huecos", Children(context, 0) == "Dos,Dos - copia,Uno" && context.Service.LoadRemoved().Count == 1
+                && context.Storage.Load(out _)[0].Node.Children.All(child => child.Menu == null && child.Places == null));
+            driver.Close();
             driver.Show();
             driver.Selected = driver.Find("Bloc de notas");
             window.SelectedEntry.Name = "Sin guardar";
@@ -168,7 +146,7 @@ namespace ShellEd.Probe
             var driver = new WindowDriver();
             driver.Set("modernMenu", context.Service);
             driver.Set("isModernMenu", true);
-            driver.Call("ReloadModernMenu");
+            driver.ReloadModern();
             return driver;
         }
 

@@ -115,18 +115,21 @@ namespace ShellEd
 
         public IList<(int Slot, ModernMenuNode Node)> Load(out int unreadable) => storage.Load(out unreadable);
 
+        internal const string ChangedMessage = "Las entradas del menú moderno han cambiado fuera de ShellEd. Pulsa «Refrescar» para volver a leerlas.";
+
         /// <summary>
         /// Deja en el menú exactamente estas entradas y en este orden; el hueco 0 indica una entrada nueva. Editar u
         /// ordenar solo cambia los datos. Si no se puede agregar una, se deshace todo; si no se puede quitar alguna,
         /// se conserva y se devuelve su error.
         /// </summary>
-        public IList<string> Save(IReadOnlyList<(int Slot, ModernMenuNode Node)> entries)
+        /// <param name="removedChildren">Comandos quitados de sus submenús, para conservar una copia.</param>
+        public ModernSaveResult Save(IReadOnlyList<(int Slot, ModernMenuNode Node)> entries, IReadOnlyList<ModernMenuNode> removedChildren = null)
         {
             using var scope = sync.EnterScope();
             var loaded = storage.Load(out _).ToDictionary(item => item.Slot, item => item.Node);
             var used = storage.GetUsedSlots();
             var kept = entries.Where(entry => entry.Slot > 0).Select(entry => entry.Slot).ToHashSet();
-            if (!kept.IsSubsetOf(loaded.Keys)) throw new InvalidOperationException("Las entradas han cambiado. Recarga el menú.");
+            if (!kept.IsSubsetOf(loaded.Keys)) throw new InvalidOperationException(ChangedMessage);
 
             // Una entrada con el archivo dañado no se muestra, así que tampoco se puede haber quitado.
             var removed = loaded.Keys.Where(slot => !kept.Contains(slot)).ToList();
@@ -151,10 +154,11 @@ namespace ShellEd
             var slots = kept.Concat(added).Concat(reused).OrderBy(slot => slot).ToList();
             var texts = slots.Zip(entries, (slot, entry) => (Slot: slot, Text: entry.Node.ToJson())).ToList();
             var previous = slots.ToDictionary(slot => slot, storage.ReadText);
-            var copies = new List<string>();
+            var result = new ModernSaveResult(slots);
             try
             {
-                foreach (int slot in reused) copies.Add(RemovedModernEntryStore.Add(storage, loaded[slot]));
+                foreach (int slot in reused) result.Removed[slot] = RemovedModernEntryStore.Add(storage, loaded[slot]);
+                foreach (ModernMenuNode child in removedChildren ?? Array.Empty<ModernMenuNode>()) result.Copies.Add(RemovedModernEntryStore.Add(storage, child));
                 if (added.Count > 0) DeployComponent();
                 foreach (var (slot, text) in texts.Where(item => item.Text != previous[item.Slot])) storage.WriteText(slot, text);
                 registrar.Register(added.ToDictionary(slot => slot, slot => reserve.GetPackage(certificate.Thumbprint, slot)));
@@ -162,86 +166,39 @@ namespace ShellEd
             catch
             {
                 Undo(added, previous);
-                foreach (string id in copies) RemovedModernEntryStore.Delete(storage, id);
+                foreach (string id in result.Removed.Values.Concat(result.Copies)) RemovedModernEntryStore.Delete(storage, id);
                 throw;
             }
 
-            var errors = new List<string>();
             foreach (int slot in removed)
             {
                 try
                 {
-                    RemoveEntry(slot, loaded[slot]);
+                    result.Removed[slot] = RemoveEntry(slot, loaded[slot]);
                 }
                 catch (Exception error)
                 {
-                    errors.Add($"«{loaded[slot].Title}»: {error.Message}");
+                    result.Errors[slot] = error.Message;
                 }
             }
-            return errors;
-        }
-
-        /// <summary>Quita ya una entrada, o un comando de su submenú, y conserva una copia. No cambia nada más.</summary>
-        public void Remove(int slot, int child = -1)
-        {
-            using var scope = sync.EnterScope();
-            ModernMenuNode node = storage.Load(out _).FirstOrDefault(entry => entry.Slot == slot).Node;
-            if (node == null || child >= (node.Children?.Count ?? 0)) throw new InvalidOperationException("Las entradas han cambiado. Recarga el menú.");
-            if (child < 0)
-            {
-                RemoveEntry(slot, node);
-                return;
-            }
-
-            ModernMenuNode removed = node.Children[child];
-            removed.Places = node.Places;
-            removed.Extensions = node.Extensions;
-            removed.Menu = node.Title;
-            string id = RemovedModernEntryStore.Add(storage, removed);
-            try
-            {
-                node.Children.RemoveAt(child);
-                storage.WriteText(slot, node.ToJson());
-            }
-            catch
-            {
-                RemovedModernEntryStore.Delete(storage, id);
-                throw;
-            }
+            return result;
         }
 
         public IList<RemovedMenuEntry> LoadRemoved() => RemovedModernEntryStore.Load(storage);
 
-        /// <summary>Indica si al recuperarla ocupará un hueco. Un comando vuelve a su menú, si sigue existiendo.</summary>
-        public bool NeedsSlot(RemovedMenuEntry entry) => FindMenu(RemovedModernEntryStore.Read(storage, entry.Id)).Node == null;
+        public ModernMenuNode ReadRemoved(string id) => RemovedModernEntryStore.Read(storage, id);
 
-        /// <summary>Devuelve una entrada quitada al menú del que salió o, si no estaba en ninguno o ya no existe, a un hueco libre.</summary>
-        public void Restore(RemovedMenuEntry entry)
+        /// <summary>Borra la copia de una entrada quitada que ha vuelto al menú.</summary>
+        public void DeleteRemoved(string id)
         {
-            using var scope = sync.EnterScope();
-            ModernMenuNode node = RemovedModernEntryStore.Read(storage, entry.Id);
-            var menu = FindMenu(node);
-            node.Menu = null;
-            if (menu.Node != null)
+            try
             {
-                node.Places = node.Extensions = null;
-                menu.Node.Children.Add(node);
-                storage.WriteText(menu.Slot, menu.Node.ToJson());
+                RemovedModernEntryStore.Delete(storage, id);
             }
-            else
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
             {
-                var entries = storage.Load(out _).ToList();
-                entries.Add((0, node));
-                Save(entries);
+                // La entrada ya está guardada: solo queda una copia de más.
             }
-            RemovedModernEntryStore.Delete(storage, entry.Id);
-        }
-
-        private (int Slot, ModernMenuNode Node) FindMenu(ModernMenuNode removed)
-        {
-            if (removed.Menu == null) return default;
-            return storage.Load(out _).FirstOrDefault(entry => entry.Node.Children != null && entry.Node.Title == removed.Menu
-                && ModernMenuScope.Describe(entry.Node) == ModernMenuScope.Describe(removed));
         }
 
         /// <summary>Actualiza el componente instalado si esta versión de ShellEd trae otro.</summary>
@@ -251,13 +208,15 @@ namespace ShellEd
             if (Directory.Exists(storage.Component)) DeployComponent();
         }
 
-        private void RemoveEntry(int slot, ModernMenuNode node)
+        /// <summary>Devuelve el identificador de la copia que conserva.</summary>
+        private string RemoveEntry(int slot, ModernMenuNode node)
         {
             string id = RemovedModernEntryStore.Add(storage, node);
             try
             {
                 registrar.Unregister(new[] { slot });
                 storage.WriteText(slot, null);
+                return id;
             }
             catch
             {

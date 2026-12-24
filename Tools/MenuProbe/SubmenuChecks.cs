@@ -77,6 +77,7 @@ namespace ShellEd.Probe
             Save(driver);
             Check("Al duplicar un comando no se alteran", driver.Entries.Count == 3 && IsIntact());
             foreach (var entry in driver.Entries.ToList()) Remove(driver, entry);
+            Save(driver);
             Check("Al quitar todo lo visible se conservan y el menú sigue siendo válido", IsIntact()
                 && Registry.CurrentUser.OpenSubKey(Children + "a-primero") == null
                 && MenuEntryValidator.GetError(driver.Get<List<MenuEntry>>("navigationPath")[0]) == null);
@@ -106,86 +107,18 @@ namespace ShellEd.Probe
             Save(driver);
             Check("Al reordenar el primer nivel no se alteran", IsIntact());
             Remove(driver, driver.Find("Suelta cambiada"));
+            Save(driver);
             Check("Al quitar otra entrada no se alteran", IsIntact() && Registry.CurrentUser.OpenSubKey(Files + "Suelta") == null);
 
             string whole = Dump(Files + "Con anidado");
             Remove(driver, driver.Find("Con anidado"));
+            Save(driver);
             var removed = RemovedEntryStore.Load().Where(entry => entry.Name == "Con anidado").ToList();
             Check("Al quitar el menú, desaparece entero con una sola copia",
                 removed.Count == 1 && Registry.CurrentUser.OpenSubKey(Files + "Con anidado") == null);
-            RemovedEntryStore.Restore(removed[0]);
-            Check("Al recuperarlo vuelve completo, con sus anidados", Dump(Files + "Con anidado") == whole && IsIntact());
-            driver.ClearHistory();
-        }
-
-        /// <summary>Quitar se aplica al momento, sin guardar ni perder los cambios de otras entradas.</summary>
-        public static void RunRemoval()
-        {
-            using var registry = new TestRegistry();
-            foreach (string name in new[] { "Primera", "Segunda", "Tercera" }) AddCommand(Files + name);
-            foreach (string name in new[] { "uno", "dos", "tres" })
-            {
-                AddCommand(Files + @"Menu\shell\" + name);
-                SetValue(Files + @"Menu\shell\" + name, "MUIVerb", name);
-            }
-            SetValue(Files + "Menu", "MUIVerb", "Menu");
-            bool Exists(string path)
-            {
-                using var key = Registry.CurrentUser.OpenSubKey(Files + path);
-                return key != null;
-            }
-
-            var driver = new WindowDriver();
-            var window = driver.Window;
-            driver.Set("isModernMenu", false);
-            driver.Call("SetMode", MenuEditorMode.Extended);
-            driver.Show();
-            driver.Selected = driver.Find("Primera");
-            driver.Call("Remove_Click", null, null);
-            Check("En el clásico se quita ya y no queda nada pendiente", !Exists("Primera") && !window.CanUndo && driver.Entries.All(entry => entry.Name != "Primera"));
-            window.SelectedEntry = driver.Find("Segunda");
-            Check("Después se puede elegir otra entrada sin guardar", window.SelectedEntry?.Name == "Segunda");
-            window.SelectedEntry.Name = "Segunda cambiada";
-            driver.Call("Remove_Click", null, null);
-            Check("Lo quitado se lleva sus cambios y la copia es la guardada", !Exists("Segunda") && !window.CanUndo
-                && RemovedEntryStore.Load().Any(entry => entry.Name == "Segunda"));
-
-            driver.Open("Menu");
-            driver.Selected = driver.Find("uno");
-            window.SelectedEntry.Name = "uno pendiente";
-            driver.Selected = driver.Find("dos");
-            driver.Call("MoveSelected", -1);
-            driver.Selected = driver.Find("tres");
-            driver.Call("Remove_Click", null, null);
-            using (var key = Registry.CurrentUser.OpenSubKey(Files + @"Menu\shell\uno"))
-            {
-                Check("En un submenú se quita ya, y lo pendiente de otros no se guarda", !Exists(@"Menu\shell\tres") && key.GetValue("MUIVerb") is "uno" && window.CanUndo);
-            }
-            string pending = driver.Names();
-            driver.Call("UndoLastChange");
-            driver.Call("UndoLastChange");
-            Check($"Lo pendiente se deshace sin que vuelva lo quitado ({pending})", !window.CanUndo && driver.Entries.Count == 2 && driver.Entries.Any(entry => entry.Name == "uno"));
-            driver.Call("RedoLastChange");
-            driver.Call("RedoLastChange");
-            Check("Y se rehace", driver.Names() == pending);
+            driver.Undo();
             Save(driver);
-            driver.Call("ReloadEntriesFromRegistry");
-            Check("Al guardar queda lo pendiente", driver.Entries.Count == 2 && driver.Entries.Any(entry => entry.Name == "uno pendiente"));
-            foreach (var entry in driver.Entries.ToList())
-            {
-                driver.Selected = entry;
-                driver.Call("Remove_Click", null, null);
-            }
-            driver.Call("CloseSubmenu");
-            using (var key = Registry.CurrentUser.OpenSubKey(Files + "Menu"))
-            {
-                Check("El menú que se queda vacío se oculta en el momento", key.GetValue("ShellEdEmptyMenu") is 1 && driver.Find("Menu").IsEmptyMenu
-                    && !window.CanUndo && RemovedEntryStore.Load().Count == 5);
-            }
-            foreach (var entry in RemovedEntryStore.Load()) RemovedEntryStore.Restore(entry);
-            driver.Call("ReloadEntriesFromRegistry");
-            driver.Show();
-            Check("Todo se puede recuperar", Exists("Primera") && Exists("Segunda") && driver.Find("Menu").Children.Count == 3 && !driver.Find("Menu").IsEmptyMenu);
+            Check("Al deshacerlo vuelve completo, con sus anidados", Dump(Files + "Con anidado") == whole && IsIntact());
             driver.ClearHistory();
         }
 
@@ -229,8 +162,10 @@ namespace ShellEd.Probe
                     && !key.GetValueNames().Any(name => name is "ShellEdEmptyMenu" or "ProgrammaticAccessOnly"));
             }
             Remove(driver, driver.Entries[0]);
+            Save(driver);
             Check("Al quedarse vacío deja de salir", menu.IsEmptyMenu && !Shown("Nuevo menú"));
-            RemovedEntryStore.Restore(RemovedEntryStore.Load().Single(entry => entry.Name == "Dentro"));
+            driver.Call("RecoverEntry", RemovedEntryStore.Load().Single(entry => entry.Name == "Dentro"));
+            Save(driver);
             Check("Al recuperar su comando vuelve a salir", Shown("Nuevo menú"));
             Check("Los menús ajenos no cambian", Shown("Menú ajeno") && Registry.CurrentUser.OpenSubKey(Folders + "Ajeno").GetValue("ShellEdEmptyMenu") == null);
             driver.ClearHistory();
@@ -251,7 +186,7 @@ namespace ShellEd.Probe
         }
 
         /// <summary>Contenido completo de una clave, para comprobar que sigue igual.</summary>
-        private static string Dump(string path)
+        internal static string Dump(string path)
         {
             using var key = Registry.CurrentUser.OpenSubKey(path);
             if (key == null) return null;

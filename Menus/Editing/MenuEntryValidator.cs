@@ -22,7 +22,7 @@ namespace ShellEd
         /// <summary>Indica si el menú conserva en el Registro elementos que ShellEd no puede mostrar.</summary>
         internal static bool HasReadOnlyChildren(MenuEntry entry)
         {
-            return entry.RegistryMetadata?.Locations.Any(location => location.OriginalChildren?.Count > 0) == true
+            return entry.RegistryMetadata?.Locations.Any(location => location.ReadOnlyChildren.Count > 0) == true
                 || (entry.RegistryMetadata == null && (entry as RegistryMenuEntry)?.CopiedFrom?.OriginalChildren.Count > 0);
         }
     }

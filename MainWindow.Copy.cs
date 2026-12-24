@@ -53,7 +53,7 @@ namespace ShellEd
         private string GetCopyBlock(CopyDestination destination)
         {
             if (!destination.IsModern || destination.Menu != null) return null;
-            if (!HasFreeModernSlot) return ModernMenuService.FullMessage;
+            if (!HasFreeModernSlot) return NoSlotMessage;
             return modernMenu.GetCertificateState() == ModernCertificateState.Missing
                 ? "Falta el certificado de ShellEd. Instálalo desde «Configuración»." : null;
         }
@@ -80,7 +80,7 @@ namespace ShellEd
 
             if (!destination.IsSameMenu(CurrentDestination))
             {
-                if (!ResolvePendingChanges("Hay cambios sin guardar. ¿Quieres guardarlos antes de ir al menú de la copia?")) return false;
+                if (!ResolvePendingChanges("copiar a otro menú")) return false;
                 OpenDestination(destination);
             }
 
@@ -106,7 +106,7 @@ namespace ShellEd
             {
                 copy.Name = CreateCopyName(copy.Name, CurrentEntries);
             }
-            InsertNewEntry(copy, () => GetEditableEntries(copy).Add(copy));
+            InsertNewEntry(copy, Describe(source) + " copiado", () => GetEditableEntries(copy).Add(copy));
             LoadModernIcons(copy);
             StatusText = "Copia añadida sin guardar. "
                 + (result.Excluded.Count == 0 ? null : $"Elementos que no se han copiado: {result.Excluded.Count}. ")
@@ -118,6 +118,12 @@ namespace ShellEd
         {
             SetMenuPresentation(destination.IsModern);
             bool byExtension = destination.Extension != null;
+            if (byExtension && !string.Equals(destination.Extension, GetCopyExtension(true), StringComparison.OrdinalIgnoreCase))
+            {
+                SetContextTarget(MenuEditorMode.File, false, false);
+                SelectPreviewExtension(destination.Extension);
+                return;
+            }
             if (destination.Mode == MenuEditorMode.File && extendedBaseMode == MenuEditorMode.File) SelectFileKind(byExtension);
             else SetContextTarget(destination.Mode, destination.IsDesktop, destination.Mode == MenuEditorMode.File ? byExtension : destination.Mode == MenuEditorMode.Background);
         }

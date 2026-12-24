@@ -44,13 +44,14 @@ namespace ShellEd.Probe
 
             entries = service.Load(out _).ToList();
             entries.RemoveAt(1);
-            Check("Al quitar una se conserva una copia", service.Save(entries).Count == 0 && context.Titles() == "1:Tres,3:Dos cambiada"
+            Check("Al quitar una se conserva una copia", service.Save(entries).Errors.Count == 0 && context.Titles() == "1:Tres,3:Dos cambiada"
                 && context.Registrar.Slots() == "1,3" && service.LoadRemoved().Single().Name == "Uno");
             entries = service.Load(out _).ToList();
             entries.Insert(1, (0, new ModernMenuNode { Title = "Nueva" }));
             service.Save(entries);
             Check("Una nueva reutiliza el hueco libre y respeta su sitio", context.Titles() == "1:Tres,2:Nueva,3:Dos cambiada");
-            service.Restore(service.LoadRemoved()[0]);
+            service.Save(service.Load(out _).Append((0, service.ReadRemoved(service.LoadRemoved()[0].Id))).ToList());
+            service.DeleteRemoved(service.LoadRemoved()[0].Id);
             Check("Una quitada se puede recuperar", context.Titles() == "1:Tres,2:Nueva,3:Dos cambiada,4:Uno" && service.LoadRemoved().Count == 0);
 
             string before = context.Titles();
@@ -66,9 +67,9 @@ namespace ShellEd.Probe
             context.Registrar.FailRemoval = true;
             entries = service.Load(out _).ToList();
             entries.RemoveAt(0);
-            IList<string> errors = service.Save(entries);
+            IReadOnlyDictionary<int, string> errors = service.Save(entries).Errors;
             Check("Si no se puede quitar una, sigue en su sitio y se explica",
-                errors.Count == 1 && errors[0].StartsWith("«Tres»") && context.Titles() == before && service.LoadRemoved().Count == 0);
+                errors.Count == 1 && errors.ContainsKey(1) && context.Titles() == before && service.LoadRemoved().Count == 0);
             context.Registrar.FailRemoval = false;
 
             File.WriteAllText(context.Storage.GetDataPath(5), "{ dañado");
@@ -165,7 +166,7 @@ namespace ShellEd.Probe
             entries = service.Load(out _).ToList();
             entries[0].Node.Title = "Uno cambiada";
             service.Save(entries.Take(1).ToList());
-            Check("Una quitada no se recupera sin certificado", Fails(() => service.Restore(service.LoadRemoved()[0])) && service.LoadRemoved().Count == 1);
+            Check("Una quitada no se recupera sin certificado", Fails(() => service.Save(service.Load(out _).Append((0, service.ReadRemoved(service.LoadRemoved()[0].Id))).ToList())) && service.LoadRemoved().Count == 1);
             Check("Sin certificado se pueden editar y quitar", context.Titles() == "1:Uno cambiada" && context.Registrar.Slots() == "1");
             context.Registrar.Log.Clear();
             service.InstallCertificate(null, CancellationToken.None);

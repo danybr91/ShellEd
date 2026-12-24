@@ -28,7 +28,6 @@ namespace ShellEd
             new Dictionary<MenuEditorMode, ObservableCollection<MenuEntry>>();
         private readonly List<MenuEntry> navigationPath = new List<MenuEntry>();
         private readonly ObservableCollection<MenuEntry> previewMenuEntries = new ObservableCollection<MenuEntry>();
-        private readonly UndoRedoService undoRedoService = new UndoRedoService();
         private readonly ExtensionMenuEntry.Session extensions;
         private readonly ExternalCommandMenuEntry.Session externalCommands = new();
         private readonly CancellationTokenSource modernCatalogCancellation = new();
@@ -59,6 +58,7 @@ namespace ShellEd
         private bool isResolvingChanges;
         private bool isUpdatingEntry;
         private bool isRemovingEntry;
+        private bool isSynchronizing;
         private bool isRefreshingPreview;
         private bool isLoadingExtensions;
         private readonly Dictionary<string, Task> modernTitleReads = new Dictionary<string, Task>(StringComparer.OrdinalIgnoreCase);
@@ -203,7 +203,7 @@ namespace ShellEd
         private void SetMenuPresentation(bool modern)
         {
             if (isModernMenu == modern || (modern && !SupportsModernMenu)) return;
-            if (!ResolvePendingChanges(ContextChangeMessage))
+            if (!ResolvePendingChanges(modern ? "pasar al menú moderno" : "pasar al menú clásico"))
             {
                 OnPropertyChanged(nameof(IsModernMenu));
                 OnPropertyChanged(nameof(IsClassicMenu));
@@ -391,7 +391,6 @@ namespace ShellEd
                     selectedEntry.PropertyChanged -= SelectedEntry_PropertyChanged;
                 }
 
-                undoRedoService.BreakMerge();
                 selectedEntry = value;
                 if (selectedEntry != null)
                 {
@@ -403,7 +402,6 @@ namespace ShellEd
                 UpdateEntryVisibilityButtons();
                 OnPropertyChanged(nameof(HasSelection));
                 OnPropertyChanged(nameof(CanEditSelection));
-                OnPropertyChanged(nameof(CanSaveSelection));
                 OnPropertyChanged(nameof(CanToggleExtendedEntry));
                 OnPropertyChanged(nameof(SelectionDescription));
                 OnPropertyChanged(nameof(SelectedEntryScope));
@@ -411,8 +409,7 @@ namespace ShellEd
             }
         }
 
-        private const string ContextChangeMessage =
-            "Hay cambios sin guardar. ¿Quieres guardarlos antes de cambiar de menú?";
+        private const string ContextChangeAction = "cambiar de menú";
 
         public string SelectedEntryScope
         {
@@ -480,16 +477,6 @@ namespace ShellEd
                 .Any(location => String.Equals(location.Identity, identity, StringComparison.OrdinalIgnoreCase)) == true);
         }
 
-        public bool CanUndo
-        {
-            get { return undoRedoService.CanUndo; }
-        }
-
-        public bool CanRedo
-        {
-            get { return undoRedoService.CanRedo; }
-        }
-
         public bool HasSelection
         {
             get { return SelectedEntry != null; }
@@ -554,6 +541,8 @@ namespace ShellEd
                 entry.IsIconExplicitlyCleared = String.IsNullOrWhiteSpace(entry.Icon);
             }
             bool currentIconWasCleared = entry.IsIconExplicitlyCleared;
+            // Al guardar se vuelven a leer los valores: no es un cambio de quien edita.
+            if (isSynchronizing) return;
             entry.SaveError = null;
             UpdateCommandValidationMessage();
 
@@ -591,7 +580,7 @@ namespace ShellEd
                     RefreshPreviewLocally();
                 }
                 EntryPlacementSnapshot after = CaptureEntryPlacementSnapshot(entry, entry.IsExtended);
-                undoRedoService.Record(
+                undoRedoService.Record(Describe(entry) + (entry.IsExtended ? " movido al menú extendido" : " movido al menú normal"),
                     () => RestoreEntryPlacementSnapshot(entry, before),
                     () => RestoreEntryPlacementSnapshot(entry, after), owner: entry);
                 StatusText = entry.IsExtended
@@ -603,7 +592,7 @@ namespace ShellEd
             if (!undoRedoService.IsApplying && !isSelectingExecutable && !Equals(previousValue, currentValue))
             {
                 string mergeKey = entry.GetHashCode() + ":" + e.PropertyName;
-                undoRedoService.Record(
+                undoRedoService.Record(DescribeChange(entry, e.PropertyName),
                     () =>
                     {
                         SetEntryPropertyValue(entry, e.PropertyName, previousValue);
@@ -620,7 +609,7 @@ namespace ShellEd
                             entry.IsIconExplicitlyCleared = currentIconWasCleared;
                         }
                     },
-                    mergeKey, entry);
+                    entry, mergeKey, previousValue, currentValue);
             }
 
             SynchronizeSharedEntry(entry, entry);
@@ -634,12 +623,17 @@ namespace ShellEd
             StatusText = "Cambios en la simulación. Guarda para aplicar el cambio.";
         }
 
-        private void UndoRedoService_StateChanged(object sender, EventArgs e)
+        /// <summary>Nombre de una entrada en el historial. Se anota al hacer el cambio, así que no cambia después.</summary>
+        private static string Describe(MenuEntry entry) => (entry.IsMenu && entry.CanEdit ? "Menú " : null) + "«" + entry.Name + "»";
+
+        private static string DescribeChange(MenuEntry entry, string property) => property switch
         {
-            OnPropertyChanged(nameof(CanUndo));
-            OnPropertyChanged(nameof(CanRedo));
-            UpdatePendingChanges();
-        }
+            nameof(MenuEntry.Name) => "Nombre cambiado a «" + entry.Name + "»",
+            nameof(MenuEntry.Executable) => "Ejecutable de «" + entry.Name + "» cambiado",
+            nameof(MenuEntry.Parameters) => "Parámetros de «" + entry.Name + "» cambiados",
+            nameof(MenuEntry.Icon) => "Icono de «" + entry.Name + "» cambiado",
+            _ => "«" + entry.Name + "» cambiado"
+        };
 
         private void UpdateEntryVisibilityButtons()
         {
@@ -862,7 +856,7 @@ namespace ShellEd
                 MenuEntry entry = entries[index];
                 if (MatchesSynchronizedEntry(entry, target, identity))
                 {
-                    placements.Add(new EntryPlacement { Collection = entries, Entry = entry, Index = index });
+                    placements.Add(new EntryPlacement { Collection = entries, Entry = entry, Index = index, Previous = entries.Take(index).ToList() });
                 }
                 else
                 {
@@ -892,8 +886,7 @@ namespace ShellEd
             {
                 if (!placement.Collection.Contains(placement.Entry))
                 {
-                    int index = Math.Max(0, Math.Min(placement.Index, placement.Collection.Count));
-                    placement.Collection.Insert(index, placement.Entry);
+                    placement.Collection.Insert(placement.FindIndex(), placement.Entry);
                 }
             }
         }
@@ -1111,7 +1104,7 @@ namespace ShellEd
                 return;
             }
 
-            if (!ResolvePendingChanges(ContextChangeMessage))
+            if (!ResolvePendingChanges(ContextChangeAction))
             {
                 UpdateContextSelectorState(extendedBaseMode, isDesktopContext);
                 return;
@@ -1164,6 +1157,7 @@ namespace ShellEd
             currentMode = mode;
             navigationPath.Clear();
             SelectedEntry = null;
+            SelectHistory();
             CurrentEntries = CreateModeEntries(mode);
             OnPropertyChanged(nameof(IsInSubmenu));
             OnPropertyChanged(nameof(OpenMenu));
@@ -1216,9 +1210,10 @@ namespace ShellEd
             }
         }
 
-        private bool IsInExtendedTarget(MenuEntry entry, MenuEditorMode target)
+        private static bool IsInExtendedTarget(MenuEntry entry, MenuEditorMode target) => IsInScope(GetScope(entry), target);
+
+        private static bool IsInScope(string scope, MenuEditorMode target)
         {
-            string scope = entry.RegistryMetadata?.Locations.FirstOrDefault()?.ScopePath ?? entry.NewEntryScope;
             if (scope == null)
             {
                 return target == MenuEditorMode.Folder;
@@ -1317,7 +1312,9 @@ namespace ShellEd
 
                 if (requestId == previewRequestId && IsLoaded)
                 {
-                    var preview = MenuPreviewComposer.Compose(shellEntries, RootEntries.Where(IsPreviewEntryVisible).ToList());
+                    // Windows todavía devuelve lo que se ha quitado sin guardar: se reconoce para no mostrarlo.
+                    var removed = removedEntries.Where(item => item.Value == null && item.Key.RegistryMetadata != null).Select(item => item.Key).ToList();
+                    var preview = MenuPreviewComposer.Compose(shellEntries, RootEntries.Where(IsPreviewEntryVisible).Concat(removed).ToList());
                     externalCommands.Attach(preview, target, isDesktopContext, association, saveGlobally, includeExtended);
                     extensions.RememberTitles(preview);
                     // Windows no da identificador a algunas entradas válidas, como la de Microsoft Defender: solo sobran las que tampoco tienen nombre.
@@ -1329,7 +1326,9 @@ namespace ShellEd
                             preview.RemoveAt(index);
                         }
                     }
-                    FillPreview(WindowsMenuEntry.NormalizeSeparators(preview));
+                    windowsPreview = WindowsMenuEntry.NormalizeSeparators(preview).ToList();
+                    FillPreview(windowsPreview.Where(entry => !removed.Contains(entry)));
+                    RunPreviewRefresh(NormalizePreviewSeparators);
                 }
             }
             catch (Exception error)
@@ -1404,15 +1403,27 @@ namespace ShellEd
 
             foreach (MenuEntry entry in editableEntries)
             {
-                if (previewMenuEntries.Contains(entry) || !RegistryMenuEntry.HasPreviewChanges(entry))
-                {
-                    continue;
-                }
-
-                previewMenuEntries.Insert(FindEditablePreviewInsertionIndex(entry, editableEntries), entry);
+                if (previewMenuEntries.Contains(entry)) continue;
+                if (windowsPreview.Contains(entry)) RestorePreviewEntry(entry);
+                else if (RegistryMenuEntry.HasPreviewChanges(entry)) previewMenuEntries.Insert(FindEditablePreviewInsertionIndex(entry, editableEntries), entry);
             }
 
             NormalizePreviewSeparators();
+        }
+
+        /// <summary>El menú completo que devolvió Windows la última vez, también con lo que se ha quitado después.</summary>
+        private List<MenuEntry> windowsPreview = new List<MenuEntry>();
+
+        /// <summary>Devuelve una entrada al sitio que tenía en el menú de Windows, con sus separadores.</summary>
+        private void RestorePreviewEntry(MenuEntry entry)
+        {
+            int source = windowsPreview.IndexOf(entry);
+            int index = 0;
+            for (int previous = source - 1; previous >= 0 && index == 0; previous--) index = previewMenuEntries.IndexOf(windowsPreview[previous]) + 1;
+            foreach (MenuEntry item in windowsPreview.Skip(Math.Max(0, source - 1)).Take(source == 0 ? 2 : 3))
+            {
+                if ((ReferenceEquals(item, entry) || item.IsSeparator) && !previewMenuEntries.Contains(item)) previewMenuEntries.Insert(index++, item);
+            }
         }
 
         private List<MenuEntry> GetPreviewEditableEntries()
@@ -1592,18 +1603,43 @@ namespace ShellEd
         {
             string scope = GetSpecificScope();
             if (String.Equals(specificScope, scope, StringComparison.OrdinalIgnoreCase)) return true;
-            if (!ResolvePendingChanges(ContextChangeMessage)) return false;
+            if (!ResolvePendingChanges(ContextChangeAction)) return false;
 
-            specificScope = scope;
             try
             {
-                ReloadEntriesFromRegistry();
+                SwitchSpecificEntries(scope);
             }
             catch (Exception error)
             {
                 StatusText = "No se pudo leer el menú: " + error.Message;
             }
             return true;
+        }
+
+        /// <summary>Entradas de otras extensiones, o del Escritorio, que tienen historial.</summary>
+        private readonly Dictionary<string, Dictionary<MenuEditorMode, List<MenuEntry>>> otherSpecificEntries =
+            new Dictionary<string, Dictionary<MenuEditorMode, List<MenuEntry>>>(StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>Cambia las entradas de una extensión por las de otra. Las que tienen historial se conservan para poder volver.</summary>
+        private void SwitchSpecificEntries(string scope)
+        {
+            string previous = specificScope;
+            if (previous != null && histories.Any(item => !item.Key.IsModern && item.Value.Texts.Count > 0
+                && string.Equals(item.Key.Scope, previous, StringComparison.OrdinalIgnoreCase)))
+            {
+                otherSpecificEntries[previous] = entriesByMode.ToDictionary(item => item.Key,
+                    item => item.Value.Where(entry => RegistryMenuEntry.HasScope(entry, previous)).ToList());
+            }
+
+            specificScope = scope;
+            Dictionary<MenuEditorMode, List<MenuEntry>> known = null;
+            if (scope != null) otherSpecificEntries.Remove(scope, out known);
+            RegistryMenuEntry.SwitchSpecificEntries(entriesByMode, previous, scope, known);
+            if (navigationPath.Count == 0) CurrentEntries = CreateModeEntries(currentMode);
+            SelectHistory();
+            LeaveMissingEntries();
+            NotifyNavigationChanged();
+            UpdatePendingChanges();
         }
 
         private bool SelectPreviewExtension(string extension)
@@ -1718,27 +1754,13 @@ namespace ShellEd
                 return false;
             }
 
-            undoRedoService.Record(
+            undoRedoService.Record(Describe(entry) + " cambiado de sitio",
                 () => RestoreCollectionOrder(collection, before),
-                () => RestoreCollectionOrder(collection, after), owner: entry, isOrder: true);
+                () => RestoreCollectionOrder(collection, after), owner: entry);
             RefreshModeEntries();
             RefreshPreviewOrderLocally(collection);
             StatusText = "Orden actualizado en la simulación. Explorer puede conservar su propio orden para entradas estáticas.";
             return true;
-        }
-
-        private static void RemoveOriginalChild(MenuEntry parent, MenuEntry child)
-        {
-            foreach (MenuEntryRegistryLocation childLocation in child.RegistryMetadata?.Locations
-                ?? Enumerable.Empty<MenuEntryRegistryLocation>())
-            {
-                foreach (MenuEntryRegistryLocation parentLocation in parent.RegistryMetadata?.Locations
-                    ?? Enumerable.Empty<MenuEntryRegistryLocation>())
-                {
-                    parentLocation.OriginalChildren?.RemoveAll(keyName =>
-                        String.Equals(keyName, childLocation.KeyName, StringComparison.OrdinalIgnoreCase));
-                }
-            }
         }
 
         private void SynchronizeSharedEntry(MenuEntry previous, MenuEntry replacement)
@@ -1817,17 +1839,10 @@ namespace ShellEd
         {
             List<string> openMenus = navigationPath.Select(GetIdentity).ToList();
             string selectedIdentity = GetIdentity(SelectedEntry);
-            Dictionary<MenuEditorMode, ObservableCollection<MenuEntry>> reloadedEntries =
-                new Dictionary<MenuEditorMode, ObservableCollection<MenuEntry>>();
-            foreach (MenuEditorMode mode in Enum.GetValues(typeof(MenuEditorMode)))
-            {
-                reloadedEntries[mode] = new ObservableCollection<MenuEntry>(RegistryMenuEntry.Load(mode, specificScope));
-            }
-
-            foreach (KeyValuePair<MenuEditorMode, ObservableCollection<MenuEntry>> pair in reloadedEntries)
-            {
-                entriesByMode[pair.Key] = pair.Value;
-            }
+            foreach (var (mode, entries) in RegistryMenuEntry.LoadAll(specificScope)) entriesByMode[mode] = entries;
+            RegistryMenuEntry.ForgetRemoved();
+            otherSpecificEntries.Clear();
+            foreach (MenuEntry entry in knownEntries.Keys.Where(entry => entry is not OwnModernMenuEntry).ToList()) knownEntries.Remove(entry);
 
             navigationPath.Clear();
             ObservableCollection<MenuEntry> level = CreateModeEntries(currentMode);
@@ -1941,7 +1956,7 @@ namespace ShellEd
                 }
             }
 
-            InsertNewEntry(entry, () => GetEditableEntries(entry).Add(entry));
+            InsertNewEntry(entry, Describe(entry) + " creado", () => GetEditableEntries(entry).Add(entry));
             StatusText = "Elemento añadido a la simulación. Completa sus datos y guarda para aplicar el cambio.";
         }
 
@@ -1977,7 +1992,7 @@ namespace ShellEd
                 }
             }
 
-            InsertNewEntry(copy, () =>
+            InsertNewEntry(copy, Describe(source) + " duplicado", () =>
             {
                 foreach (ObservableCollection<MenuEntry> entries in targets)
                 {
@@ -2001,7 +2016,7 @@ namespace ShellEd
         }
 
         /// <summary>Inserta y selecciona una entrada nueva, y registra el cambio para poder deshacerlo.</summary>
-        private void InsertNewEntry(MenuEntry entry, Action insert)
+        private void InsertNewEntry(MenuEntry entry, string text, Action insert)
         {
             EntryPlacementSnapshot before = CaptureEntryPlacementSnapshot(entry, entry.IsExtended);
             if (entry.IsExtended) SetExtendedPreview(true);
@@ -2010,7 +2025,7 @@ namespace ShellEd
             RefreshModeEntries();
             SelectedEntry = entry;
             EntryPlacementSnapshot after = CaptureEntryPlacementSnapshot(entry, entry.IsExtended);
-            undoRedoService.Record(
+            undoRedoService.Record(text,
                 () =>
                 {
                     RestoreEntryPlacementSnapshot(entry, before);

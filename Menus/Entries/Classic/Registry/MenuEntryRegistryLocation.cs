@@ -22,6 +22,9 @@ namespace ShellEd
         public string OriginalCommandLine { get; set; }
         public string OriginalIcon { get; set; }
         public List<string> OriginalChildren { get; set; }
+
+        /// <summary>Elementos del menú que ShellEd no puede mostrar y conserva como están.</summary>
+        public List<string> ReadOnlyChildren { get; set; } = new List<string>();
         public MenuRegistryKeySnapshot Snapshot { get; set; }
 
         public MenuEntryRegistryLocation Clone()
@@ -44,6 +47,7 @@ namespace ShellEd
                 OriginalCommandLine = OriginalCommandLine,
                 OriginalIcon = OriginalIcon,
                 OriginalChildren = OriginalChildren == null ? new List<string>() : new List<string>(OriginalChildren),
+                ReadOnlyChildren = new List<string>(ReadOnlyChildren),
                 Snapshot = Snapshot?.Clone()
             };
         }

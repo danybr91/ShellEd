@@ -42,9 +42,7 @@ namespace ShellEd
                 : CreateLocation(location.ScopePath, location.KeyName, location.IsExtended, key);
             // Los elementos editables se copian aparte; aquí solo quedan los que ShellEd no puede mostrar, sin los submenús.
             MenuRegistryKeySnapshot children = GetChildrenSnapshot(source.Snapshot);
-            source.OriginalChildren = (location.OriginalChildren ?? new List<string>())
-                .Except(Children.SelectMany(child => child.RegistryMetadata?.Locations ?? new List<MenuEntryRegistryLocation>())
-                    .Select(child => child.KeyName), StringComparer.OrdinalIgnoreCase)
+            source.OriginalChildren = location.ReadOnlyChildren
                 .Where(name => children?.SubKeys.TryGetValue(name, out MenuRegistryKeySnapshot child) == true && !IsSubmenu(child))
                 .ToList();
             if (String.IsNullOrWhiteSpace(source.OriginalName))

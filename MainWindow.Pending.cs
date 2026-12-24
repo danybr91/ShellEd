@@ -6,8 +6,8 @@ using System.Windows;
 namespace ShellEd
 {
     /// <summary>
-    /// Cambios sin guardar del menú que se está editando. Se conservan al cambiar de elemento, y solo se pregunta qué
-    /// hacer con ellos al pasar a otro menú o cerrar. Así, siempre son de un único menú.
+    /// Cambios sin guardar del menú que se está editando. Nada llega a Windows hasta guardar el menú, tampoco lo que se
+    /// quita. Se pregunta qué hacer con ellos al pasar a otro menú o cerrar, así que siempre son de un único menú.
     /// </summary>
     public partial class MainWindow
     {
@@ -15,13 +15,23 @@ namespace ShellEd
         private IReadOnlyCollection<MenuEntry> reorderedMenus = new HashSet<MenuEntry>();
         private bool isRootReordered;
 
-        /// <summary>Muestra los errores al guardar. Las pruebas lo sustituyen.</summary>
+        /// <summary>Todas las entradas que han estado en el menú, con el submenú que las contiene, o null.</summary>
+        private readonly Dictionary<MenuEntry, MenuEntry> knownEntries = new Dictionary<MenuEntry, MenuEntry>();
+
+        /// <summary>Entradas guardadas que ya no están en el menú, con el submenú del que se han quitado, o null.</summary>
+        private IReadOnlyDictionary<MenuEntry, MenuEntry> removedEntries = new Dictionary<MenuEntry, MenuEntry>();
+
+        /// <summary>Algo no se pudo guardar, quizá porque ha cambiado fuera de ShellEd: al refrescar hay que leerlo todo.</summary>
+        private bool needsReload;
+
+        /// <summary>Muestra los errores al guardar. Las pruebas lo sustituyen, como las dos preguntas siguientes.</summary>
         private Action<string> showSaveErrors;
+        private Func<string, MessageBoxResult> askPendingChanges;
+        private Func<string, bool> confirmOverwrite;
 
         public int PendingCount { get; private set; }
         public bool HasPendingChanges => PendingCount > 0;
-        public bool CanSaveSelection => SelectedEntry?.IsPending == true;
-        public string SaveAllText => HasPendingChanges ? $"Guardar todos ({PendingCount})" : "Guardar todos";
+        public string SaveMenuText => HasPendingChanges ? $"Guardar menú ({PendingCount})" : "Guardar menú";
 
         /// <summary>Entradas propias o editables de todos los menús de este tipo.</summary>
         private IEnumerable<MenuEntry> EditableRoots => IsModernMenu ? modernEntries : entriesByMode.Values.SelectMany(entries => entries).Distinct();
@@ -34,6 +44,7 @@ namespace ShellEd
         {
             var pending = new HashSet<MenuEntry>();
             var reordered = new HashSet<MenuEntry>();
+            removedEntries = FindRemovedEntries();
             ISet<string> scopes = IsClassicMenu ? RegistryMenuEntry.GetReorderedScopes(entriesByMode) : null;
             isRootReordered = IsModernMenu ? ModernMenuChanges.IsReordered(modernEntries.Cast<OwnModernMenuEntry>()) : scopes.Any(IsRootScope);
             foreach (MenuEntry entry in EditableRoots)
@@ -42,7 +53,7 @@ namespace ShellEd
                 bool isReordered = entry.IsMenu && (IsModernMenu ? ModernMenuChanges.IsMenuReordered(entry) : scopes.Any(scope => IsScopeOf(scope, entry)));
                 if (isReordered) reordered.Add(entry);
                 bool hasOwnChanges = HasOwnChanges(entry);
-                Mark(entry, hasOwnChanges || isReordered || entry.Children.Any(child => child.IsPending));
+                Mark(entry, hasOwnChanges || isReordered || entry.Children.Any(child => child.IsPending) || removedEntries.Values.Contains(entry));
                 if (!hasOwnChanges && !isReordered) pending.Remove(entry);
             }
 
@@ -58,14 +69,39 @@ namespace ShellEd
                 entry.IsPending = IsOtherAppPending(entry);
                 if (!entry.IsPending) entry.SaveError = null;
             }
-            foreach (ModernSampleEntry group in previewMenuEntries.OfType<ModernSampleEntry>()) group.IsPending = group.Children.Any(entry => entry.IsPending);            pendingEntries = pending;
+            foreach (ModernSampleEntry group in previewMenuEntries.OfType<ModernSampleEntry>()) group.IsPending = group.Children.Any(entry => entry.IsPending);
+            pendingEntries = pending;
             reorderedMenus = reordered;
-            PendingCount = pending.Count + (isRootReordered ? 1 : 0) + externalCommands.Pending.Count + modernPlacements.Count + extensions.PendingCount;
+            PendingCount = pending.Count + removedEntries.Count + (isRootReordered ? 1 : 0)
+                + externalCommands.Pending.Count + modernPlacements.Count + extensions.PendingCount;
             OnPropertyChanged(nameof(PendingCount));
             OnPropertyChanged(nameof(HasPendingChanges));
-            OnPropertyChanged(nameof(CanSaveSelection));
-            OnPropertyChanged(nameof(SaveAllText));
+            OnPropertyChanged(nameof(SaveMenuText));
         }
+
+        /// <summary>Busca lo guardado que ya no está en el menú. De un menú quitado no se cuenta además su contenido.</summary>
+        private Dictionary<MenuEntry, MenuEntry> FindRemovedEntries()
+        {
+            var roots = EditableRoots.ToHashSet();
+            foreach (MenuEntry root in roots)
+            {
+                knownEntries[root] = null;
+                foreach (MenuEntry child in root.Children) knownEntries[child] = root;
+            }
+            return knownEntries.Where(item => (item.Key is OwnModernMenuEntry) == IsModernMenu && IsSaved(item.Key) && IsLoaded(item.Value ?? item.Key)
+                && (item.Value == null ? !roots.Contains(item.Key) : roots.Contains(item.Value) && !item.Value.Children.Contains(item.Key))).ToDictionary();
+
+            // Las de otra extensión no están en el menú, pero tampoco se han quitado.
+            bool IsLoaded(MenuEntry root) => root is OwnModernMenuEntry || !IsSpecificScope(GetScope(root)) || RegistryMenuEntry.HasScope(root, specificScope);
+        }
+
+        private static bool IsSpecificScope(string scope) => scope != null && (scope.Equals(RegistryMenuEntry.DesktopScope, StringComparison.OrdinalIgnoreCase)
+            || scope.StartsWith(RegistryMenuEntry.ExtensionScopePrefix, StringComparison.OrdinalIgnoreCase));
+
+        private static string GetScope(MenuEntry entry) => entry.RegistryMetadata?.Locations.FirstOrDefault()?.ScopePath ?? entry.NewEntryScope;
+
+        private static bool IsSaved(MenuEntry entry) => entry is OwnModernMenuEntry modern ? modern.Slot > 0 || modern.SavedIndex >= 0
+            : entry.RegistryMetadata != null && !RegistryMenuEntry.IsRemoved(entry);
 
         private bool IsOtherAppPending(MenuEntry entry) => entry.VisibilitySetting?.Changed == true
             || (entry is ModernMenuEntry { Family: { } family } && modernPlacements.ContainsKey(family));
@@ -75,27 +111,13 @@ namespace ShellEd
         private static bool IsScopeOf(string scope, MenuEntry menu) => menu.RegistryMetadata?.Locations
             .Any(location => scope.StartsWith(location.ScopePath + "\\" + location.KeyName + "\\", StringComparison.OrdinalIgnoreCase)) == true;
 
-        /// <summary>Guarda el elemento elegido. De un menú, también su contenido y el orden de sus elementos.</summary>
-        private bool SaveSelectedEntry()
-        {
-            UpdatePendingChanges();
-            MenuEntry entry = SelectedEntry;
-            if (entry?.IsPending != true) return true;
-            SaveElements(pendingEntries.Where(item => ReferenceEquals(item, entry) || entry.Children.Contains(item)).ToHashSet(), entry);
-            return !entry.IsPending;
-        }
-
         /// <summary>Guarda todos los cambios del menú. Devuelve falso si alguno sigue pendiente.</summary>
         private bool SaveChanges()
         {
             UpdatePendingChanges();
-            SaveElements(pendingEntries.ToHashSet(), null);
-            return !HasPendingChanges;
-        }
+            if (!HasPendingChanges) return true;
 
-        /// <param name="only">Elemento al que se limita, o null para guardar también el orden del menú y lo de otras aplicaciones.</param>
-        private void SaveElements(HashSet<MenuEntry> elements, MenuEntry only)
-        {
+            var elements = pendingEntries.ToHashSet();
             var errors = new Dictionary<MenuEntry, string>();
             var otherErrors = new List<string>();
             int previousCount = PendingCount;
@@ -106,7 +128,7 @@ namespace ShellEd
                 errors[entry] = error;
                 elements.Remove(entry);
             }
-            foreach (MenuEntry child in elements.Where(entry => GetMenu(entry) is { } menu && IsNew(menu) && MenuEntryValidator.GetError(menu) != null).ToList())
+            foreach (MenuEntry child in elements.Where(entry => GetMenu(entry) is { } menu && !IsSaved(menu) && MenuEntryValidator.GetError(menu) != null).ToList())
             {
                 errors[child] = RegistryMenuEntry.UnsavedMenuMessage;
                 elements.Remove(child);
@@ -115,15 +137,27 @@ namespace ShellEd
             bool changed = false, orderChanged = false, needsExplorerRestart = false;
             try
             {
-                if (IsModernMenu) SaveModernEntries(elements, only, errors);
-                else orderChanged = SaveClassicEntries(elements, only, errors);
+                List<MenuEntry> conflicts = IsModernMenu ? CreateModernChanges().FindExternalChanges(elements)
+                    : elements.Where(entry => RegistryMenuEntry.HasExternalChanges(entry, false))
+                        .Concat(removedEntries.Keys.Where(entry => RegistryMenuEntry.HasExternalChanges(entry, true))).ToList();
+                if (conflicts.Count > 0 && !confirmOverwrite("Esto ha cambiado fuera de ShellEd desde que se leyó el menú:\n\n"
+                    + string.Join("\n", conflicts.Select(entry => "• «" + entry.Name + "»"))
+                    + "\n\n¿Quieres guardar de todos modos y sustituirlo por lo que ves aquí?"))
+                {
+                    StatusText = "No se ha guardado nada. «Refrescar» vuelve a leer el menú de Windows.";
+                    needsReload = true;
+                    return false;
+                }
+
+                if (IsModernMenu) SaveModernEntries(elements, errors);
+                else orderChanged = SaveClassicEntries(elements, errors);
             }
             catch (Exception error)
             {
                 otherErrors.Add(error.Message);
             }
 
-            foreach (string family in modernPlacements.Keys.Where(family => only == null || (only as ModernMenuEntry)?.Family == family).ToList())
+            foreach (string family in modernPlacements.Keys.ToList())
             {
                 try
                 {
@@ -137,7 +171,7 @@ namespace ShellEd
             }
 
             var settingErrors = new Dictionary<CommandVisibility, string>();
-            changed |= externalCommands.Save(externalCommands.Pending.Where(setting => only == null || only.VisibilitySetting == setting), settingErrors);
+            changed |= externalCommands.Save(externalCommands.Pending, settingErrors);
             foreach (var (setting, error) in settingErrors)
             {
                 if (previewMenuEntries.FirstOrDefault(entry => entry.VisibilitySetting == setting) is { } entry) errors[entry] = error;
@@ -146,133 +180,158 @@ namespace ShellEd
 
             try
             {
-                if (only == null) changed |= extensions.Save(out needsExplorerRestart);
+                changed |= extensions.Save(out needsExplorerRestart);
             }
             catch (Exception error)
             {
                 otherErrors.Add(error.Message);
             }
 
+            bool hasErrors = errors.Count + otherErrors.Count > 0;
             try
             {
-                FinishSaving(orderChanged, changed);
+                FinishSaving(orderChanged, changed, !hasErrors, previousCount);
             }
             catch (Exception error)
             {
                 otherErrors.Add("No se pudo actualizar la vista: " + error.Message);
+                hasErrors = true;
             }
+
             foreach (var (entry, error) in errors) entry.SaveError = error;
             int saved = Math.Max(0, previousCount - PendingCount);
-            if (errors.Count + otherErrors.Count > 0)
+            if (hasErrors)
             {
-                StatusText = (saved > 0 ? $"Guardados: {saved}. " : null) + $"Sin guardar: {PendingCount}. Siguen pendientes y puedes corregirlos.";
+                needsReload = true;
+                StatusText = (saved > 0 ? $"Guardados: {saved}. " : null) + $"Sin guardar: {PendingCount}. Siguen pendientes y puedes corregirlos o deshacerlos.";
                 showSaveErrors("Esto no se ha podido guardar y sigue pendiente:\n\n"
                     + string.Join("\n", errors.Select(item => "• «" + item.Key.Name + "»: " + item.Value).Concat(otherErrors.Select(error => "• " + error)))
                     + (saved > 0 ? "\n\nLo demás se ha guardado." : null));
-                if (errors.Count > 0) RevealEntry(errors.Keys.First());
+                if (errors.Keys.FirstOrDefault(entry => !removedEntries.ContainsKey(entry)) is { } failed) RevealEntry(failed);
             }
             else
             {
-                StatusText = GetSavedText(only);
+                StatusText = GetSavedText();
             }
             if (needsExplorerRestart) OfferExplorerRestart();
+            return !HasPendingChanges;
         }
 
-        private string GetSavedText(MenuEntry only)
+        private string GetSavedText()
         {
-            string text = (only != null ? "«" + only.Name + "» se ha guardado" : "Cambios guardados") + (IsModernMenu ? " en el menú moderno de este usuario."
+            string text = "Menú guardado" + (IsModernMenu ? " para este usuario."
                 : saveGlobally ? " en el Registro global. La visibilidad y la posición de otros programas se guardan para este usuario."
                 : " en el Registro de este usuario.");
-            if (HasPendingChanges) text += $" Quedan {PendingCount} sin guardar.";
-            return (only?.IsEmptyMenu ?? CurrentEntries.Any(entry => entry.IsEmptyMenu))
+            return CurrentEntries.Any(entry => entry.IsEmptyMenu)
                 ? text + " Los menús vacíos no saldrán hasta que les añadas un elemento." : text;
         }
 
-        private static bool IsNew(MenuEntry entry) => entry is OwnModernMenuEntry modern ? modern.Slot == 0 : entry.RegistryMetadata == null;
-
         private MenuEntry GetMenu(MenuEntry entry) => EditableRoots.FirstOrDefault(menu => menu.Children.Contains(entry));
 
-
-        private bool SaveClassicEntries(ICollection<MenuEntry> elements, MenuEntry only, IDictionary<MenuEntry, string> errors)
+        /// <summary>Primero se quita, y si algo no se puede quitar o guardar se sigue con lo demás.</summary>
+        private bool SaveClassicEntries(ICollection<MenuEntry> elements, IDictionary<MenuEntry, string> errors)
         {
-            if (elements.Count == 0 && (only != null || !isRootReordered)) return false;
-            ISet<string> reordered = RegistryMenuEntry.GetReorderedScopes(entriesByMode);
-            // Al guardar solo un elemento, el orden que se haya cambiado en otro sitio sigue pendiente.
-            return RegistryMenuEntry.Save(entriesByMode, elements,
-                scope => only == null || !reordered.Contains(scope) || IsScopeOf(scope, only), saveGlobally, errors);
+            // El contenido de un menú que también vuelve ahora no está en el Registro hasta que se guarda el menú.
+            var later = removedEntries.Where(item => item.Value != null && RegistryMenuEntry.IsRemoved(item.Value)).Select(item => item.Key).ToList();
+            foreach (MenuEntry entry in removedEntries.Keys.Except(later)) Remove(entry);
+            bool orderChanged = false;
+            if (elements.Count > 0 || isRootReordered || reorderedMenus.Count > 0)
+            {
+                orderChanged = RegistryMenuEntry.Save(entriesByMode, elements, saveGlobally, errors);
+            }
+            foreach (MenuEntry entry in later.Where(entry => !RegistryMenuEntry.IsRemoved(removedEntries[entry]))) Remove(entry);
+            return orderChanged;
+
+            void Remove(MenuEntry entry)
+            {
+                try
+                {
+                    RegistryMenuEntry.Remove(entry, saveGlobally);
+                }
+                catch (Exception error)
+                {
+                    errors[entry] = "No se pudo quitar: " + error.Message;
+                }
+            }
         }
 
-        private void SaveModernEntries(ICollection<MenuEntry> elements, MenuEntry only, IDictionary<MenuEntry, string> errors)
+        private ModernMenuChanges CreateModernChanges() => new(modernMenu, modernEntries.Cast<OwnModernMenuEntry>().ToList(), removedEntries);
+
+        private void SaveModernEntries(ICollection<MenuEntry> elements, IDictionary<MenuEntry, string> errors)
         {
-            if (elements.Count == 0 && (only != null || !isRootReordered)) return;
-            var changes = new ModernMenuChanges(modernMenu, modernEntries.Cast<OwnModernMenuEntry>().ToList());
-            void Save(ICollection<MenuEntry> chosen, bool savesRootOrder) => changes.Save(chosen,
-                menu => menu == null ? savesRootOrder : only == null || ReferenceEquals(menu, only) || !reorderedMenus.Contains(menu),
+            var removals = removedEntries.Keys.ToList();
+            if (elements.Count + removals.Count == 0 && !isRootReordered) return;
+            ModernMenuChanges changes = CreateModernChanges();
+            void Save(ICollection<MenuEntry> chosen, ICollection<MenuEntry> removed, bool savesRootOrder) => changes.Save(chosen, removed, savesRootOrder,
                 action => ProgressDialog.Run(this, "Guardando el menú moderno…", action), errors);
 
             try
             {
-                Save(elements, only == null || !isRootReordered);
+                Save(elements, removals, true);
             }
-            catch (Exception) when (elements.Count > 1)
+            catch (Exception) when (elements.Count + removals.Count > 1)
             {
-                // Se guarda todo o nada: por separado, solo se queda pendiente lo que falle.
-                foreach (var group in elements.GroupBy(entry => GetMenu(entry) ?? entry).ToList())
+                // Se guarda todo o nada: por separado, solo se queda pendiente lo que falle. Primero, lo que libera huecos.
+                foreach (MenuEntry entry in removals) SavePart(Array.Empty<MenuEntry>(), new[] { entry });
+                foreach (var group in elements.GroupBy(entry => GetMenu(entry) ?? entry).ToList()) SavePart(group.ToHashSet(), Array.Empty<MenuEntry>());
+                Save(Array.Empty<MenuEntry>(), Array.Empty<MenuEntry>(), true);
+            }
+            catch (Exception error) when (elements.Count + removals.Count == 1)
+            {
+                errors[elements.Concat(removals).First()] = error.Message;
+            }
+
+            void SavePart(ICollection<MenuEntry> chosen, ICollection<MenuEntry> removed)
+            {
+                try
                 {
-                    try
-                    {
-                        Save(group.ToHashSet(), false);
-                    }
-                    catch (Exception error)
-                    {
-                        foreach (MenuEntry entry in group) errors[entry] = error.Message;
-                    }
+                    Save(chosen, removed, false);
                 }
-                if (only == null) Save(new HashSet<MenuEntry>(), true);
-            }
-            catch (Exception error) when (elements.Count == 1)
-            {
-                errors[elements.First()] = error.Message;
+                catch (Exception error)
+                {
+                    foreach (MenuEntry entry in chosen.Concat(removed)) errors[entry] = error.Message;
+                }
             }
         }
 
-        /// <summary>Olvida los cambios que ya están guardados y actualiza la vista previa.</summary>
-        private void FinishSaving(bool orderChanged, bool visibilityChanged)
+        /// <summary>Anota en el historial lo que está guardado y actualiza la vista previa.</summary>
+        private void FinishSaving(bool orderChanged, bool visibilityChanged, bool isComplete, int previousCount)
         {
-            UpdatePendingChanges();
-            bool savesMachine = saveGlobally && IsClassicMenu;
-            if ((orderChanged || savesMachine) && !HasPendingChanges)
+            if (IsClassicMenu)
             {
-                // Vuelve a leer lo que ha quedado en el Registro. Con algo pendiente se perdería.
-                undoRedoService.Clear();
-                ReloadEntriesFromRegistry();
+                isSynchronizing = true;
+                try
+                {
+                    RegistryMenuEntry.Synchronize(entriesByMode, specificScope, isComplete);
+                }
+                finally
+                {
+                    isSynchronizing = false;
+                }
             }
-            undoRedoService.Forget((owner, isOrder) => !IsUnsaved(owner, isOrder));
-            if (visibilityChanged || orderChanged || savesMachine) RefreshPreviewMenu();
+            // Lo que se quitó de un menú que después se ha quitado entero ya no está guardado.
+            foreach (var item in knownEntries.Where(item => item.Value is OwnModernMenuEntry { Slot: 0 })) ((OwnModernMenuEntry)item.Key).ForgetRemovedMenu();
+
+            UpdatePendingChanges();
+            if (!HasPendingChanges || PendingCount != previousCount) undoRedoService.MarkSaved(!HasPendingChanges);
+            RefreshModeEntries();
+            if (visibilityChanged || orderChanged || (saveGlobally && IsClassicMenu)) RefreshPreviewMenu();
             else RefreshPreviewLocally();
         }
 
-        private bool IsUnsaved(object owner, bool isOrder)
-        {
-            if (owner is not MenuEntry entry) return extensions.PendingCount > 0;
-            if (isOrder) return GetMenu(entry) is { } menu ? reorderedMenus.Contains(menu) : isRootReordered;
-            return entry.CanEdit ? HasOwnChanges(entry) : IsOtherAppPending(entry);
-        }
-
         /// <summary>Pregunta qué hacer con los cambios antes de salir del menú. Devuelve falso si hay que quedarse.</summary>
-        private bool ResolvePendingChanges(string message)
+        /// <param name="action">Lo que se va a hacer, para la pregunta: «antes de…».</param>
+        private bool ResolvePendingChanges(string action)
         {
-            if (!HasPendingChanges)
-            {
-                DiscardPendingChanges();
-                return true;
-            }
+            UpdatePendingChanges();
+            if (!HasPendingChanges) return true;
 
             isResolvingChanges = true;
             MessageBoxResult result;
             try
             {
-                result = MessageDialog.Show(this, message, "Cambios sin guardar", MessageBoxButton.YesNoCancel, MessageBoxImage.Warning);
+                result = askPendingChanges((PendingCount == 1 ? "Hay un cambio sin guardar" : $"Hay {PendingCount} cambios sin guardar")
+                    + $" en este menú. ¿Qué quieres hacer antes de {action}?");
             }
             finally
             {
@@ -284,70 +343,47 @@ namespace ShellEd
             return result == MessageBoxResult.No;
         }
 
+        /// <summary>Vuelve a lo guardado. El historial se conserva, así que se puede rehacer.</summary>
         private void DiscardPendingChanges()
         {
-            if (isDiscardingChanges) return;
             isDiscardingChanges = true;
             try
             {
-                while (undoRedoService.Undo()) { }
-                undoRedoService.Clear();
+                undoRedoService.ReturnToSaved();
             }
             finally
             {
                 isDiscardingChanges = false;
             }
+
+            UpdatePendingChanges();
+            if (HasPendingChanges) ReloadMenus();
+            LeaveMissingEntries();
         }
 
-        private void UndoLastChange()
+        /// <summary>Vuelve a leer todo de Windows. Las entradas son otras, así que los historiales empiezan de nuevo.</summary>
+        private void ReloadMenus()
         {
-            MoveInHistory(undoRedoService.UndoOwner, undoRedoService.Undo, "Se deshizo el último cambio.");
+            LoadModernEntries();
+            ReloadEntriesFromRegistry();
+            extensions.Reset();
+            externalCommands.Reset();
+            modernPlacements.Clear();
+            ClearHistories();
+            needsReload = false;
+            UpdatePendingChanges();
         }
 
-        private void RedoLastChange()
+        /// <summary>Indica si lo que hay en Windows sigue siendo lo que ShellEd leyó o guardó.</summary>
+        private bool IsUpToDate()
         {
-            MoveInHistory(undoRedoService.RedoOwner, undoRedoService.Redo, "Se rehizo el último cambio.");
+            if (needsReload || !RegistryMenuEntry.IsUpToDate(entriesByMode, specificScope)) return false;
+            if (!SupportsModernMenu) return true;
+            var saved = modernMenu.Load(out int unreadable);
+            return unreadable == unreadableModernEntries && saved.Select(item => (item.Slot, item.Node.ToJson()))
+                .SequenceEqual(modernEntries.Cast<OwnModernMenuEntry>().Select(entry => (entry.Slot, entry.ToNode().ToJson())));
         }
 
-        /// <summary>Deshace o rehace un cambio y deja elegido el elemento al que afecta, aunque esté en un submenú.</summary>
-        private void MoveInHistory(object owner, Func<bool> move, string status)
-        {
-            undoRedoService.BreakMerge();
-            RevealEntry(owner as MenuEntry);
-            if (!move()) return;
-            LeaveMissingSubmenu();
-            RevealEntry(owner as MenuEntry);
-            StatusText = status;
-        }
-
-        /// <summary>Elige una entrada y abre antes el submenú que la contiene. Si ya no está, no cambia nada.</summary>
-        private void RevealEntry(MenuEntry entry)
-        {
-            if (entry == null || ReferenceEquals(SelectedEntry, entry)) return;
-            IList<MenuEntry> roots = CreateModeEntries(currentMode);
-            MenuEntry menu = roots.FirstOrDefault(item => item.Children.Contains(entry));
-            if (menu == null && !roots.Contains(entry))
-            {
-                entry = ShownEntries.FirstOrDefault(item => ReferenceEquals(item, entry)
-                    || (entry.VisibilitySetting != null && item.VisibilitySetting == entry.VisibilitySetting));
-                if (entry == null) return;
-            }
-
-            if (IsClassicMenu && entry.IsExtended) SetExtendedPreview(true);
-            if (!ReferenceEquals(navigationPath.LastOrDefault(), menu))
-            {
-                CloseSubmenu();
-                if (menu != null)
-                {
-                    SelectedEntry = menu;
-                    OpenSubmenu();
-                }
-            }
-            SelectedEntry = entry;
-        }
-
-        private void SaveEntry_Click(object sender, RoutedEventArgs e) => SaveSelectedEntry();
-
-        private void SaveAll_Click(object sender, RoutedEventArgs e) => SaveChanges();
+        private void SaveMenu_Click(object sender, RoutedEventArgs e) => SaveChanges();
     }
 }

@@ -10,7 +10,8 @@ namespace ShellEd
     {
         private MessageBoxResult result;
 
-        internal MessageDialog(string message, string title, MessageBoxButton buttons, MessageBoxImage image, MessageBoxResult defaultResult)
+        internal MessageDialog(string message, string title, MessageBoxButton buttons, MessageBoxImage image, MessageBoxResult defaultResult,
+            params string[] captions)
         {
             InitializeComponent();
             Title = title;
@@ -27,8 +28,10 @@ namespace ShellEd
             // Cerrar la ventana equivale a la última opción, que nunca hace nada.
             result = choices[^1].Result;
             if (defaultResult == MessageBoxResult.None) defaultResult = choices[0].Result;
-            foreach ((string text, MessageBoxResult choice) in choices)
+            for (int index = 0; index < choices.Length; index++)
             {
+                (string text, MessageBoxResult choice) = choices[index];
+                if (index < captions.Length) text = captions[index];
                 var button = new Button
                 {
                     Content = text, MinWidth = 84, Padding = new Thickness(14, 6, 14, 6), Margin = new Thickness(8, 0, 0, 0),
@@ -46,10 +49,11 @@ namespace ShellEd
         }
 
         /// <summary>Muestra un mensaje y espera la respuesta.</summary>
+        /// <param name="captions">Texto de los botones, en su orden, si no es el habitual.</param>
         public static MessageBoxResult Show(Window owner, string message, string title, MessageBoxButton buttons = MessageBoxButton.OK,
-            MessageBoxImage image = MessageBoxImage.None, MessageBoxResult defaultResult = MessageBoxResult.None)
+            MessageBoxImage image = MessageBoxImage.None, MessageBoxResult defaultResult = MessageBoxResult.None, params string[] captions)
         {
-            var dialog = new MessageDialog(message, title, buttons, image, defaultResult);
+            var dialog = new MessageDialog(message, title, buttons, image, defaultResult, captions);
             if (owner?.IsVisible == true) dialog.Owner = owner;
             else dialog.WindowStartupLocation = WindowStartupLocation.CenterScreen;
             if (image is MessageBoxImage.Warning or MessageBoxImage.Error) SystemSounds.Exclamation.Play();

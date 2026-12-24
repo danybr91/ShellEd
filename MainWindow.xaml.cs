@@ -22,22 +22,24 @@ namespace ShellEd
                 previewExtension = System.IO.Path.GetExtension(previewFilePath);
             }
             showSaveErrors = message => MessageDialog.Show(this, message, "Guardar", MessageBoxButton.OK, MessageBoxImage.Warning);
+            askPendingChanges = message => MessageDialog.Show(this, message, "Cambios sin guardar", MessageBoxButton.YesNoCancel,
+                MessageBoxImage.Warning, MessageBoxResult.Yes, "Guardar", "Deshacer cambios", "Cancelar");
+            confirmOverwrite = message => MessageDialog.Show(this, message, "Guardar menú", MessageBoxButton.YesNo,
+                MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes;
             InitializeComponent();
-            undoRedoService.StateChanged += UndoRedoService_StateChanged;
+            SelectHistory();
             showPreviewIcons = AppSettingsStore.LoadShowPreviewIcons();
             DataContext = this;
 
-            foreach (MenuEditorMode mode in Enum.GetValues(typeof(MenuEditorMode)))
+            RegistryMenuEntry.ForgetRemoved();
+            foreach (MenuEditorMode mode in Enum.GetValues(typeof(MenuEditorMode))) entriesByMode[mode] = new ObservableCollection<MenuEntry>();
+            try
             {
-                try
-                {
-                    entriesByMode[mode] = new ObservableCollection<MenuEntry>(RegistryMenuEntry.Load(mode));
-                }
-                catch (Exception error)
-                {
-                    entriesByMode[mode] = new ObservableCollection<MenuEntry>();
-                    StatusText = "No se pudo leer el menú de " + ContextName(mode) + ": " + error.Message;
-                }
+                foreach (var (mode, entries) in RegistryMenuEntry.LoadAll(null)) entriesByMode[mode] = entries;
+            }
+            catch (Exception error)
+            {
+                StatusText = "No se pudo leer el menú clásico: " + error.Message;
             }
 
             try

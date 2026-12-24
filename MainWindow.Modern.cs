@@ -21,6 +21,7 @@ namespace ShellEd
         private void LoadModernEntries()
         {
             modernEntries.Clear();
+            foreach (MenuEntry entry in knownEntries.Keys.OfType<OwnModernMenuEntry>().ToList()) knownEntries.Remove(entry);
             if (!SupportsModernMenu) return;
             foreach (var (slot, node) in modernMenu.Load(out unreadableModernEntries))
             {
@@ -117,7 +118,8 @@ namespace ShellEd
             }
 
             Apply(placement);
-            undoRedoService.Record(() => Apply(previous), () => Apply(placement), owner: item);
+            undoRedoService.Record(Describe((MenuEntry)item) + (placement == ModernPlacement.MainMenu ? " movido al menú principal" : " movido a Extensiones"),
+                () => Apply(previous), () => Apply(placement), owner: item);
             StatusText = "Cambios en la simulación. Guarda para aplicar el cambio.";
         }
 
@@ -144,23 +146,6 @@ namespace ShellEd
             else UpdatePendingChanges();
         }
 
-        /// <summary>Quita del menú lo que esté guardado de esta entrada. Devuelve falso si todavía no lo estaba.</summary>
-        private bool RemoveSavedModernEntry(OwnModernMenuEntry entry, OwnModernMenuEntry menu)
-        {
-            int slot = (menu ?? entry).Slot;
-            if (slot == 0 || (menu != null && entry.SavedIndex < 0)) return false;
-            ProgressDialog.Run(this, "Quitando el elemento del menú moderno…", () => modernMenu.Remove(slot, menu == null ? -1 : entry.SavedIndex));
-            menu?.ForgetSavedChild(entry.SavedIndex);
-            return true;
-        }
-
-        private void ReloadModernMenu()
-        {
-            LoadModernEntries();
-            if (IsModernMenu) SetMode(currentMode);
-            UpdatePendingChanges();
-        }
-
         private void DuplicateModernEntry(OwnModernMenuEntry source)
         {
             if (navigationPath.Count == 0 && (!EnsureModernSlot() || !EnsureModernCertificate())) return;
@@ -168,17 +153,23 @@ namespace ShellEd
             OwnModernMenuEntry copy = source.Duplicate();
             copy.Name = CreateCopyName(source.Name, CurrentEntries);
             ObservableCollection<MenuEntry> entries = GetEditableEntries(source);
-            InsertNewEntry(copy, () => entries.Insert(entries.IndexOf(source) + 1, copy));
+            InsertNewEntry(copy, Describe(source) + " duplicado", () => entries.Insert(entries.IndexOf(source) + 1, copy));
             LoadModernIcons(copy);
             StatusText = "Entrada duplicada en la simulación. Edita la copia y guarda para aplicar el cambio.";
         }
 
-        internal bool HasFreeModernSlot => modernEntries.Count + unreadableModernEntries < ModernMenuSlots.Count;
+        /// <summary>El hueco de una entrada quitada no queda libre hasta que se guarda el menú.</summary>
+        private int UnsavedFreeSlots => removedEntries.Count(item => item.Value == null && item.Key is OwnModernMenuEntry);
+
+        internal bool HasFreeModernSlot => modernEntries.Count + UnsavedFreeSlots + unreadableModernEntries < ModernMenuSlots.Count;
+
+        private string NoSlotMessage => UnsavedFreeSlots == 0 ? ModernMenuService.FullMessage
+            : "No quedan huecos libres. Guarda el menú para liberar los de las entradas que has quitado.";
 
         private bool EnsureModernSlot()
         {
             if (HasFreeModernSlot) return true;
-            MessageDialog.Show(this, ModernMenuService.FullMessage, "Menú moderno", MessageBoxButton.OK, MessageBoxImage.Information);
+            MessageDialog.Show(this, NoSlotMessage, "Menú moderno", MessageBoxButton.OK, MessageBoxImage.Information);
             StatusText = "No quedan huecos en el menú moderno.";
             return false;
         }

@@ -13,7 +13,7 @@
                        TextWrapping="Wrap" Foreground="{DynamicResource SoftInk}" Margin="0,6,0,14" />
         </StackPanel>
         <StackPanel DockPanel.Dock="Bottom">
-            <TextBlock Text="Los cambios se aplicarán al pulsar «Guardar todos» en la ventana principal. Las extensiones de aplicaciones modernas se ocultan en todos los menús. Al ocultar una de ellas, Windows puede dejar de mostrar también otra extensión moderna del mismo menú."
+            <TextBlock Text="Los cambios se aplicarán al pulsar «Guardar menú» en la ventana principal. Las extensiones de aplicaciones modernas se ocultan en todos los menús. Al ocultar una de ellas, Windows puede dejar de mostrar también otra extensión moderna del mismo menú."
                        TextWrapping="Wrap" Foreground="{DynamicResource SoftInk}" Margin="0,12,0,14" />
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                 <Button Content="Cancelar" IsCancel="True" Padding="14,6" Margin="0,0,8,0" />

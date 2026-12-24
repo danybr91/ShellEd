@@ -86,7 +86,7 @@ namespace ShellEd.Probe
             driver.Call("SetPlacement", ModernPlacement.MainMenu);
             Check("Se cambia en la simulación, sin tocar Windows", window.IsPlacedInMainMenu && window.CanUndo && Value(ModernPackageBuilder.GetFamilyName(1)) == null);
             Save();
-            Check("Al guardar se escribe en Windows", Value(ModernPackageBuilder.GetFamilyName(1)) is 1 && !window.CanUndo);
+            Check("Al guardar se escribe en Windows", Value(ModernPackageBuilder.GetFamilyName(1)) is 1 && window.PendingCount == 0);
             Add("Segunda");
             Save();
             Check("La que se queda en «Extensiones» no escribe nada", Value(ModernPackageBuilder.GetFamilyName(2)) == null);
@@ -94,7 +94,7 @@ namespace ShellEd.Probe
             driver.Selected = driver.Find("Primera");
             driver.Call("SetPlacement", ModernPlacement.Extensions);
             driver.Call("UndoLastChange");
-            Check("Se puede deshacer", window.IsPlacedInMainMenu && !window.CanUndo);
+            Check("Se puede deshacer", window.IsPlacedInMainMenu && window.PendingCount == 0);
             driver.Selected = driver.Find("Segunda");
             driver.Call("SetPlacement", ModernPlacement.MainMenu);
             driver.Call("SetPlacement", ModernPlacement.Extensions);
@@ -125,7 +125,7 @@ namespace ShellEd.Probe
             driver.Call("SetPlacement", ModernPlacement.MainMenu);
             Check("Tampoco escribe hasta guardar", window.IsPlacedInMainMenu && Value(Family) is 0);
             driver.Call("SaveChanges");
-            Check("Al guardar cambia solo esa aplicación", Value(Family) is 1 && Value("Vecina_1") is 0 && !window.CanUndo);
+            Check("Al guardar cambia solo esa aplicación", Value(Family) is 1 && Value("Vecina_1") is 0 && window.PendingCount == 0);
             using (var backup = Registry.CurrentUser.OpenSubKey(@"Software\ShellEd\ModernPlacement"))
             {
                 Check("Y guarda copia del valor anterior", backup.GetValue(Family) is 0 && backup.GetValue("Vecina_1") == null);
@@ -145,7 +145,7 @@ namespace ShellEd.Probe
             using (var key = Registry.CurrentUser.CreateSubKey(Preferences + @"extensions\" + Family)) key.SetValue("Enabled", "1");
             driver.Selected = new ModernMenuEntry("Otra", "Abrir con Otra", "*", "{1}", Family);
             driver.Call("SetPlacement", ModernPlacement.Extensions);
-            Check("Con un formato desconocido se desactiva y lo explica", window.ShowsPlacement && !window.CanChangePlacement && !window.CanUndo
+            Check("Con un formato desconocido se desactiva y lo explica", window.ShowsPlacement && !window.CanChangePlacement && window.PendingCount == 0
                 && window.PlacementNote.Contains("formato"));
             Check("Y no se escribe", ModernPackageChecks.Fails(() => ModernMenuPreferences.WritePlacement(Family, ModernPlacement.Extensions)) && Value(Family) is "1");
             driver.ClearHistory();

@@ -26,6 +26,32 @@ namespace ShellEd
 
         internal void MarkMoved(int savedIndex) => SavedIndex = savedIndex;
 
+        /// <summary>Copia que hay en «Entradas quitadas», que sobra si la entrada vuelve al menú.</summary>
+        internal string RemovedCopy { get; set; }
+
+        /// <summary>Anota que ya no está guardada, ni ella ni su contenido. Si vuelve al menú, se guarda como nueva.</summary>
+        internal void MarkRemoved(string copy = null)
+        {
+            Slot = 0;
+            SavedIndex = -1;
+            saved = null;
+            RemovedCopy = copy;
+            foreach (OwnModernMenuEntry child in Children) child.MarkRemoved();
+        }
+
+        /// <summary>Anota que el menú que lo contenía se ha quitado.</summary>
+        internal void ForgetRemovedMenu()
+        {
+            if (SavedIndex >= 0) MarkRemoved(RemovedCopy);
+        }
+
+        /// <summary>Indica si sus datos guardados no son los que ShellEd leyó o guardó.</summary>
+        internal bool HasExternalChanges(ModernMenuNode disk, bool includesChildren) =>
+            saved != null && (!HasSameData(disk, saved) || (includesChildren && (disk.Children?.Count ?? 0) != (saved.Children?.Count ?? 0)));
+
+        private static bool HasSameData(ModernMenuNode first, ModernMenuNode second) => first.Title == second.Title && first.Icon == second.Icon
+            && first.Executable == second.Executable && first.Parameters == second.Parameters;
+
         /// <summary>Anota que todo está guardado como está ahora, también los comandos de este menú.</summary>
         internal void MarkAllSaved()
         {
@@ -38,19 +64,7 @@ namespace ShellEd
         {
             get
             {
-                if (saved == null || placement != savedPlacement) return true;
-                ModernMenuNode current = ToNode();
-                return current.Title != saved.Title || current.Icon != saved.Icon
-                    || current.Executable != saved.Executable || current.Parameters != saved.Parameters;
-            }
-        }
-
-        /// <summary>Actualiza las posiciones guardadas después de quitar un comando.</summary>
-        internal void ForgetSavedChild(int savedIndex)
-        {
-            foreach (OwnModernMenuEntry child in Children)
-            {
-                if (child.SavedIndex > savedIndex) child.SavedIndex--;
+                return saved == null || placement != savedPlacement || !HasSameData(ToNode(), saved);
             }
         }
 
@@ -157,6 +171,11 @@ namespace ShellEd
             return copy;
         }
 
-        internal void CopyPlacement(OwnModernMenuEntry source) => placement = source.placement;
+        internal void CopyPlacement(OwnModernMenuEntry source)
+        {
+            // Un comando de un submenú no tiene sitio propio.
+            if (source.placement == ModernPlacement.Unknown) SetDefaultPlacement();
+            else placement = source.placement;
+        }
     }
 }

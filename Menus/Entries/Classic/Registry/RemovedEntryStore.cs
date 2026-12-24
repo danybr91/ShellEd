@@ -15,14 +15,14 @@ namespace ShellEd
         private const string DataKey = "Data";
         private const string UserDataKey = "UserData";
 
-        public static void Remove(MenuEntryRegistryLocation location, bool removeGlobally)
+        /// <summary>Devuelve el identificador de la copia, o null si ya no estaba en el menú.</summary>
+        public static string Remove(MenuEntryRegistryLocation location, bool removeGlobally)
         {
             string path = location.ScopePath + "\\" + location.KeyName;
             string name = location.ResolvedOriginalName ?? location.KeyName;
             if (removeGlobally)
             {
-                Delete(path, name, true);
-                return;
+                return Delete(path, name, true);
             }
 
             bool existsForMachine;
@@ -31,15 +31,13 @@ namespace ShellEd
                 existsForMachine = machine != null;
             }
 
-            if (existsForMachine)
-            {
-                Disable(path, name);
-            }
-            else
-            {
-                Delete(path, name, false);
-            }
+            return existsForMachine ? Disable(path, name) : Delete(path, name, false);
         }
+
+        /// <summary>Contenido de una entrada quitada, para leerlo. No lo tienen las que solo se ocultaron a este usuario.</summary>
+        public static RegistryKey OpenCopy(string id) => Registry.CurrentUser.OpenSubKey(StorePath + "\\" + id + "\\" + DataKey);
+
+        public static RemovedMenuEntry Find(string id) => id == null ? null : Load().FirstOrDefault(entry => entry.Id == id);
 
         public static IList<RemovedMenuEntry> Load()
         {
@@ -101,18 +99,19 @@ namespace ShellEd
         /// Borra la entrada. Al quitarla para todo el equipo, los ajustes de este usuario van en la misma copia:
         /// por separado parecerían otra entrada que, al recuperarla, no vuelve al menú.
         /// </summary>
-        private static void Delete(string path, string name, bool includeMachine)
+        private static string Delete(string path, string name, bool includeMachine)
         {
+            string id = CreateId();
             using (RegistryKey machine = includeMachine ? Registry.LocalMachine.OpenSubKey(ClassesPath + path) : null)
             using (RegistryKey user = Registry.CurrentUser.OpenSubKey(ClassesPath + path))
             {
                 if (machine == null && user == null)
                 {
-                    return;
+                    return null;
                 }
 
                 // La copia se escribe antes de borrar: si algo falla, la entrada sigue siendo recuperable.
-                using RegistryKey record = CreateRecord(path, name);
+                using RegistryKey record = CreateRecord(id, path, name);
                 record.SetValue("Machine", machine != null ? 1 : 0, RegistryValueKind.DWord);
                 SaveCopy(record, DataKey, machine ?? user);
                 if (machine != null && user != null)
@@ -126,7 +125,10 @@ namespace ShellEd
                 Registry.LocalMachine.DeleteSubKeyTree(ClassesPath + path, false);
             }
             Registry.CurrentUser.DeleteSubKeyTree(ClassesPath + path, false);
+            return id;
         }
+
+        private static string CreateId() => Guid.NewGuid().ToString("N");
 
         private static void SaveCopy(RegistryKey record, string name, RegistryKey source)
         {
@@ -134,20 +136,21 @@ namespace ShellEd
             RegistryMenuEntry.RestoreSnapshot(copy, RegistryMenuEntry.SnapshotKey(source));
         }
 
-        private static void Disable(string path, string name)
+        private static string Disable(string path, string name)
         {
             bool keyCreated;
             using (RegistryKey existing = Registry.CurrentUser.OpenSubKey(ClassesPath + path))
             {
                 if (existing?.GetValue(DisabledValue) != null)
                 {
-                    return;
+                    return null;
                 }
 
                 keyCreated = existing == null;
             }
 
-            using (RegistryKey record = CreateRecord(path, name))
+            string id = CreateId();
+            using (RegistryKey record = CreateRecord(id, path, name))
             {
                 record.SetValue("Disabled", 1, RegistryValueKind.DWord);
                 record.SetValue("KeyCreated", keyCreated ? 1 : 0, RegistryValueKind.DWord);
@@ -155,6 +158,7 @@ namespace ShellEd
 
             using RegistryKey key = Registry.CurrentUser.CreateSubKey(ClassesPath + path);
             key.SetValue(DisabledValue, String.Empty, RegistryValueKind.String);
+            return id;
         }
 
         private static void Enable(RemovedMenuEntry entry)
@@ -177,9 +181,9 @@ namespace ShellEd
             }
         }
 
-        private static RegistryKey CreateRecord(string path, string name)
+        private static RegistryKey CreateRecord(string id, string path, string name)
         {
-            RegistryKey record = Registry.CurrentUser.CreateSubKey(StorePath + "\\" + Guid.NewGuid().ToString("N"));
+            RegistryKey record = Registry.CurrentUser.CreateSubKey(StorePath + "\\" + id);
             record.SetValue("Path", path, RegistryValueKind.String);
             record.SetValue("Name", name, RegistryValueKind.String);
             record.SetValue("RemovedAt", DateTime.Now.ToString("o", CultureInfo.InvariantCulture), RegistryValueKind.String);

@@ -58,21 +58,11 @@ namespace ShellEd
                 RedoLastChange();
                 e.Handled = true;
             }
-        }
-
-        private void Undo_Click(object sender, RoutedEventArgs e)
-        {
-            UndoLastChange();
-        }
-
-        private void Redo_Click(object sender, RoutedEventArgs e)
-        {
-            RedoLastChange();
-        }
-
-        private void EditorTextBox_LostKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e)
-        {
-            undoRedoService.BreakMerge();
+            else if (e.Key == Key.S)
+            {
+                SaveChanges();
+                e.Handled = true;
+            }
         }
 
         private void ContextMode_Click(object sender, RoutedEventArgs e)
@@ -115,9 +105,24 @@ namespace ShellEd
 
         private void RefreshPreview_Click(object sender, RoutedEventArgs e)
         {
+            if (!ResolvePendingChanges("volver a leer el menú")) return;
+            bool hasChanged = false;
+            try
+            {
+                // Si todo sigue igual, las entradas son las mismas y el historial también.
+                hasChanged = !IsUpToDate();
+                if (hasChanged) ReloadMenus();
+            }
+            catch (Exception error)
+            {
+                MessageDialog.Show(this, "No se pudieron volver a leer los menús.\n\n" + error.Message, "Refrescar", MessageBoxButton.OK, MessageBoxImage.Error);
+                return;
+            }
+
             // El menú clásico también muestra extensiones de las aplicaciones modernas.
             ForgetModernCatalog();
             RefreshPreviewMenu();
+            StatusText = hasChanged ? "El menú había cambiado fuera de ShellEd: se ha vuelto a leer y el historial empieza de nuevo." : String.Empty;
         }
 
         private void SetExtendedPreview(bool show)
@@ -130,7 +135,7 @@ namespace ShellEd
 
         private void MainWindow_Closing(object sender, CancelEventArgs e)
         {
-            if (!ResolvePendingChanges("Hay cambios sin guardar. ¿Quieres guardarlos antes de cerrar ShellEd?"))
+            if (!ResolvePendingChanges("cerrar ShellEd"))
             {
                 e.Cancel = true;
             }
@@ -151,16 +156,7 @@ namespace ShellEd
                 return;
             }
 
-            if (HasPendingChanges)
-            {
-                MessageBoxResult result = MessageDialog.Show(this,
-                    "Al reiniciar ShellEd como administrador se perderán los cambios sin guardar. ¿Quieres continuar?",
-                    "Ejecutar como administrador", MessageBoxButton.YesNo, MessageBoxImage.Warning);
-                if (result != MessageBoxResult.Yes)
-                {
-                    return;
-                }
-            }
+            if (!ResolvePendingChanges("reiniciar ShellEd como administrador")) return;
 
             try
             {
@@ -417,8 +413,7 @@ namespace ShellEd
                 if (!String.Equals(previousExecutable, entry.Executable, StringComparison.Ordinal)
                     || !String.Equals(previousIcon, entry.Icon, StringComparison.Ordinal))
                 {
-                    undoRedoService.BreakMerge();
-                    undoRedoService.Record(
+                    undoRedoService.Record(DescribeChange(entry, nameof(MenuEntry.Executable)),
                         () =>
                         {
                             entry.Executable = previousExecutable;
@@ -479,7 +474,7 @@ namespace ShellEd
             entry.DisplayIcon = null;
             if (!wasExplicitlyCleared || previousIcon != null)
             {
-                undoRedoService.Record(
+                undoRedoService.Record(DescribeChange(entry, nameof(MenuEntry.Icon)),
                     () =>
                     {
                         entry.IsIconExplicitlyCleared = wasExplicitlyCleared;
@@ -539,55 +534,31 @@ namespace ShellEd
             }
         }
 
-        /// <summary>
-        /// Quita la entrada también de Windows, sin esperar a guardar. Los cambios pendientes de otras entradas siguen
-        /// pendientes, y la copia guardada queda en «Entradas quitadas».
-        /// </summary>
+        /// <summary>Quita la entrada del menú. Sigue en Windows hasta que se guarde, y hasta entonces no libera su hueco.</summary>
         private void RemoveSelectedEntry()
         {
-            MenuEntry removed = SelectedEntry;
-            if (removed?.CanEdit != true)
-            {
-                return;
-            }
+            MenuEntry entry = SelectedEntry;
+            if (entry?.CanEdit != true) return;
 
-            MenuEntry parent = navigationPath.Count > 0 ? navigationPath[navigationPath.Count - 1] : null;
-            bool wasSaved;
-            try
-            {
-                if (removed is OwnModernMenuEntry modern)
-                {
-                    wasSaved = RemoveSavedModernEntry(modern, parent as OwnModernMenuEntry);
-                }
-                else
-                {
-                    wasSaved = removed.RegistryMetadata != null;
-                    if (wasSaved) RegistryMenuEntry.Remove(removed, parent, saveGlobally);
-                }
-            }
-            catch (Exception error)
-            {
-                MessageDialog.Show(this, "No se pudo quitar «" + removed.Name + "».\n\n" + error.Message,
-                    "Quitar", MessageBoxButton.OK, MessageBoxImage.Error);
-                StatusText = "No se pudo quitar el elemento.";
-                return;
-            }
+            bool wasSaved = IsSaved(entry);
+            RemoveEntryFromMenu(entry, Describe(entry) + " quitado");
+            StatusText = "«" + entry.Name + "» se ha quitado de la simulación. "
+                + (wasSaved ? "Guarda el menú para quitarlo de Windows." : "No se había guardado.");
+        }
 
-            string identity = GetSynchronizedEntryIdentity(removed);
-            undoRedoService.Forget((owner, isOrder) => owner is MenuEntry entry
-                && (MatchesSynchronizedEntry(entry, removed, identity) || removed.Children.Contains(entry)));
-            if (parent != null)
+        private void RemoveEntryFromMenu(MenuEntry entry, string text)
+        {
+            EntryPlacementSnapshot before = CaptureEntryPlacementSnapshot(entry, entry.IsExtended);
+            var after = new EntryPlacementSnapshot { IsExtended = entry.IsExtended };
+            // Lo que había en el menú antes de quitarla, para saber después qué falta.
+            FindRemovedEntries();
+            RestoreEntryPlacementSnapshot(entry, after);
+            if (ReferenceEquals(SelectedEntry, entry)) SelectedEntry = null;
+            undoRedoService.Record(text, () => RestoreEntryPlacementSnapshot(entry, before), () =>
             {
-                RemoveOriginalChild(parent, removed);
-            }
-            GetEditableEntries(removed).Remove(removed);
-            SynchronizeSharedEntry(removed, null);
-            SelectedEntry = null;
-            RefreshModeEntries();
-            UpdatePendingChanges();
-            StatusText = wasSaved
-                ? "«" + removed.Name + "» se ha quitado del menú. Puedes recuperar la versión guardada en «Entradas quitadas»."
-                : "«" + removed.Name + "» se ha quitado. No se había guardado en el menú.";
+                RestoreEntryPlacementSnapshot(entry, after);
+                if (ReferenceEquals(SelectedEntry, entry)) SelectedEntry = null;
+            }, owner: entry);
         }
         private void Duplicate_Click(object sender, RoutedEventArgs e)
         {
@@ -602,54 +573,6 @@ namespace ShellEd
         private void MoveDown_Click(object sender, RoutedEventArgs e)
         {
             MoveSelected(1);
-        }
-
-        private void ResetChanges_Click(object sender, RoutedEventArgs e)
-        {
-            if (!HasPendingChanges)
-            {
-                return;
-            }
-
-            MessageBoxResult result = MessageDialog.Show(this,
-                "Se descartarán todos los cambios sin guardar y se volverán a cargar los menús guardados. "
-                + "El Registro no se modificará. ¿Quieres continuar?",
-                "Restablecer cambios", MessageBoxButton.YesNo, MessageBoxImage.Warning);
-            if (result != MessageBoxResult.Yes)
-            {
-                return;
-            }
-
-            Dictionary<MenuEditorMode, ObservableCollection<MenuEntry>> reloadedEntries =
-                new Dictionary<MenuEditorMode, ObservableCollection<MenuEntry>>();
-            try
-            {
-                foreach (MenuEditorMode mode in Enum.GetValues(typeof(MenuEditorMode)))
-                {
-                    reloadedEntries[mode] = new ObservableCollection<MenuEntry>(RegistryMenuEntry.Load(mode, specificScope));
-                }
-                LoadModernEntries();
-            }
-            catch (Exception error)
-            {
-                MessageDialog.Show(this, "No se pudieron volver a cargar los menús.\n\n" + error.Message,
-                    "Error al restablecer", MessageBoxButton.OK, MessageBoxImage.Error);
-                StatusText = "No se pudieron restablecer los cambios.";
-                return;
-            }
-
-            foreach (KeyValuePair<MenuEditorMode, ObservableCollection<MenuEntry>> pair in reloadedEntries)
-            {
-                entriesByMode[pair.Key] = pair.Value;
-            }
-
-            extensions.Reset();
-            externalCommands.Reset();
-            modernPlacements.Clear();
-            undoRedoService.Clear();
-            SelectedEntry = null;
-            SetMode(MenuEditorMode.Extended);
-            StatusText = "Cambios restablecidos. No se modificó nada en Windows.";
         }
 
         private void Extensions_Click(object sender, RoutedEventArgs e)
@@ -728,7 +651,8 @@ namespace ShellEd
             }
 
             Apply(!previous);
-            undoRedoService.Record(() => Apply(previous), () => Apply(!previous), owner: entry);
+            undoRedoService.Record(Describe(entry) + (previous ? " movido al menú normal" : " movido al menú extendido"),
+                () => Apply(previous), () => Apply(!previous), owner: entry);
         }
 
         private void AssociationPosition_Click(object sender, RoutedEventArgs e)
@@ -743,7 +667,8 @@ namespace ShellEd
 
             string? previous = setting.Position;
             entry.SetPosition(position);
-            undoRedoService.Record(() => entry.SetPosition(previous), () => entry.SetPosition(position), owner: entry);
+            undoRedoService.Record(Describe(entry) + (position == "Top" ? " movido arriba" : position == "Bottom" ? " movido abajo" : " movido a su posición predeterminada"),
+                () => entry.SetPosition(previous), () => entry.SetPosition(position), owner: entry);
         }
 
         private void ToggleVisibility_Click(object sender, RoutedEventArgs e)
@@ -757,7 +682,8 @@ namespace ShellEd
 
             bool previous = setting.IsHidden;
             setting.SetHidden(!previous);
-            undoRedoService.Record(() => setting.SetHidden(previous), () => setting.SetHidden(!previous), owner: entry);
+            undoRedoService.Record(Describe(entry) + (previous ? " mostrado" : " ocultado"),
+                () => setting.SetHidden(previous), () => setting.SetHidden(!previous), owner: entry);
         }
 
         private void OpenRegistry_Click(object sender, RoutedEventArgs e)
@@ -780,29 +706,6 @@ namespace ShellEd
         private void CloseSubmenu_Click(object sender, RoutedEventArgs e)
         {
             CloseSubmenu();
-        }
-
-        private void RemovedEntries_Click(object sender, RoutedEventArgs e)
-        {
-            if (!ResolvePendingChanges("Hay cambios sin guardar. ¿Quieres guardarlos antes de ver las entradas quitadas?"))
-            {
-                return;
-            }
-
-            try
-            {
-                RemovedEntriesDialog dialog = new RemovedEntriesDialog(SupportsModernMenu ? modernMenu : null) { Owner = this };
-                dialog.ShowDialog();
-                LoadModernEntries();
-                ReloadEntriesFromRegistry();
-                RefreshPreviewMenu();
-                if (dialog.HasRestoredEntries) StatusText = "Entradas recuperadas en el menú.";
-            }
-            catch (Exception error)
-            {
-                MessageDialog.Show(this, "No se pudieron consultar las entradas quitadas.\n\n" + error.Message,
-                    "Entradas quitadas", MessageBoxButton.OK, MessageBoxImage.Error);
-            }
         }
 
         private void Settings_Click(object sender, RoutedEventArgs e)
