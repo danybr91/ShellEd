@@ -99,7 +99,7 @@ namespace ShellEd.Probe
 
             RunFailures(driver);
             RunQuestions(driver);
-            RunRecovery(driver);
+            RunMoves(driver);
             driver.ClearHistory();
         }
 
@@ -215,10 +215,26 @@ namespace ShellEd.Probe
             driver.ClearHistory();
         }
 
-        /// <summary>Recuperar una entrada quitada.</summary>
-        private static void RunRecovery(WindowDriver driver)
+        /// <summary>Mover a un submenú y fuera de él, y recuperar una entrada quitada.</summary>
+        private static void RunMoves(WindowDriver driver)
         {
             var window = driver.Window;
+            string before = SubmenuChecks.Dump(Files.TrimEnd('\\'));
+            var menu = driver.Find("Menu");
+            Check("Se mueve a un submenú, sin tocar el Registro", (bool)driver.Call("MoveEntryTo", driver.Find("Tercera"), menu, null, true) && window.OpenMenu == menu
+                && window.SelectedEntry.Name == "Tercera" && window.PendingCount == 1 && driver.History.Texts[^1] == "«Tercera» movido a «Menu»" && SubmenuChecks.Dump(Files.TrimEnd('\\')) == before);
+            driver.Undo();
+            Check("Deshacer lo devuelve en un solo paso", menu.Children.Count == 3 && window.PendingCount == 0 && !window.CanUndo && window.SelectedEntry?.Name == "Tercera");
+            driver.Redo();
+            Check("Al guardar queda dentro del menú y no fuera", driver.Save() && Load("Menu").Children.Count == 4 && !Exists("Tercera") && window.PendingCount == 0);
+            Check("También se saca de él", (bool)driver.Call("MoveEntryTo", menu.Children.Single(entry => entry.Name == "uno"), null, null, true) && window.OpenMenu == null && driver.Save()
+                && Load("Menu").Children.Count == 3 && Loaded().Split(',').Contains("uno"));
+            driver.Undo(2);
+            Check("Y se deshacen los dos movimientos ya guardados", driver.Save() && Load("Menu").Children.Count == 3 && Exists("Tercera") && Load("Menu").Children.Any(entry => entry.Name == "uno")
+                && !Loaded().Split(',').Contains("uno"));
+            Check("Un menú no se mete en otro", !(bool)driver.Call("MoveEntryTo", menu, menu, null, true) && !window.CanUndo);
+            driver.ClearHistory();
+
             driver.Remove("Tercera");
             driver.Save();
             var removed = RemovedEntryStore.Load().First(entry => entry.Name == "Tercera");
@@ -303,8 +319,18 @@ namespace ShellEd.Probe
             driver.Undo(2);
             Check("Un menú quitado después de su contenido vuelve entero", driver.Save() && Children(2) == "uno,dos" && window.PendingCount == 0);
 
-            // Recuperar.
+            // Mover.
             driver.Close();
+            driver.Call("MoveEntryTo", driver.Find("A"), driver.Find("M"), null, true);
+            Check("Una entrada se mueve a un submenú y libera su hueco", window.PendingCount == 1 && driver.Save() && Titles() == "2:B,3:M" && Children(1) == "uno,dos,A");
+            driver.Undo();
+            Check("Deshacerlo la devuelve al primer nivel", driver.Save() && Titles() == "1:A,2:B,3:M" && Children(2) == "uno,dos" && window.PendingCount == 0);
+            driver.Call("MoveEntryTo", driver.Find("M").Children[0], null, null, true);
+            Check("Un comando sale de su submenú", driver.Save() && Titles() == "1:A,2:B,3:M,4:uno" && Children(2) == "dos");
+            driver.Undo();
+            driver.Save();
+
+            // Recuperar.
             driver.Remove("B");
             driver.Save();
             driver.ReloadModern();

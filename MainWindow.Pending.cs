@@ -21,6 +21,9 @@ namespace ShellEd
         /// <summary>Entradas guardadas que ya no están en el menú, con el submenú del que se han quitado, o null.</summary>
         private IReadOnlyDictionary<MenuEntry, MenuEntry> removedEntries = new Dictionary<MenuEntry, MenuEntry>();
 
+        /// <summary>Entradas que han cambiado de submenú, con la original que sustituyen.</summary>
+        private readonly Dictionary<MenuEntry, MenuEntry> movedEntries = new Dictionary<MenuEntry, MenuEntry>();
+
         /// <summary>Algo no se pudo guardar, quizá porque ha cambiado fuera de ShellEd: al refrescar hay que leerlo todo.</summary>
         private bool needsReload;
 
@@ -72,7 +75,9 @@ namespace ShellEd
             foreach (ModernSampleEntry group in previewMenuEntries.OfType<ModernSampleEntry>()) group.IsPending = group.Children.Any(entry => entry.IsPending);
             pendingEntries = pending;
             reorderedMenus = reordered;
-            PendingCount = pending.Count + removedEntries.Count + (isRootReordered ? 1 : 0)
+            // Mover una entrada a un submenú la quita de un sitio y la crea en otro, pero es un solo cambio.
+            int moved = movedEntries.Count(item => pending.Contains(item.Key) && removedEntries.ContainsKey(item.Value));
+            PendingCount = pending.Count + removedEntries.Count - moved + (isRootReordered ? 1 : 0)
                 + externalCommands.Pending.Count + modernPlacements.Count + extensions.PendingCount;
             OnPropertyChanged(nameof(PendingCount));
             OnPropertyChanged(nameof(HasPendingChanges));

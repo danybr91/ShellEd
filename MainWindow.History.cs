@@ -84,6 +84,7 @@ namespace ShellEd
         private void ClearHistories()
         {
             histories.Clear();
+            movedEntries.Clear();
             SelectHistory();
         }
 
@@ -119,7 +120,9 @@ namespace ShellEd
 
             void Reveal(object owner)
             {
-                if (owner is MenuEntry entry) RevealEntry(entry);
+                if (owner is not MenuEntry entry) return;
+                RevealEntry(entry);
+                if (!ReferenceEquals(SelectedEntry, entry) && movedEntries.TryGetValue(entry, out MenuEntry original)) RevealEntry(original);
             }
         }
 

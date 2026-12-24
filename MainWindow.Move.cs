@@ -2,12 +2,92 @@ using System;
 using System.Collections.ObjectModel;
 using System.Linq;
 using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 
 namespace ShellEd
 {
-    /// <summary>Devuelve al menú las entradas que se quitaron.</summary>
+    /// <summary>Mueve entradas a un submenú o fuera de él, y devuelve al menú las que se quitaron.</summary>
     public partial class MainWindow
     {
+        private void MoveEntry_Click(object sender, RoutedEventArgs e)
+        {
+            ContextMenu menu = CreateMoveMenu(SelectedEntry);
+            menu.PlacementTarget = (UIElement)sender;
+            menu.IsOpen = true;
+        }
+
+        private ContextMenu CreateMoveMenu(MenuEntry entry)
+        {
+            var menu = new ContextMenu { Placement = PlacementMode.Top, MaxHeight = 420 };
+            if (entry.IsMenu)
+            {
+                Add("Un menú no se puede meter en otro", null, false);
+                return menu;
+            }
+
+            MenuEntry current = GetMenu(entry);
+            Add("Primer nivel del menú", null, current != null);
+            foreach (MenuEntry target in RootEntries.Where(item => item.CanEdit && item.IsMenu)) Add("Submenú «" + target.Name + "»", target, !ReferenceEquals(target, current));
+            return menu;
+
+            void Add(string text, MenuEntry target, bool isEnabled)
+            {
+                var item = new MenuItem { Header = new TextBlock { Text = text }, IsEnabled = isEnabled };
+                item.Click += (sender, e) => MoveEntryTo(entry, target);
+                menu.Items.Add(item);
+            }
+        }
+
+        /// <summary>Mueve un comando a un submenú de este menú, o al primer nivel con null.</summary>
+        /// <param name="next">Entrada junto a la que se coloca, o null para ponerla al final.</param>
+        private bool MoveEntryTo(MenuEntry entry, MenuEntry menu, MenuEntry next = null, bool isBelow = true)
+        {
+            MenuEntry current = GetMenu(entry);
+            if (entry?.CanEdit != true || ReferenceEquals(current, menu)) return false;
+            if (entry.IsMenu)
+            {
+                StatusText = "Un menú no se puede meter en otro: los menús tienen un único nivel de submenú.";
+                return false;
+            }
+            if (IsModernMenu && menu == null && (!EnsureModernSlot() || !EnsureModernCertificate())) return false;
+
+            MenuEntry moved;
+            try
+            {
+                // Para Windows es otra entrada: se crea en el sitio nuevo y se quita del anterior.
+                MenuEntryCopy copy = MenuEntryCopy.Create(entry, CurrentDestination with { Menu = menu });
+                if (copy.Error != null) throw new InvalidOperationException(copy.Error);
+                moved = copy.Entry;
+                if (menu == null)
+                {
+                    moved.NewEntryScope = GetScope(current);
+                    moved.IsExtended = current.IsExtended;
+                    if (moved is OwnModernMenuEntry modern)
+                    {
+                        modern.Scope.Places = ((OwnModernMenuEntry)current).Scope.Places?.ToList();
+                        modern.Scope.Extensions = ((OwnModernMenuEntry)current).Scope.Extensions?.ToList();
+                    }
+                }
+            }
+            catch (Exception error)
+            {
+                StatusText = "No se pudo mover la entrada: " + error.Message;
+                return false;
+            }
+
+            movedEntries[moved] = entry;
+            undoRedoService.Group(Describe(entry) + (menu == null ? " movido al primer nivel" : " movido a «" + menu.Name + "»"), moved, () =>
+            {
+                RemoveEntryFromMenu(entry, null);
+                OpenLevel(menu);
+                InsertNewEntry(moved, null, () => InsertIntoLevel(moved, next, isBelow));
+            });
+            LoadModernIcons(moved);
+            StatusText = "«" + entry.Name + "» se ha movido en la simulación. Guarda el menú para aplicar el cambio.";
+            return true;
+        }
+
         private void OpenLevel(MenuEntry menu)
         {
             if (ReferenceEquals(OpenMenu, menu)) return;
@@ -18,12 +98,16 @@ namespace ShellEd
             OpenSubmenu();
         }
 
-        private void InsertIntoLevel(MenuEntry entry)
+        private void InsertIntoLevel(MenuEntry entry, MenuEntry next = null, bool isBelow = true)
         {
             // Una entrada de archivos y carpetas está en los dos menús.
             var targets = IsModernMenu || navigationPath.Count > 0 || entry.IsExtended ? new[] { GetEditableEntries(entry) }.ToList()
                 : GetEntryModes(entry, extendedBaseMode).Select(mode => entriesByMode[mode]).ToList();
-            foreach (ObservableCollection<MenuEntry> entries in targets) entries.Add(entry);
+            foreach (ObservableCollection<MenuEntry> entries in targets)
+            {
+                int index = next == null ? -1 : entries.IndexOf(next);
+                entries.Insert(index < 0 ? entries.Count : isBelow ? index + 1 : index, entry);
+            }
         }
 
         private void RemovedEntries_Click(object sender, RoutedEventArgs e)

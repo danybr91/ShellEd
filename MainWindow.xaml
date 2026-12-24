@@ -441,6 +441,14 @@
                                     <TextBlock Text="Copiar a…" />
                                 </StackPanel>
                             </Button>
+                            <Button Click="MoveEntry_Click" Padding="6,0" FontSize="10" Margin="0,0,4,0"
+                                    Height="34"
+                                    ToolTip="Mover a un submenú de este menú o al primer nivel" AutomationProperties.Name="Mover a un submenú">
+                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                    <TextBlock Text="&#xE8DE;" FontFamily="Segoe MDL2 Assets" FontSize="16" Margin="0,0,5,0" />
+                                    <TextBlock Text="Mover a…" />
+                                </StackPanel>
+                            </Button>
                             <UniformGrid Columns="2" Width="114" Height="34"
                                          VerticalAlignment="Center">
                                 <Button Click="MoveUp_Click" Padding="4,0" FontSize="10" Margin="0"
