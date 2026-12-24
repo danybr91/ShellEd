@@ -85,6 +85,7 @@ namespace ShellEd
         {
             histories.Clear();
             movedEntries.Clear();
+            recoveredHere.Clear();
             SelectHistory();
         }
 

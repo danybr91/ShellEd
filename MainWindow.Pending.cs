@@ -334,9 +334,11 @@ namespace ShellEd
             // Lo que se quitó de un menú que después se ha quitado entero ya no está guardado.
             foreach (var item in knownEntries.Where(item => item.Value is OwnModernMenuEntry { Slot: 0 })) ((OwnModernMenuEntry)item.Key).ForgetRemovedMenu();
 
+            ForgetRecoveredCopies();
             UpdatePendingChanges();
             if (!HasPendingChanges)
             {
+                recoveredHere.Clear();
                 undoRedoService.Clear();
                 needsReload = false;
                 // Lo quitado ya solo se recupera de su copia.

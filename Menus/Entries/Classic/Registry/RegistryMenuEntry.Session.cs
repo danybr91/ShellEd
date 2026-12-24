@@ -58,6 +58,14 @@ namespace ShellEd
         internal static RegistryMenuEntry ReadRemoved(RemovedMenuEntry removed)
         {
             if (!removed.IsDisabled && Exists(removed.Path)) throw new InvalidOperationException("Ya hay otra entrada en su lugar. Quítala antes de recuperar esta.");
+            RegistryMenuEntry entry = ReadCopy(removed);
+            removedCopies[entry.RegistryMetadata.Locations[0].Identity] = removed.Id;
+            return entry;
+        }
+
+        /// <summary>Lee una entrada de «Entradas quitadas», por ejemplo para copiarla a otro menú.</summary>
+        internal static RegistryMenuEntry ReadCopy(RemovedMenuEntry removed)
+        {
             using RegistryKey key = removed.IsDisabled ? Registry.ClassesRoot.OpenSubKey(removed.Path) : RemovedEntryStore.OpenCopy(removed.Id);
             if (key == null) throw new InvalidOperationException("No se encuentra la copia de esta entrada.");
             int separator = removed.Path.LastIndexOf('\\');
@@ -68,7 +76,7 @@ namespace ShellEd
             location.HasCurrentUser |= !removed.IsMachine;
             location.HasLocalMachine |= removed.IsMachine;
             location.Source = GetSource(location.HasCurrentUser, location.HasLocalMachine);
-            removedCopies[location.Identity] = removed.Id;
+            foreach (RegistryMenuEntry item in entry.Children.OfType<RegistryMenuEntry>().Prepend(entry)) item.isStoredCopy = !removed.IsDisabled;
             return entry;
         }
 
@@ -77,6 +85,15 @@ namespace ShellEd
         {
             string menu = GetMenuPath(path.Substring(0, path.LastIndexOf('\\')));
             return menu == null ? null : @"HKEY_CLASSES_ROOT\" + menu;
+        }
+
+        /// <summary>Nombre del menú que contiene la entrada de esta ruta, o null si es del primer nivel.</summary>
+        internal static string GetParentName(string path)
+        {
+            string menu = GetMenuPath(path.Substring(0, path.LastIndexOf('\\')));
+            if (menu == null) return null;
+            using RegistryKey key = Registry.ClassesRoot.OpenSubKey(menu);
+            return key == null ? "un menú quitado" : ShellDisplayResolver.ResolveName(GetRawDisplayName(key), menu.Substring(menu.LastIndexOf('\\') + 1));
         }
 
         /// <summary>Ámbito del menú de primer nivel del que cuelga esta ruta.</summary>

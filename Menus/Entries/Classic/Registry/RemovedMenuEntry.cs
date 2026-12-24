@@ -17,7 +17,10 @@ namespace ShellEd
         public string ModernScope { get; init; }
         public bool IsModern { get { return ModernScope != null; } }
 
-        public string Scope { get { return IsModern ? ModernScope + " · Menú moderno" : MenuScopeDescription.Describe(Path); } }
+        public string MenuType { get { return IsModern ? "Moderno" : "Clásico"; } }
+
+        /// <summary>Sitio del que se quitó, con el menú que la contenía si era de un submenú.</summary>
+        public string Scope { get { return IsModern ? ModernScope : MenuScopeDescription.DescribeWithMenu(Path); } }
         public string Owner { get { return IsMachine ? "Todo el equipo" : "Este usuario"; } }
     }
 }

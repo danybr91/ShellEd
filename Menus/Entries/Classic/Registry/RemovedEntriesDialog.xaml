@@ -1,7 +1,7 @@
 <Window x:Class="ShellEd.RemovedEntriesDialog"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Entradas quitadas" Width="700" Height="440" MinWidth="530" MinHeight="320"
+        Title="Entradas quitadas" Width="780" Height="440" MinWidth="530" MinHeight="320"
         WindowStartupLocation="CenterOwner" ShowInTaskbar="False" FontFamily="Segoe UI" Style="{DynamicResource ThemedWindow}">
     <Window.Resources>
         <ResourceDictionary Source="../../../../Styles/HandlerTableStyles.xaml" />
@@ -9,14 +9,17 @@
     <DockPanel Margin="20">
         <StackPanel DockPanel.Dock="Top">
             <TextBlock Text="Entradas quitadas" FontSize="17" FontWeight="SemiBold" Foreground="{DynamicResource Ink}" />
-            <TextBlock Text="Selecciona una entrada para devolverla al menú. Se aplicará cuando guardes el menú."
+            <TextBlock Text="Selecciona una entrada y elige si vuelve a su menú original o al que tienes abierto. Se aplicará cuando guardes el menú."
                        TextWrapping="Wrap" Foreground="{DynamicResource SoftInk}" Margin="0,6,0,14" />
         </StackPanel>
         <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,14,0,0">
             <Button Content="Cerrar" IsCancel="True" Padding="14,6" Margin="0,0,8,0" />
-            <Button x:Name="RestoreButton" Content="Recuperar" Click="Restore_Click" IsEnabled="False" Padding="14,6"
+            <Button x:Name="RestoreHereButton" Content="En el menú actual" Click="RestoreHere_Click" IsEnabled="False" Padding="14,6" Margin="0,0,8,0"
+                    AutomationProperties.Name="Recuperar en el menú actual" />
+            <Button x:Name="RestoreButton" Content="En su menú original" AutomationProperties.Name="Recuperar en su menú original" Click="Restore_Click" IsEnabled="False" Padding="14,6"
                     Style="{StaticResource AccentButton}" />
         </StackPanel>
+        <TextBlock x:Name="Message" DockPanel.Dock="Bottom" TextWrapping="Wrap" MinHeight="32" Foreground="{DynamicResource SoftInk}" Margin="0,12,0,0" />
         <Grid>
             <DataGrid x:Name="Entries" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False"
                       CanUserDeleteRows="False" HeadersVisibility="Column" GridLinesVisibility="Horizontal"
@@ -24,6 +27,7 @@
                       RowHeight="32" SelectionMode="Single" SelectionChanged="Entries_SelectionChanged">
                 <DataGrid.Columns>
                     <DataGridTextColumn Header="Entrada" Binding="{Binding Name}" Width="2*" ElementStyle="{StaticResource HandlerCellText}" />
+                    <DataGridTextColumn Header="Menú" Binding="{Binding MenuType}" Width="75" ElementStyle="{StaticResource HandlerCellText}" />
                     <DataGridTextColumn Header="Se aplica a" Binding="{Binding Scope}" Width="2*" ElementStyle="{StaticResource HandlerCellText}" />
                     <DataGridTextColumn Header="Para" Binding="{Binding Owner}" Width="110" ElementStyle="{StaticResource HandlerCellText}" />
                     <DataGridTextColumn Header="Quitada" Binding="{Binding RemovedAt, StringFormat='{}{0:dd/MM/yyyy HH:mm}'}" Width="120" ElementStyle="{StaticResource HandlerCellText}" />

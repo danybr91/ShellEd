@@ -20,6 +20,7 @@ namespace ShellEd.Probe
             ["flotantes"] = CascadeChecks.Run,
             ["copiar"] = CopyChecks.Run,
             ["ambito"] = ScopeChecks.Run,
+            ["recuperar"] = RecoverChecks.Run,
             ["tema"] = ThemeChecks.Run,
             ["catalogo"] = CatalogChecks.Run,
             ["certificado"] = ModernPackageChecks.RunCertificate,

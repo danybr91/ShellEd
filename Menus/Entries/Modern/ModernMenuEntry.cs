@@ -31,7 +31,7 @@ namespace ShellEd
         public string ItemType { get; }
 
         /// <summary>Extensiones de archivo en las que sale este mismo comando. Ninguna, si sale en todos los archivos.</summary>
-        internal IReadOnlyList<string> Extensions { get; private set; } = Array.Empty<string>();
+        internal IReadOnlyList<string> Extensions { get; set; } = Array.Empty<string>();
 
         /// <summary>Un comando puede estar declarado para varios tipos: cada uno es una entrada.</summary>
         internal static void AssignExtensions(IEnumerable<ModernMenuEntry> entries)

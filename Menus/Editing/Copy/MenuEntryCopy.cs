@@ -134,7 +134,7 @@ namespace ShellEd
 
             if (!destination.IsModern && destination.Mode == MenuEditorMode.Background)
             {
-                AddCommandNote(commands.Where(entry => UsesMark(entry.Parameters, '1') || UsesMark(entry.Parameters, 'l')),
+                AddCommandNote(commands.Where(UsesItem),
                     "usa %1 o %l, que no valen en el fondo de una carpeta ni en el Escritorio. Cámbialo por %v antes de guardar.");
             }
         }
@@ -146,6 +146,9 @@ namespace ShellEd
 
         private static bool HasOtherValues(MenuEntry entry) =>
             entry.RegistryMetadata?.Locations.Any(location => location.Snapshot?.Values.Keys.Any(name => !KnownValues.Contains(name)) == true) == true;
+
+        /// <summary>Indica si necesita un archivo o una carpeta elegidos.</summary>
+        internal static bool UsesItem(MenuEntry entry) => UsesMark(entry.Parameters, '1') || UsesMark(entry.Parameters, 'l');
 
         private static bool UsesMark(string parameters, char mark)
         {

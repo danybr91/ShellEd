@@ -68,6 +68,9 @@ namespace ShellEd
             return entries.OrderByDescending(entry => entry.RemovedAt).ToList();
         }
 
+        /// <summary>Borra la copia de una entrada que ya está guardada en otro menú.</summary>
+        public static void Forget(string id) => Registry.CurrentUser.DeleteSubKeyTree(StorePath + "\\" + id, false);
+
         /// <summary>Anota el sitio nuevo de un menú en las copias de lo que se quitó de él, para que se pueda recuperar.</summary>
         public static void MoveMenu(string oldPath, string newPath)
         {

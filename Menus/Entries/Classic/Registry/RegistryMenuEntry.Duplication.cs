@@ -10,6 +10,9 @@ namespace ShellEd
         /// <summary>Entrada del Registro de la que procede una copia aún sin guardar.</summary>
         internal MenuEntryRegistryLocation CopiedFrom { get; private set; }
 
+        /// <summary>Se ha leído de «Entradas quitadas»: lo que haya ahora en su sitio del menú es otra entrada.</summary>
+        private bool isStoredCopy;
+
         /// <summary>Crea una copia sin guardar de la entrada y de todo su contenido.</summary>
         internal RegistryMenuEntry Duplicate()
         {
@@ -36,7 +39,7 @@ namespace ShellEd
 
         private MenuEntryRegistryLocation ReadCopySource(MenuEntryRegistryLocation location)
         {
-            using RegistryKey key = Registry.ClassesRoot.OpenSubKey(location.ScopePath + "\\" + location.KeyName);
+            using RegistryKey key = isStoredCopy ? null : Registry.ClassesRoot.OpenSubKey(location.ScopePath + "\\" + location.KeyName);
             MenuEntryRegistryLocation source = key == null
                 ? location.Clone()
                 : CreateLocation(location.ScopePath, location.KeyName, location.IsExtended, key);

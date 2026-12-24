@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Linq;
 using System.Windows;
@@ -118,8 +119,8 @@ namespace ShellEd
         {
             try
             {
-                var dialog = new RemovedEntriesDialog(SupportsModernMenu ? modernMenu : null) { Owner = this };
-                if (dialog.ShowDialog() == true && !RecoverEntry(dialog.SelectedEntry))
+                var dialog = new RemovedEntriesDialog(SupportsModernMenu ? modernMenu : null, DescribeCurrentMenu(), removed => PrepareRecovery(removed).Error) { Owner = this };
+                if (dialog.ShowDialog() == true && !(dialog.UsesCurrentMenu ? RecoverHere(dialog.SelectedEntry) : RecoverEntry(dialog.SelectedEntry)))
                 {
                     MessageDialog.Show(this, StatusText, "Entradas quitadas", MessageBoxButton.OK, MessageBoxImage.Information);
                 }
@@ -155,6 +156,82 @@ namespace ShellEd
             }
         }
 
+        /// <summary>Entradas recuperadas en un menú que no era el suyo, sin guardar, con lo que falta para que su copia sobre.</summary>
+        private readonly Dictionary<MenuEntry, (RemovedMenuEntry Removed, bool IsComplete)> recoveredHere = new();
+
+        private string DescribeCurrentMenu()
+        {
+            CopyDestination current = CurrentDestination;
+            return (current.IsModern ? "Moderno · " : "Clásico · ") + MenuScopeDescription.Describe(current.ClassicScope)
+                + (OpenMenu == null ? null : " · Dentro de «" + OpenMenu.Name + "»");
+        }
+
+        /// <summary>Prepara una entrada quitada para el menú que está abierto, o explica por qué no la admite.</summary>
+        private (MenuEntryCopy Copy, string Error) PrepareRecovery(RemovedMenuEntry removed)
+        {
+            try
+            {
+                CopyDestination destination = CurrentDestination with { Menu = OpenMenu };
+                MenuEntry source = removed.IsModern ? ReadRemovedModern(removed) : RegistryMenuEntry.ReadCopy(removed);
+                if (source.IsMenu && OpenMenu != null) return (null, "es un menú, y un menú no puede estar dentro de otro. Sal de «" + OpenMenu.Name + "» para recuperarlo aquí.");
+                if (!destination.IsModern && destination.Mode == MenuEditorMode.Background && !source.IsMenu && MenuEntryCopy.UsesItem(source))
+                {
+                    return (null, "usa %1 o %l, que indican el archivo elegido, y en el fondo de una carpeta o en el Escritorio no hay ninguno.");
+                }
+                MenuEntryCopy copy = MenuEntryCopy.Create(source, destination);
+                return (copy, copy.Error ?? GetCopyBlock(destination));
+            }
+            catch (Exception error)
+            {
+                return (null, error.Message);
+            }
+        }
+
+        /// <summary>Añade una entrada quitada al menú que está abierto, sin guardar y sin salir de él.</summary>
+        private bool RecoverHere(RemovedMenuEntry removed)
+        {
+            var (copy, error) = PrepareRecovery(removed);
+            if (error != null)
+            {
+                StatusText = "No se puede recuperar «" + removed.Name + "» en este menú: " + error;
+                return false;
+            }
+
+            MenuEntry entry = copy.Entry;
+            // Si algo no cabe en este menú, la copia es lo único que lo conserva.
+            bool isComplete = removed.IsModern == IsModernMenu && !removed.IsDisabled && (!removed.IsMachine || saveGlobally) && copy.Excluded.Count + copy.Notes.Count == 0;
+            recoveredHere[entry] = (removed, isComplete);
+            InsertNewEntry(entry, Describe(entry) + " recuperado en este menú", () => InsertIntoLevel(entry));
+            LoadModernIcons(entry);
+            StatusText = "«" + entry.Name + "» se ha recuperado en este menú, sin guardar. Guarda el menú para aplicar el cambio."
+                + (isComplete ? null : " Su copia seguirá en «Entradas quitadas».") + string.Concat(copy.Excluded.Concat(copy.Notes).Select(note => "\n• " + note));
+            return true;
+        }
+
+        /// <summary>Lo que ya está guardado en otro menú deja de estar en «Entradas quitadas».</summary>
+        private void ForgetRecoveredCopies()
+        {
+            foreach (var (entry, (removed, isComplete)) in recoveredHere.Where(item => IsSaved(item.Key)).ToList())
+            {
+                recoveredHere.Remove(entry);
+                if (!isComplete) continue;
+                if (removed.IsModern) modernMenu.DeleteRemoved(removed.Id);
+                else RemovedEntryStore.Forget(removed.Id);
+            }
+        }
+
+        private OwnModernMenuEntry ReadRemovedModern(RemovedMenuEntry removed)
+        {
+            ModernMenuNode node = modernMenu.ReadRemoved(removed.Id);
+            OwnModernMenuEntry entry = OwnModernMenuEntry.FromNode(node);
+            entry.SetDefaultPlacement();
+            if (node.InMainMenu is { } isMain && ModernMenuPreferences.IsSupported)
+            {
+                ((IModernPlacement)entry).Placement = isMain ? ModernPlacement.MainMenu : ModernPlacement.Extensions;
+            }
+            return entry;
+        }
+
         private bool RecoverModernEntry(RemovedMenuEntry removed, OwnModernMenuEntry entry)
         {
             ModernMenuNode node = modernMenu.ReadRemoved(removed.Id);
@@ -167,13 +244,8 @@ namespace ShellEd
 
             if (entry == null)
             {
-                entry = OwnModernMenuEntry.FromNode(node);
+                entry = ReadRemovedModern(removed);
                 entry.RemovedCopy = removed.Id;
-                entry.SetDefaultPlacement();
-                if (node.InMainMenu is { } isMain && ModernMenuPreferences.IsSupported)
-                {
-                    ((IModernPlacement)entry).Placement = isMain ? ModernPlacement.MainMenu : ModernPlacement.Extensions;
-                }
             }
             // Si su menú ya no existe, vuelve al primer nivel de los mismos sitios.
             entry.Scope.Places = menu == null ? node.Places?.ToList() : null;

@@ -21,6 +21,13 @@ namespace ShellEd
             return path;
         }
 
+        /// <summary>Añade el menú que contiene la entrada, si no es del primer nivel.</summary>
+        public static string DescribeWithMenu(string path)
+        {
+            string menu = RegistryMenuEntry.GetParentName(path);
+            return Describe(path) + (menu == null ? null : $" · Dentro de «{menu}»");
+        }
+
         private static bool Matches(string path, string prefix)
         {
             return path.StartsWith(prefix, StringComparison.OrdinalIgnoreCase);

@@ -223,6 +223,7 @@ namespace ShellEd
                     .DistinctBy(entry => entry.ClassId, StringComparer.OrdinalIgnoreCase)
                     .Select(entry => new ModernMenuEntry(entry.Package, GetModernName(entry), entry.ItemType, entry.ClassId, entry.Family)
                     {
+                        Extensions = entry.Extensions,
                         DisplayIcon = menuItems.TryGetValue(entry.ClassId, out var item) ? item.DisplayIcon : null
                     }).ToList();
             }
