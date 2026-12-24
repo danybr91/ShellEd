@@ -1633,6 +1633,14 @@ namespace ShellEd
                 otherSpecificEntries[previous] = entriesByMode.ToDictionary(item => item.Key,
                     item => item.Value.Where(entry => RegistryMenuEntry.HasScope(entry, previous)).ToList());
             }
+            else if (previous != null)
+            {
+                // Al volver se leerán otra vez y serán otras: si se recordaran estas, parecería que se han quitado.
+                foreach (MenuEntry entry in knownEntries.Where(item => RegistryMenuEntry.HasScope(item.Value ?? item.Key, previous)).Select(item => item.Key).ToList())
+                {
+                    knownEntries.Remove(entry);
+                }
+            }
 
             specificScope = scope;
             Dictionary<MenuEditorMode, List<MenuEntry>> known = null;

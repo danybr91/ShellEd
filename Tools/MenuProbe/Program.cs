@@ -19,6 +19,7 @@ namespace ShellEd.Probe
             ["pendientes-moderno"] = PendingChecks.RunModern,
             ["flotantes"] = CascadeChecks.Run,
             ["copiar"] = CopyChecks.Run,
+            ["ambito"] = ScopeChecks.Run,
             ["tema"] = ThemeChecks.Run,
             ["catalogo"] = CatalogChecks.Run,
             ["certificado"] = ModernPackageChecks.RunCertificate,
