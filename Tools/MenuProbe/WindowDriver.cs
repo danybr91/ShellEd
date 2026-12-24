@@ -137,7 +137,9 @@ namespace ShellEd.Probe
         {
             try
             {
-                return typeof(MainWindow).GetMethod(method, Members).Invoke(Window, arguments);
+                MethodInfo target = typeof(MainWindow).GetMethod(method, Members);
+                // Los parámetros opcionales que faltan llevan su valor por defecto.
+                return target.Invoke(Window, arguments.Concat(target.GetParameters().Skip(arguments.Length).Select(parameter => parameter.DefaultValue)).ToArray());
             }
             catch (TargetInvocationException error)
             {

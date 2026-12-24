@@ -41,7 +41,8 @@ namespace ShellEd
 
         /// <summary>Mueve un comando a un submenú de este menú, o al primer nivel con null.</summary>
         /// <param name="next">Entrada junto a la que se coloca, o null para ponerla al final.</param>
-        private bool MoveEntryTo(MenuEntry entry, MenuEntry menu, MenuEntry next = null, bool isBelow = true)
+        /// <param name="placement">Dónde sale en el primer nivel del menú moderno, o Unknown para el sitio de una entrada nueva.</param>
+        private bool MoveEntryTo(MenuEntry entry, MenuEntry menu, MenuEntry next = null, bool isBelow = true, ModernPlacement placement = ModernPlacement.Unknown)
         {
             MenuEntry current = GetMenu(entry);
             if (entry?.CanEdit != true || ReferenceEquals(current, menu)) return false;
@@ -67,6 +68,7 @@ namespace ShellEd
                     {
                         modern.Scope.Places = ((OwnModernMenuEntry)current).Scope.Places?.ToList();
                         modern.Scope.Extensions = ((OwnModernMenuEntry)current).Scope.Extensions?.ToList();
+                        if (placement != ModernPlacement.Unknown) ((IModernPlacement)modern).Placement = placement;
                     }
                 }
             }

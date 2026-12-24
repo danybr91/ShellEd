@@ -329,44 +329,6 @@ namespace ShellEd
             OpenSelectedPreviewEntry();
         }
 
-        private void PreviewMenuControl_MoveRequested(object sender, MenuEntryMoveRequestedEventArgs e)
-        {
-            if (!CanDropEntry(e.Source, e.Target))
-            {
-                return;
-            }
-
-            MenuEntry menu = GetMenu(e.Target);
-            if (e.Source.CanEdit && e.Target.CanEdit && !ReferenceEquals(GetMenu(e.Source), menu))
-            {
-                MoveEntryTo(e.Source, menu, e.Target, e.IsBelow);
-                return;
-            }
-
-            ObservableCollection<MenuEntry> sourceCollection = GetEditableEntries(e.Source);
-            ObservableCollection<MenuEntry> targetCollection = GetEditableEntries(e.Target);
-            if (!ReferenceEquals(sourceCollection, targetCollection))
-            {
-                return;
-            }
-
-            IList<MenuEntry> visibleEntries = sourceCollection.Where(IsEntryShownForOrdering).ToList();
-            int sourceIndex = visibleEntries.IndexOf(e.Source);
-            int targetIndex = visibleEntries.IndexOf(e.Target);
-            if (sourceIndex >= 0 && targetIndex >= 0 && sourceIndex != targetIndex)
-            {
-                int destinationIndex = e.IsBelow ? targetIndex + 1 : targetIndex;
-                if (sourceIndex < destinationIndex)
-                {
-                    destinationIndex--;
-                }
-                if (ReorderEntry(sourceCollection, e.Source, destinationIndex, visibleEntries))
-                {
-                    SelectedEntry = e.Source;
-                }
-            }
-        }
-
         private void AddEntryButton_Click(object sender, RoutedEventArgs e)
         {
             AddEntryButton.ContextMenu.PlacementTarget = AddEntryButton;

@@ -48,6 +48,7 @@ namespace ShellEd
         /// <summary>«Extensiones de aplicaciones» cuando está elegido con el teclado: no es una entrada que se pueda editar.</summary>
         private MenuEntry focusedGroup;
         private bool isUpdatePending;
+        private MenuEntryDrop dropped;
 
         public MenuCascadeControl()
         {
@@ -62,14 +63,25 @@ namespace ShellEd
                 levels[level].EntryChosen += (sender, entry) => Choose(level, entry);
                 levels[level].KeyRequested += (sender, e) => e.Handled = HandleKey(level, e.Key);
                 levels[level].EntryActivated += (sender, e) => EntryActivated?.Invoke(this, e);
-                levels[level].MoveRequested += (sender, e) => MoveRequested?.Invoke(this, e);
+                levels[level].CanDrag = entry => CanDrag?.Invoke(entry) == true;
+                levels[level].CanDrop = drop => CanDrop?.Invoke(drop) == true;
+                levels[level].DropChanged += (sender, drop) => DropChanged?.Invoke(this, drop);
+                levels[level].Dropped += (sender, drop) => dropped = drop;
+                levels[level].DragEnded += (sender, e) => EndDrag();
                 levels[level].ItemsChanged += (sender, e) => ScheduleUpdate();
             }
             Unloaded += (sender, e) => hoverTimer.Stop();
         }
 
         public event EventHandler EntryActivated;
-        public event EventHandler<MenuEntryMoveRequestedEventArgs> MoveRequested;
+
+        /// <summary>Se ha soltado una entrada. Llega cuando ya ha terminado de arrastrarse.</summary>
+        public event EventHandler<MenuEntryDrop> MoveRequested;
+
+        /// <summary>Lo que pasaría al soltar ahora, o null si no se puede.</summary>
+        internal event EventHandler<MenuEntryDrop> DropChanged;
+        internal Func<MenuEntry, bool> CanDrag { get; set; }
+        internal Func<MenuEntryDrop, bool> CanDrop { get; set; }
 
         /// <summary>Se ha elegido una entrada, en el menú o en un submenú, o ninguna si es null.</summary>
         public event EventHandler<MenuEntry> SelectionRequested;
@@ -183,6 +195,14 @@ namespace ShellEd
             return null;
         }
 
+        private void EndDrag()
+        {
+            foreach (MenuPreviewControl level in levels) level.ShowDrop(null);
+            MenuEntryDrop drop = dropped;
+            dropped = null;
+            if (drop != null) MoveRequested?.Invoke(this, drop);
+        }
+
         private void ShowFlyout(int level, MenuEntry menu, bool hasChanged)
         {
             MenuPreviewControl flyout = levels[level];
@@ -190,13 +210,13 @@ namespace ShellEd
             {
                 flyout.Visibility = Visibility.Collapsed;
                 flyout.ItemsSource = null;
-                flyout.Tag = null;
+                flyout.Menu = null;
                 return;
             }
 
-            if (!ReferenceEquals(flyout.Tag, menu))
+            if (!ReferenceEquals(flyout.Menu, menu))
             {
-                flyout.Tag = menu;
+                flyout.Menu = menu;
                 flyout.ItemsSource = new ListCollectionView(menu.Children)
                 {
                     Filter = item => ShowExtended || !((MenuEntry)item).IsExtended
@@ -219,7 +239,7 @@ namespace ShellEd
             flyout.Measure(new Size(Area.ActualWidth, Area.ActualHeight));
             double height = flyout.DesiredSize.Height - flyout.Margin.Top;
             double top = flyout.Margin.Top;
-            if (levels[level - 1].GetBounds((MenuEntry)flyout.Tag, Area) is Rect anchor)
+            if (levels[level - 1].GetBounds(flyout.Menu, Area) is Rect anchor)
             {
                 top = anchor.Bottom + height <= Area.ActualHeight ? anchor.Bottom
                     : anchor.Top - height >= 0 ? anchor.Top - height : Area.ActualHeight - height;

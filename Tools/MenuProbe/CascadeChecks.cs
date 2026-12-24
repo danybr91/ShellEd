@@ -83,6 +83,7 @@ namespace ShellEd.Probe
             Check("En un menú vacío, Intro lo abre para añadir", HandleKeyOn(cascade, empty, Key.Enter) && activated);
             window.Close();
 
+            RunDrag();
             RunModern();
         }
 
@@ -123,6 +124,58 @@ namespace ShellEd.Probe
             Check("El grupo se alcanza con el teclado, pero no se edita", group.IsInteractive && !group.IsSelectable && !group.CanEdit);
             window.Close();
             driver.ClearHistory();
+        }
+
+        /// <summary>Al arrastrar, el centro de un submenú es «dentro» y los bordes son «encima» y «debajo».</summary>
+        private static void RunDrag()
+        {
+            var entries = new ObservableCollection<MenuEntry> { Command("A"), Menu("M", "uno", "dos"), Command("B"), Menu("Vacío") };
+            var (a, menu, b, empty) = (entries[0], entries[1], entries[2], entries[3]);
+            string shown = null;
+            var cascade = new MenuCascadeControl { ItemsSource = entries, CanDrag = entry => true,
+                CanDrop = drop => drop.Position != DropPosition.Inside || (drop.Target?.IsMenu ?? drop.Menu != null) };
+            cascade.DropChanged += (sender, drop) => shown = drop == null ? null : drop.Position + " " + (drop.Target ?? drop.Menu).Name;
+            var window = Show(cascade, 392, 400);
+            var root = (MenuPreviewControl)cascade.FindName("RootMenu");
+            var flyout = (MenuPreviewControl)cascade.FindName("FirstFlyout");
+            var list = (ListBox)root.FindName("MenuList");
+            Point At(MenuEntry entry, double offset)
+            {
+                Rect bounds = root.GetBounds(entry, root).Value;
+                return root.TranslatePoint(new Point(bounds.Left + 10, bounds.Top + bounds.Height * offset), list);
+            }
+
+            root.DragOver(a, At(menu, 0.5));
+            Check("En el centro de un submenú se suelta dentro, y se marca la fila", shown == "Inside M" && menu.DropPosition == DropPosition.Inside);
+            root.DragOver(a, At(menu, 0.1));
+            Check("En su borde de arriba, encima", shown == "Above M" && menu.DropPosition == DropPosition.Above);
+            root.DragOver(a, At(menu, 0.9));
+            Check("Y en el de abajo, debajo", shown == "Below M" && menu.DropPosition == DropPosition.Below);
+            root.DragOver(a, At(b, 0.4));
+            Check("En un comando solo encima o debajo, y la marca anterior se quita", shown == "Above B" && menu.DropPosition == null && b.DropPosition == DropPosition.Above);
+            Check("Sobre sí misma no se suelta", root.DragOver(a, At(a, 0.5)) == null && shown == null && b.DropPosition == null);
+
+            root.DragOver(b, At(menu, 0.5));
+            cascade.ApplyHover();
+            Pump();
+            Check("Al detenerse sobre un submenú, se abre", Open(cascade) == "M" && flyout.Menu == menu);
+            root.DragOver(b, At(empty, 0.5));
+            cascade.ApplyHover();
+            Pump();
+            var area = (FrameworkElement)flyout.FindName("DropArea");
+            Check("Un submenú vacío admite soltar en cualquier punto, y se marca entero", flyout.DragOver(b, new Point(20, 8)) is { Target: null } drop && drop.Menu == empty
+                && area.Visibility == Visibility.Visible);
+
+            MenuEntryDrop moved = null;
+            cascade.MoveRequested += (sender, e) => moved = e;
+            typeof(MenuCascadeControl).GetField("dropped", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)
+                .SetValue(cascade, new MenuEntryDrop(b, null, empty, DropPosition.Inside));
+            Call(cascade, "EndDrag");
+            Check("Al terminar se pide el cambio una vez y no queda ninguna marca", moved?.Source == b && shown == null && area.Visibility == Visibility.Collapsed);
+            moved = null;
+            Call(cascade, "EndDrag");
+            Check("Si se cancela, no se pide nada", moved == null);
+            window.Close();
         }
 
         private static Window Show(MenuCascadeControl cascade, double width, double height)

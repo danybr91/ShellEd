@@ -27,6 +27,9 @@ namespace ShellEd
             confirmOverwrite = message => MessageDialog.Show(this, message, "Guardar menú", MessageBoxButton.YesNo,
                 MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes;
             InitializeComponent();
+            PreviewMenuControl.CanDrag = CanDrag;
+            PreviewMenuControl.CanDrop = drop => PlanDrop(drop) != null;
+            PreviewMenuControl.DropChanged += PreviewMenuControl_DropChanged;
             SelectHistory();
             showPreviewIcons = AppSettingsStore.LoadShowPreviewIcons();
             DataContext = this;

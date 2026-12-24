@@ -27,7 +27,7 @@ namespace ShellEd
 
         private Point dragStartPoint;
         private MenuEntry? dragCandidate;
-        private MenuEntry? dropIndicatorEntry;
+        private MenuEntryDrop? currentDrop;
         private MenuEntry? hoveredEntry;
         private bool isSelecting;
 
@@ -38,7 +38,22 @@ namespace ShellEd
             MouseLeave += (sender, e) => hoveredEntry = null;
         }
         public event EventHandler? EntryActivated;
-        public event EventHandler<MenuEntryMoveRequestedEventArgs>? MoveRequested;
+
+        /// <summary>Ha terminado de arrastrarse una entrada de este nivel, se haya soltado o no.</summary>
+        internal event EventHandler? DragEnded;
+
+        /// <summary>Lo que pasaría al soltar aquí ha cambiado; null si no se puede.</summary>
+        internal event EventHandler<MenuEntryDrop?>? DropChanged;
+
+        /// <summary>Se ha soltado una entrada en este nivel.</summary>
+        internal event EventHandler<MenuEntryDrop>? Dropped;
+
+        /// <summary>Indica si se puede arrastrar una entrada, y dónde se puede soltar.</summary>
+        internal Func<MenuEntry, bool>? CanDrag { get; set; }
+        internal Func<MenuEntryDrop, bool>? CanDrop { get; set; }
+
+        /// <summary>Menú cuyo contenido se muestra, o null si es el primer nivel.</summary>
+        internal MenuEntry? Menu { get; set; }
         internal event EventHandler? ItemsChanged;
 
         /// <summary>El ratón ha pasado a otra entrada.</summary>
@@ -137,11 +152,10 @@ namespace ShellEd
 
         private void MenuList_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
         {
-            ClearDropIndicator();
             dragStartPoint = e.GetPosition(MenuList);
             ListBoxItem? item = ItemsControl.ContainerFromElement(MenuList, e.OriginalSource as DependencyObject) as ListBoxItem;
             dragCandidate = item?.DataContext as MenuEntry;
-            if (!CanMove(dragCandidate))
+            if (dragCandidate != null && CanDrag?.Invoke(dragCandidate) != true)
             {
                 dragCandidate = null;
             }
@@ -163,82 +177,84 @@ namespace ShellEd
             }
 
             var data = new DataObject(typeof(MenuEntry), candidate);
-            DragDrop.DoDragDrop(MenuList, data, DragDropEffects.Move);
             dragCandidate = null;
+            DragDrop.DoDragDrop(MenuList, data, DragDropEffects.Move);
+            DragEnded?.Invoke(this, EventArgs.Empty);
         }
 
         private void MenuList_DragOver(object sender, DragEventArgs e)
         {
-            MenuEntry? source = e.Data.GetData(typeof(MenuEntry)) as MenuEntry;
-            ListBoxItem? item = ItemsControl.ContainerFromElement(MenuList, e.OriginalSource as DependencyObject) as ListBoxItem;
-            MenuEntry? target = item?.DataContext as MenuEntry;
-            if (item != null && source != null && target != null
-                && CanMove(source) && CanMove(target) && !ReferenceEquals(source, target))
-            {
-                bool below = e.GetPosition(item).Y >= item.ActualHeight / 2;
-                SetDropIndicator(target, below);
-                e.Effects = DragDropEffects.Move;
-            }
-            else
-            {
-                ClearDropIndicator();
-                e.Effects = DragDropEffects.None;
-            }
-
+            MenuEntryDrop? drop = e.Data.GetData(typeof(MenuEntry)) is MenuEntry source ? DragOver(source, e.GetPosition(MenuList)) : null;
+            e.Effects = drop == null ? DragDropEffects.None : DragDropEffects.Move;
             e.Handled = true;
+        }
+
+        private void MenuList_DragLeave(object sender, DragEventArgs e)
+        {
+            // También llega al pasar de una fila a otra.
+            if (!new Rect(MenuList.RenderSize).Contains(e.GetPosition(MenuList))) ShowDrop(null);
         }
 
         private void MenuList_Drop(object sender, DragEventArgs e)
         {
-            MenuEntry? source = e.Data.GetData(typeof(MenuEntry)) as MenuEntry;
-            ListBoxItem? item = ItemsControl.ContainerFromElement(MenuList, e.OriginalSource as DependencyObject) as ListBoxItem;
-            MenuEntry? target = item?.DataContext as MenuEntry;
-            if (item == null || source == null || target == null || !CanMove(source) || !CanMove(target)
-                || ReferenceEquals(source, target))
-            {
-                ClearDropIndicator();
-                return;
-            }
-
-            bool below = e.GetPosition(item).Y >= item.ActualHeight / 2;
-            MoveRequested?.Invoke(this, new MenuEntryMoveRequestedEventArgs(source, target, below));
-            ClearDropIndicator();
+            MenuEntryDrop? drop = e.Data.GetData(typeof(MenuEntry)) is MenuEntry source ? DragOver(source, e.GetPosition(MenuList)) : null;
+            ShowDrop(null);
+            if (drop != null) Dropped?.Invoke(this, drop);
             e.Handled = true;
         }
 
-        private void MenuList_Unloaded(object sender, RoutedEventArgs e)
+        /// <summary>Marca dónde caería la entrada. Al detenerse sobre un submenú, se abre como al pasar el ratón.</summary>
+        internal MenuEntryDrop? DragOver(MenuEntry source, Point position)
         {
-            ClearDropIndicator();
+            ListBoxItem? row = GetRow(position);
+            if (row?.DataContext is MenuEntry entry && !ReferenceEquals(hoveredEntry, entry))
+            {
+                hoveredEntry = entry;
+                EntryHovered?.Invoke(this, entry);
+            }
+            MenuEntryDrop? drop = FindDrop(source, row, position);
+            ShowDrop(drop);
+            return drop;
         }
 
-        private void SetDropIndicator(MenuEntry entry, bool below)
+        /// <summary>
+        /// En el centro de una fila se suelta dentro, y cerca de los bordes, encima o debajo. Si en la fila no se puede, vale el
+        /// menú entero.
+        /// </summary>
+        private MenuEntryDrop? FindDrop(MenuEntry source, ListBoxItem? row, Point position)
         {
-            if (!ReferenceEquals(dropIndicatorEntry, entry) && dropIndicatorEntry != null)
+            if (CanDrop == null) return null;
+            if (row?.DataContext is MenuEntry target)
             {
-                dropIndicatorEntry.IsDropTarget = false;
+                if (ReferenceEquals(source, target)) return null;
+                double offset = MenuList.TranslatePoint(position, row).Y / row.ActualHeight;
+                DropPosition edge = offset < 0.5 ? DropPosition.Above : DropPosition.Below;
+                foreach (DropPosition place in offset is > 0.25 and < 0.75 ? new[] { DropPosition.Inside, edge } : new[] { edge, DropPosition.Inside })
+                {
+                    var drop = new MenuEntryDrop(source, target, Menu, place);
+                    if (CanDrop(drop)) return drop;
+                }
             }
 
-            dropIndicatorEntry = entry;
-            if (dropIndicatorEntry != null)
-            {
-                dropIndicatorEntry.DropIndicatorIsBelow = below;
-                dropIndicatorEntry.IsDropTarget = true;
-            }
+            var whole = new MenuEntryDrop(source, null, Menu, DropPosition.Inside);
+            return CanDrop(whole) ? whole : null;
         }
 
-        private void ClearDropIndicator()
+        /// <summary>Busca por posición, porque los comandos de Windows no responden al ratón.</summary>
+        private ListBoxItem? GetRow(Point position) => Enumerable.Range(0, MenuList.Items.Count)
+            .Select(index => MenuList.ItemContainerGenerator.ContainerFromIndex(index) as ListBoxItem)
+            .FirstOrDefault(row => row is { IsVisible: true, ActualHeight: > 0 } && MenuList.TranslatePoint(position, row).Y is double top && top >= 0 && top < row.ActualHeight);
+
+        internal void ShowDrop(MenuEntryDrop? drop)
         {
-            if (dropIndicatorEntry != null)
-            {
-                dropIndicatorEntry.IsDropTarget = false;
-                dropIndicatorEntry.DropIndicatorIsBelow = false;
-                dropIndicatorEntry = null;
-            }
+            if (Equals(currentDrop, drop)) return;
+            if (currentDrop?.Target is { } previous) previous.DropPosition = null;
+            currentDrop = drop;
+            if (drop?.Target is { } target) target.DropPosition = drop.Position;
+            DropArea.Visibility = drop != null && drop.Target == null ? Visibility.Visible : Visibility.Collapsed;
+            DropChanged?.Invoke(this, drop);
         }
 
-        private static bool CanMove(IMenuEntry? entry)
-        {
-            return entry?.CanReorder == true;
-        }
+        private void MenuList_Unloaded(object sender, RoutedEventArgs e) => ShowDrop(null);
     }
 }

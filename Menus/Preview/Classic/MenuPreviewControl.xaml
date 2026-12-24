@@ -30,7 +30,7 @@
                  AllowDrop="True"
                  PreviewMouseLeftButtonDown="MenuList_PreviewMouseLeftButtonDown"
                  PreviewMouseMove="MenuList_PreviewMouseMove"
-                 DragOver="MenuList_DragOver" Drop="MenuList_Drop"
+                 DragOver="MenuList_DragOver" DragLeave="MenuList_DragLeave" Drop="MenuList_Drop"
                  SelectionChanged="MenuList_SelectionChanged" MouseMove="MenuList_MouseMove"
                  MouseDoubleClick="MenuList_MouseDoubleClick" PreviewKeyDown="MenuList_PreviewKeyDown"
                  Unloaded="MenuList_Unloaded">
@@ -78,6 +78,7 @@
                         <Border x:Name="SeparatorLine" Height="1" Background="{DynamicResource FieldLine}" Margin="7,0" VerticalAlignment="Center" Visibility="Collapsed" />
                         <Border x:Name="DropLineTop" Height="2" Background="{DynamicResource AccentLine}" Margin="4,0" VerticalAlignment="Top" Visibility="Collapsed" />
                         <Border x:Name="DropLineBottom" Height="2" Background="{DynamicResource AccentLine}" Margin="4,0" VerticalAlignment="Bottom" Visibility="Collapsed" />
+                        <Border x:Name="DropFrame" BorderThickness="2" CornerRadius="3" Background="{DynamicResource Hover}" BorderBrush="{DynamicResource AccentLine}" Visibility="Collapsed" />
                         <ItemsControl x:Name="IconRow" ItemsSource="{Binding Buttons, FallbackValue={x:Null}}" Margin="2,0" Opacity="0.45" Visibility="Collapsed">
                             <ItemsControl.ItemsPanel>
                                 <ItemsPanelTemplate>
@@ -187,20 +188,15 @@
                             <Setter TargetName="SeparatorLine" Property="Visibility" Value="Visible" />
                             <Setter TargetName="MenuRow" Property="Visibility" Value="Collapsed" />
                         </DataTrigger>
-                        <MultiDataTrigger>
-                            <MultiDataTrigger.Conditions>
-                                <Condition Binding="{Binding IsDropTarget}" Value="True" />
-                                <Condition Binding="{Binding DropIndicatorIsBelow}" Value="False" />
-                            </MultiDataTrigger.Conditions>
+                        <DataTrigger Binding="{Binding DropPosition}" Value="Above">
                             <Setter TargetName="DropLineTop" Property="Visibility" Value="Visible" />
-                        </MultiDataTrigger>
-                        <MultiDataTrigger>
-                            <MultiDataTrigger.Conditions>
-                                <Condition Binding="{Binding IsDropTarget}" Value="True" />
-                                <Condition Binding="{Binding DropIndicatorIsBelow}" Value="True" />
-                            </MultiDataTrigger.Conditions>
+                        </DataTrigger>
+                        <DataTrigger Binding="{Binding DropPosition}" Value="Below">
                             <Setter TargetName="DropLineBottom" Property="Visibility" Value="Visible" />
-                        </MultiDataTrigger>
+                        </DataTrigger>
+                        <DataTrigger Binding="{Binding DropPosition}" Value="Inside">
+                            <Setter TargetName="DropFrame" Property="Visibility" Value="Visible" />
+                        </DataTrigger>
                         <DataTrigger Binding="{Binding IsSubmenuOpen}" Value="True">
                             <Setter TargetName="MenuRow" Property="Opacity" Value="1" />
                             <Setter TargetName="RowContainer" Property="Background" Value="{DynamicResource Pressed}" />
@@ -221,6 +217,7 @@
                 </DataTemplate>
             </ListBox.ItemTemplate>
         </ListBox>
+            <Border x:Name="DropArea" BorderThickness="2" CornerRadius="4" BorderBrush="{DynamicResource AccentLine}" IsHitTestVisible="False" Visibility="Collapsed" />
             <TextBlock Text="{Binding EmptyText, RelativeSource={RelativeSource AncestorType={x:Type local:MenuPreviewControl}}}" TextWrapping="Wrap" Foreground="{DynamicResource Muted}" Margin="12,8" IsHitTestVisible="False">
                 <TextBlock.Style>
                     <Style TargetType="TextBlock">

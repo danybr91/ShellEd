@@ -1514,12 +1514,14 @@ namespace ShellEd
             return entry != null;
         }
 
-        private bool IsEntryShownForOrdering(MenuEntry entry)
+        private bool IsEntryShownForOrdering(MenuEntry entry) => IsShownWith(entry, SelectedEntry);
+
+        private bool IsShownWith(MenuEntry entry, MenuEntry other)
         {
             return entry != null && (IsInSubmenu ? CurrentEntries : ShownEntries).Contains(entry)
                 && (showExtendedEntries || !entry.IsExtended)
                 // En el menú moderno solo se ordenan las del mismo grupo.
-                && (!ShowsModernRoot || SelectedEntry == null || ModernPreviewComposer.IsInExtensions(entry) == ModernPreviewComposer.IsInExtensions(SelectedEntry));
+                && (!ShowsModernRoot || other == null || ModernPreviewComposer.IsInExtensions(entry) == ModernPreviewComposer.IsInExtensions(other));
         }
 
         private static List<MenuEntry> CaptureCollectionOrder(ObservableCollection<MenuEntry> collection)

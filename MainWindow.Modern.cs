@@ -102,8 +102,11 @@ namespace ShellEd
         /// <summary>Cambia en la simulación dónde sale la entrada elegida.</summary>
         private void SetPlacement(ModernPlacement placement)
         {
-            IModernPlacement item = SelectedPlacement;
-            if (!CanChangePlacement || item.Placement == placement) return;
+            if (CanChangePlacement && SelectedPlacement.Placement != placement) ChangePlacement(SelectedPlacement, placement);
+        }
+
+        private void ChangePlacement(IModernPlacement item, ModernPlacement placement)
+        {
             ModernPlacement previous = item.Placement;
             void Apply(ModernPlacement value)
             {
@@ -118,10 +121,13 @@ namespace ShellEd
             }
 
             Apply(placement);
-            undoRedoService.Record(Describe((MenuEntry)item) + (placement == ModernPlacement.MainMenu ? " movido al menú principal" : " movido a Extensiones"),
+            undoRedoService.Record(DescribePlacement(item, placement),
                 () => Apply(previous), () => Apply(placement), owner: item);
             StatusText = "Cambios en la simulación. Guarda para aplicar el cambio.";
         }
+
+        private string DescribePlacement(IModernPlacement item, ModernPlacement placement) =>
+            Describe((MenuEntry)item) + (placement == ModernPlacement.MainMenu ? " movido al menú principal" : " movido a Extensiones");
 
         private void NotifyPlacement()
         {

@@ -244,6 +244,7 @@ namespace ShellEd.Probe
             driver.Call("MoveEntryTo", menu.Children.Single(entry => entry.Name == "Tercera"), null, null, true);
             Check("Y se vuelven a mover los dos a la vez", driver.Save() && Load("Menu").Children.Count == 3 && Loaded().Split(',').Contains("Tercera") && Load("Menu").Children.Any(entry => entry.Name == "uno")
                 && !Loaded().Split(',').Contains("uno"));
+            RunClassicDrops(driver, menu);
             Check("Un menú no se mete en otro", !(bool)driver.Call("MoveEntryTo", menu, menu, null, true) && !window.CanUndo);
             driver.ClearHistory();
 
@@ -392,6 +393,7 @@ namespace ShellEd.Probe
 
             RunFilledMenu(driver, context);
             RunNotices(driver, context);
+            RunModernDrops(driver, context);
             RunSlots(driver, context);
             driver.ClearHistory();
         }
@@ -448,6 +450,98 @@ namespace ShellEd.Probe
             driver.Remove("Aviso B");
             driver.Save();
             Check("Quitarla también", driver.Notices.Count == 3 && driver.Notices[2] != driver.Notices[1]);
+        }
+
+        private static bool Drop(WindowDriver driver, MenuEntry source, MenuEntry target, DropPosition position, MenuEntry menu = null)
+        {
+            bool dropped = (bool)driver.Call("DropEntry", new MenuEntryDrop(source, target, menu, position));
+            driver.Show();
+            return dropped;
+        }
+
+        private static void RunClassicDrops(WindowDriver driver, MenuEntry menu)
+        {
+            var window = driver.Window;
+            string before = SubmenuChecks.Dump(Files.TrimEnd('\\')), names = driver.Names();
+            string Inside() => string.Join(",", menu.Children.Select(entry => entry.Name));
+            string inside = Inside();
+            MenuEntry Root(string name) => driver.Entries.Single(entry => entry.Name == name);
+
+            Check("Arrastrar a un submenú lo mete al final", Drop(driver, Root("Tercera"), menu, DropPosition.Inside) && Inside() == inside + ",Tercera" && window.PendingCount == 1
+                && driver.History.Texts.Count == 1 && SubmenuChecks.Dump(Files.TrimEnd('\\')) == before);
+            driver.Undo();
+            driver.Close();
+            Check("Deshacer lo saca en un paso", Inside() == inside && driver.Names() == names && window.PendingCount == 0);
+            MenuEntry first = menu.Children[0];
+            Check("Entre dos elementos del submenú, lo mete ahí", Drop(driver, Root("Tercera"), first, DropPosition.Below, menu) && menu.Children[1].Name == "Tercera");
+            driver.Undo();
+            driver.Close();
+            Check("Un elemento del submenú se saca junto a otro del menú", Drop(driver, first, Root("Tercera"), DropPosition.Above) && window.OpenMenu == null
+                && driver.Entries.IndexOf(window.SelectedEntry) == driver.Entries.IndexOf(Root("Tercera")) - 1 && menu.Children.Count == 2);
+            driver.Undo();
+            driver.Close();
+            Check("O soltándolo en el menú, al final", Drop(driver, first, null, DropPosition.Inside) && driver.Entries[^1].Name == first.Name && window.PendingCount == 1);
+            driver.Undo();
+            driver.Close();
+            driver.Call("AddMenu_Click", null, null);
+            MenuEntry other = window.SelectedEntry;
+            Check("Un menú no entra en otro, ni entre sus elementos", !Drop(driver, other, menu, DropPosition.Inside) && !Drop(driver, other, first, DropPosition.Above, menu)
+                && !Drop(driver, other, null, DropPosition.Inside, menu) && menu.Children.Count == 3);
+            Check("Pero sí se ordena", Drop(driver, other, driver.Entries[0], DropPosition.Above) && driver.Entries[0] == other);
+            driver.Undo(2);
+            var windows = new ModernSampleEntry("De Windows");
+            Check("Junto a algo de Windows no se suelta", !Drop(driver, Root("Tercera"), windows, DropPosition.Above));
+            driver.ClearHistory();
+        }
+
+        private static void RunModernDrops(WindowDriver driver, ModernServiceChecks.Context context)
+        {
+            var window = driver.Window;
+            driver.Close();
+            string Titles() => context.Titles();
+            ModernPreviewChecks.SetPreference("ShowExtensions", 1);
+            ModernPreviewChecks.SetPreference(@"extensions\" + ModernPreviewChecks.Family, 1);
+            foreach (string name in new[] { "Uno", "Dos" })
+            {
+                driver.AddCommand(name);
+                driver.Call("SetPlacement", ModernPlacement.Extensions);
+            }
+            driver.Call("AddMenu_Click", null, null);
+            window.SelectedEntry.Name = "Grupo";
+            driver.Call("SetPlacement", ModernPlacement.MainMenu);
+            driver.Save();
+            var (uno, dos, grupo) = (driver.Find("Uno"), driver.Find("Dos"), driver.Find("Grupo"));
+            ModernPlacement Placement(MenuEntry entry) => ((IModernPlacement)entry).Placement;
+            var heading = new ModernPreviewComposer().Compose(Array.Empty<ModernMenuEntry>(), new[] { uno }, MenuEditorMode.File, false, null)
+                .Single(entry => entry.Name == ModernPreviewComposer.ExtensionsTitle);
+            string saved = Titles();
+
+            Check("Sacar de «Extensiones» cambia dónde sale", Drop(driver, uno, null, DropPosition.Inside) && Placement(uno) == ModernPlacement.MainMenu && window.PendingCount == 1
+                && driver.History.Texts[^1] == "«Uno» movido al menú principal" && Titles() == saved);
+            Check("Y meterla de nuevo, también", Drop(driver, uno, heading, DropPosition.Inside) && Placement(uno) == ModernPlacement.Extensions && window.PendingCount == 0);
+            Check("Donde ya está no se suelta", !Drop(driver, uno, null, DropPosition.Inside, heading));
+            driver.ClearHistory();
+            Check("Junto a una del menú principal cambia de sitio y de orden, en un paso", Drop(driver, dos, grupo, DropPosition.Below) && Placement(dos) == ModernPlacement.MainMenu
+                && driver.Entries.IndexOf(dos) == driver.Entries.IndexOf(grupo) + 1 && driver.History.Texts.Count == 1);
+            driver.Undo();
+            Check("Deshacerlo devuelve las dos cosas", Placement(dos) == ModernPlacement.Extensions && driver.Entries.IndexOf(dos) < driver.Entries.IndexOf(grupo) && window.PendingCount == 0);
+            Drop(driver, uno, grupo, DropPosition.Inside);
+            Check("Se mete en un submenú propio", driver.Save() && grupo.Children.Single().Name == "Uno" && !Titles().Contains("Uno"));
+            driver.Close();
+            Check("Y de él se saca directamente a «Extensiones»", Drop(driver, grupo.Children[0], heading, DropPosition.Inside) && Placement(window.SelectedEntry) == ModernPlacement.Extensions
+                && driver.Save() && Titles().Contains("Uno"));
+            grupo = driver.Find("Grupo");
+            Check("O al menú principal", Drop(driver, driver.Find("Uno"), grupo, DropPosition.Inside) && Drop(driver, grupo.Children[0], grupo, DropPosition.Above)
+                && Placement(window.SelectedEntry) == ModernPlacement.MainMenu && driver.Entries.IndexOf(window.SelectedEntry) == driver.Entries.IndexOf(grupo) - 1);
+            driver.Save();
+
+            var app = new ModernMenuEntry("Notepad", "Editar en el Bloc de notas", "*", "{1}", ModernPreviewChecks.Family);
+            driver.Set("modernPreviewExtensions", new List<ModernMenuEntry> { app });
+            driver.Window.PreviewMenuEntries.Refresh();
+            Check("La de otra aplicación entra en «Extensiones»", Drop(driver, app, heading, DropPosition.Inside) && Placement(app) == ModernPlacement.Extensions && window.PendingCount == 1
+                && ModernMenuPreferences.ReadPlacement(ModernPreviewChecks.Family) == ModernPlacement.MainMenu);
+            Check("Pero no en un submenú propio ni para ordenarse", !Drop(driver, app, grupo, DropPosition.Inside) && !Drop(driver, app, driver.Find("Dos"), DropPosition.Below));
+            Check("Se aplica al guardar", driver.Save() && ModernMenuPreferences.ReadPlacement(ModernPreviewChecks.Family) == ModernPlacement.Extensions);
         }
 
         private static void RunSlots(WindowDriver driver, ModernServiceChecks.Context context)

@@ -17,8 +17,7 @@ namespace ShellEd
         private ImageSource displayIcon;
         private string shortcutText;
         private bool isEnabled = true;
-        private bool isDropTarget;
-        private bool dropIndicatorIsBelow;
+        private DropPosition? dropPosition;
         private bool isIndented;
         private bool isPending;
         private bool isSubmenuOpen;
@@ -76,16 +75,11 @@ namespace ShellEd
             set { SetField(ref isEnabled, value); }
         }
 
-        public bool IsDropTarget
+        /// <summary>Dónde caería lo que se está arrastrando sobre esta entrada, o null.</summary>
+        public DropPosition? DropPosition
         {
-            get { return isDropTarget; }
-            set { SetField(ref isDropTarget, value); }
-        }
-
-        public bool DropIndicatorIsBelow
-        {
-            get { return dropIndicatorIsBelow; }
-            set { SetField(ref dropIndicatorIsBelow, value); }
+            get { return dropPosition; }
+            set { SetField(ref dropPosition, value); }
         }
 
         public MenuEntryKind Kind
