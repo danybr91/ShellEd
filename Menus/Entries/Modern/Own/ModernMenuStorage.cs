@@ -82,9 +82,9 @@ namespace ShellEd
                         File.Move(temporary, path, true);
                         return;
                     }
-                    catch (Exception error) when (attempt < 10 && error is IOException or UnauthorizedAccessException)
+                    catch (Exception error) when (attempt < 40 && error is IOException or UnauthorizedAccessException)
                     {
-                        // Otro programa, como un antivirus, puede tener abierto el archivo un instante.
+                        // Otro programa, como un antivirus, puede tener abierto el archivo un instante, varias veces seguidas.
                         Thread.Sleep(50);
                     }
                 }
