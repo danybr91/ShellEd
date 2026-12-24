@@ -13,7 +13,25 @@ namespace ShellEd
         private string GetCopyExtension(bool byExtension) =>
             byExtension && TryNormalizePreviewExtension(PreviewExtension, out string extension) ? extension : null;
 
+        public string CopyText => IsModernMenu ? "Copiar al clásico" : "Copiar al moderno";
+
         private void CopyEntry_Click(object sender, RoutedEventArgs e)
+        {
+            if (SelectedEntry?.CanEdit != true || (IsClassicMenu && (!EnsureModernSlot() || !EnsureModernCertificate()))) return;
+            CopyToOtherType(SelectedEntry);
+        }
+
+        /// <summary>Copia al mismo sitio del otro tipo de menú, dentro del submenú del mismo nombre si también lo tiene.</summary>
+        private bool CopyToOtherType(MenuEntry source)
+        {
+            CopyDestination destination = CurrentDestination with { IsModern = !IsModernMenu };
+            string menu = GetMenu(source)?.Name;
+            return CopyEntry(source, menu == null ? destination
+                : destination with { Menu = GetCopyMenus(destination).FirstOrDefault(entry => entry.Name == menu) });
+        }
+
+        /// <summary>Copia a cualquier sitio, por ejemplo de los archivos a las carpetas. Por ahora ningún botón lo abre.</summary>
+        private void CopyElsewhere_Click(object sender, RoutedEventArgs e)
         {
             MenuEntry source = SelectedEntry;
             if (source?.CanEdit != true) return;
@@ -110,7 +128,8 @@ namespace ShellEd
             LoadModernIcons(copy);
             StatusText = "Copia añadida sin guardar. "
                 + (result.Excluded.Count == 0 ? null : $"Elementos que no se han copiado: {result.Excluded.Count}. ")
-                + "Revísala y guarda para aplicar el cambio.";
+                + "Revísala y guarda para aplicar el cambio."
+                + string.Concat(result.Excluded.Concat(result.Notes).Select(note => "\n• " + note));
             return true;
         }
 

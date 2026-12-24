@@ -107,6 +107,7 @@ namespace ShellEd.Probe
             Check("Un menú moderno se copia al clásico", Copy(driver, modern, Background) && window.SelectedEntry.Children.Count == 2 && !window.SelectedEntry.IsExtended && Saved(driver)
                 && RegistryMenuEntry.Read(MenuEditorMode.Background, null).Single(entry => entry.Name == "Menu").Children.Count == 2);
 
+            RunOtherType(driver);
             Go(driver, Files);
             context.Service.Save(Enumerable.Range(0, ModernMenuSlots.Count).Select(index => (index < 2 ? index + 1 : 0,
                 new ModernMenuNode { Title = "Entrada " + index, Executable = "notepad.exe" })).ToList());
@@ -114,6 +115,33 @@ namespace ShellEd.Probe
             Check("Sin huecos libres no se copia", !Copy(driver, driver.Find("Suelta"), ModernFiles) && window.StatusText.Contains("No quedan huecos") && window.IsClassicMenu);
             Check("El original no ha cambiado en ningún momento", Dump(@"*\shell") == before);
             driver.ClearHistory();
+        }
+
+        /// <summary>El botón copia siempre al mismo sitio del otro tipo de menú.</summary>
+        private static void RunOtherType(WindowDriver driver)
+        {
+            var window = driver.Window;
+            bool Copies(MenuEntry source)
+            {
+                bool copied = (bool)driver.Call("CopyToOtherType", source);
+                driver.Show();
+                return copied;
+            }
+
+            Go(driver, Folders);
+            Check("En el clásico el botón copia al moderno", window.CopyText == "Copiar al moderno" && Copies(driver.Find("Destino")) && window.IsModernMenu
+                && window.SelectedEntryScope == "Se aplica a: Carpetas" && window.SelectedEntry.IsMenu && Saved(driver));
+            int count = driver.Find("Destino").Children.Count;
+            Check("En el moderno, al clásico, y un elemento va al submenú del mismo nombre", window.CopyText == "Copiar al clásico"
+                && Copies(driver.Find("Destino").Children[0]) && window.IsClassicMenu && window.OpenMenu?.Name == "Destino" && window.PendingCount == 1);
+            driver.Call("UndoLastChange");
+            driver.Close();
+            var source = driver.Entries.First(entry => !entry.IsMenu && entry.CanEdit);
+            driver.Rename(source.Name, "Sin guardar");
+            driver.Answer = System.Windows.MessageBoxResult.Cancel;
+            Check("Si hay cambios sin guardar pregunta, y «Cancelar» no copia", !Copies(source) && window.IsClassicMenu && window.PendingCount == 1);
+            driver.Answer = null;
+            driver.Call("DiscardPendingChanges");
         }
 
         private static void CheckDialog(WindowDriver driver, MenuEntry menu)

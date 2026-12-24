@@ -435,10 +435,11 @@
                             </Button>
                             <Button Click="CopyEntry_Click" Padding="6,0" FontSize="10" Margin="0,0,4,0"
                                     Height="34"
-                                    ToolTip="Copiar a otro menú o submenú. De un menú, también su contenido." AutomationProperties.Name="Copiar a otro menú">
+                                    Visibility="{Binding SupportsModernMenu, Converter={StaticResource BooleanToVisibilityConverter}}"
+                                    ToolTip="Copiar al mismo sitio del otro tipo de menú. De un menú, también su contenido." AutomationProperties.Name="{Binding CopyText}">
                                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
                                     <TextBlock Text="&#xF413;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="16" Margin="0,0,5,0" />
-                                    <TextBlock Text="Copiar a…" />
+                                    <TextBlock Text="{Binding CopyText}" />
                                 </StackPanel>
                             </Button>
                             <Button Click="MoveEntry_Click" Padding="6,0" FontSize="10" Margin="0,0,4,0"

@@ -213,6 +213,7 @@ namespace ShellEd
 
             isModernMenu = modern;
             OnPropertyChanged(nameof(IsModernMenu));
+            OnPropertyChanged(nameof(CopyText));
             OnPropertyChanged(nameof(IsClassicMenu));
             OnPropertyChanged(nameof(MenuPresentationIndex));
             NotifyWindowsMenuChanged();
