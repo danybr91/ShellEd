@@ -2025,8 +2025,13 @@ namespace ShellEd
         }
 
         /// <summary>Inserta y selecciona una entrada nueva, y registra el cambio para poder deshacerlo.</summary>
-        private void InsertNewEntry(MenuEntry entry, string text, Action insert)
+        /// <param name="isNew">La entrada se crea ahora. Si se mueve o se recupera, conserva su fecha.</param>
+        private void InsertNewEntry(MenuEntry entry, string text, Action insert, bool isNew = true)
         {
+            if (isNew)
+            {
+                foreach (MenuEntry item in entry.Children.Prepend(entry)) item.Created = DateTime.UtcNow;
+            }
             EntryPlacementSnapshot before = CaptureEntryPlacementSnapshot(entry, entry.IsExtended);
             if (entry.IsExtended) SetExtendedPreview(true);
             insert();

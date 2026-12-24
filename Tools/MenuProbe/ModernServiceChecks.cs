@@ -345,6 +345,8 @@ namespace ShellEd.Probe
                 foreach (int slot in slots) Packages.Remove(slot);
             }
 
+            public IReadOnlyCollection<string> GetRegistered() => Packages.Keys.Select(ModernPackageBuilder.GetPackageName).ToList();
+
             public void CloseComponent() => Log.Add("cerrar");
         }
     }

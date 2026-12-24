@@ -1,3 +1,4 @@
+using Microsoft.Win32;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -21,6 +22,9 @@ namespace ShellEd
 
         /// <summary>Quita los paquetes de los huecos indicados. No falla si alguno no está registrado.</summary>
         void Unregister(IReadOnlyCollection<int> slots);
+
+        /// <summary>Nombres de los paquetes que Windows tiene para este usuario, o null si no se puede saber.</summary>
+        IReadOnlyCollection<string> GetRegistered();
 
         /// <summary>Cierra los procesos del componente, para poder sustituir sus archivos.</summary>
         void CloseComponent();
@@ -77,6 +81,13 @@ namespace ShellEd
                     Get-AppxPackage -Name $name | Where-Object Publisher -eq $job.Publisher | ForEach-Object { Remove-AppxPackage -Package $_.PackageFullName }
                 }
                 """, new { Names = slots.Select(ModernPackageBuilder.GetPackageName).ToArray(), Publisher = ModernCertificate.Subject });
+        }
+
+        public IReadOnlyCollection<string> GetRegistered()
+        {
+            using RegistryKey packages = Registry.CurrentUser.OpenSubKey(PackageChangeWatcher.PackagesPath);
+            // La clave se llama como el paquete completo: nombre_versión_arquitectura__editor.
+            return packages?.GetSubKeyNames().Where(ModernPackageBuilder.IsOwnPackage).Select(name => name.Split('_')[0]).ToHashSet(StringComparer.OrdinalIgnoreCase);
         }
 
         public void CloseComponent() => ModernComponentHosts.Close(storage.Component);

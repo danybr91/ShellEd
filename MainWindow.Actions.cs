@@ -679,7 +679,7 @@ namespace ShellEd
 
         private void Settings_Click(object sender, RoutedEventArgs e)
         {
-            SettingsDialog dialog = new SettingsDialog(ShowPreviewIcons, SupportsModernMenu ? modernMenu : null) { Owner = this };
+            SettingsDialog dialog = new SettingsDialog(ShowPreviewIcons, SupportsModernMenu ? modernMenu : null, ShowAdded) { Owner = this };
             if (dialog.ShowDialog() != true)
             {
                 return;
@@ -694,6 +694,11 @@ namespace ShellEd
             {
                 MessageDialog.Show(this, "No se pudo guardar la configuración.\n\n" + error.Message,
                     "Error de configuración", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+
+            if (dialog.Target != null && !GoToAdded(dialog.Target) && !string.IsNullOrEmpty(StatusText))
+            {
+                MessageDialog.Show(this, StatusText, "Añadido con ShellEd", MessageBoxButton.OK, MessageBoxImage.Information);
             }
         }
 

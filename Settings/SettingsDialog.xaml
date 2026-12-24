@@ -18,6 +18,11 @@
                 <Button x:Name="RemoveCertificateButton" Content="Quitar certificado" Click="RemoveCertificate_Click" Padding="12,7" />
             </StackPanel>
         </StackPanel>
+        <StackPanel Margin="0,0,0,22">
+            <TextBlock Text="Limpieza" FontSize="17" FontWeight="SemiBold" Foreground="{DynamicResource Ink}" />
+            <TextBlock Text="Consulta lo que has creado en todos los menús y extensiones, y quita lo que ya no uses." FontSize="11" Foreground="{DynamicResource Muted}" Margin="0,4,0,10" TextWrapping="Wrap" />
+            <Button Content="Añadido con ShellEd…" Click="Added_Click" HorizontalAlignment="Left" Padding="12,7" />
+        </StackPanel>
         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
             <Button Content="Cancelar" IsCancel="True" Padding="12,7" Margin="0,0,8,0" />
             <Button Content="Aceptar" IsDefault="True" Click="Accept_Click" Padding="12,7" />

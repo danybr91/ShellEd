@@ -21,6 +21,7 @@ namespace ShellEd.Probe
             ["copiar"] = CopyChecks.Run,
             ["ambito"] = ScopeChecks.Run,
             ["recuperar"] = RecoverChecks.Run,
+            ["anadido"] = AddedChecks.Run,
             ["tema"] = ThemeChecks.Run,
             ["catalogo"] = CatalogChecks.Run,
             ["certificado"] = ModernPackageChecks.RunCertificate,

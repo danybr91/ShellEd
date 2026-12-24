@@ -157,8 +157,16 @@ namespace ShellEd
                     return false;
                 }
 
-                if (IsModernMenu) SaveModernEntries(elements, errors);
-                else orderChanged = SaveClassicEntries(elements, errors);
+                IList<AddedEntry> before = ReadAddedBeforeSaving();
+                try
+                {
+                    if (IsModernMenu) SaveModernEntries(elements, errors);
+                    else orderChanged = SaveClassicEntries(elements, errors);
+                }
+                finally
+                {
+                    UpdateAddedLog(before);
+                }
             }
             catch (Exception error)
             {

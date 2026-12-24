@@ -152,6 +152,7 @@ namespace ShellEd
                 Icon = node.Icon,
                 Executable = node.Executable,
                 Parameters = node.Parameters,
+                Created = AddedEntry.ParseDate(node.Created),
                 Kind = node.Children != null ? MenuEntryKind.Menu : MenuEntryKind.Command
             };
             entry.Scope.Places = node.Places?.ToList();
@@ -171,6 +172,7 @@ namespace ShellEd
             Parameters = IsMenu ? null : Parameters,
             Places = Scope.Places?.ToList(),
             Extensions = Scope.Extensions?.ToList(),
+            Created = AddedEntry.FormatDate(Created),
             Children = IsMenu ? Children.OfType<OwnModernMenuEntry>().Select(child => child.ToNode()).ToList() : null
         };
 

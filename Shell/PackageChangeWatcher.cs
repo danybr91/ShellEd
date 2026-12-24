@@ -12,7 +12,7 @@ namespace ShellEd
     /// </summary>
     internal sealed class PackageChangeWatcher : IDisposable
     {
-        private const string PackagesPath = @"Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppModel\Repository\Packages";
+        internal const string PackagesPath = @"Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppModel\Repository\Packages";
         private const int NotifyName = 0x1;
         private const int NotifyThreadAgnostic = 0x10000000;
 

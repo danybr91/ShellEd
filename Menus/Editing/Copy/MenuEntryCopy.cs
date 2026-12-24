@@ -14,7 +14,7 @@ namespace ShellEd
         private static readonly HashSet<string> KnownValues = new(StringComparer.OrdinalIgnoreCase)
         {
             "", "MUIVerb", "Icon", "Extended", "SubCommands", "ExtendedSubCommandsKey", "NeverDefault",
-            "ShellEdOwned", "ShellEdEmptyMenu", "ProgrammaticAccessOnly"
+            "ShellEdOwned", "ShellEdCreated", "ShellEdEmptyMenu", "ProgrammaticAccessOnly"
         };
 
         private readonly CopyDestination destination;

@@ -28,6 +28,9 @@ namespace ShellEd
         /// <summary>Indica si salía en el menú principal. Solo lo tienen las copias de las entradas quitadas.</summary>
         public bool? InMainMenu { get; set; }
 
+        /// <summary>Fecha en la que se creó con ShellEd. El menú no la usa.</summary>
+        public string Created { get; set; }
+
         [JsonIgnore]
         public bool IsMenu => Children?.Count > 0;
 
@@ -66,6 +69,7 @@ namespace ShellEd
                     case "parameters": node.Parameters = value.GetString(); break;
                     case "places": node.Places = ReadTexts(value); break;
                     case "menu": node.Menu = value.GetString(); break;
+                    case "created": node.Created = value.GetString(); break;
                     case "inMainMenu": node.InMainMenu = value.GetBoolean(); break;
                     case "extensions": node.Extensions = ReadTexts(value); break;
                     case "children":

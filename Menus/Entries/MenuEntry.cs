@@ -145,6 +145,9 @@ namespace ShellEd
             private set { SetField(ref scopeTagNote, value); }
         }
 
+        /// <summary>Cuándo se creó con ShellEd, o null si no se sabe.</summary>
+        internal System.DateTime? Created { get; set; }
+
         internal void SetScopeTag(string text, string note)
         {
             ScopeTag = text;

@@ -184,6 +184,27 @@ namespace ShellEd
             return result;
         }
 
+        /// <summary>Entradas de todos los menús modernos, también las que Windows ya no tiene o no se pueden leer.</summary>
+        public IList<AddedEntry> FindAdded()
+        {
+            using var _ = sync.EnterScope();
+            IReadOnlyCollection<string> packages = registrar.GetRegistered();
+            var loaded = storage.Load(out int _);
+            return loaded.Select(item => AddedEntry.FromNode(item.Node, item.Slot,
+                    packages?.Contains(ModernPackageBuilder.GetPackageName(item.Slot)) == false ? AddedEntryState.NoPackage : AddedEntryState.Present))
+                .Concat(storage.GetUsedSlots().Except(loaded.Select(item => item.Slot)).Select(AddedEntry.FromDamagedSlot)).ToList();
+        }
+
+        /// <summary>Quita una entrada de cualquier menú y conserva una copia en «Entradas quitadas».</summary>
+        public void Remove(AddedEntry entry)
+        {
+            var entries = storage.Load(out int _);
+            var matches = entries.Where(item => AddedEntry.GetIdentity(item.Node) == entry.Identity).OrderByDescending(item => item.Slot == entry.Slot).ToList();
+            if (matches.Count == 0) throw new InvalidOperationException("Ha cambiado o ya no está.");
+            ModernSaveResult result = Save(entries.Where(item => item.Slot != matches[0].Slot).ToList());
+            if (result.Errors.Count > 0) throw new InvalidOperationException(result.Errors.Values.First());
+        }
+
         public IList<RemovedMenuEntry> LoadRemoved() => RemovedModernEntryStore.Load(storage);
 
         public ModernMenuNode ReadRemoved(string id) => RemovedModernEntryStore.Read(storage, id);

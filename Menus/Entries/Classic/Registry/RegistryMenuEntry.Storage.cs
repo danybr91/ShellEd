@@ -264,6 +264,7 @@ namespace ShellEd
             {
                 Name = ShellDisplayResolver.ResolveName(rawName, keyName),
                 Icon = Convert.ToString(key.GetValue("Icon")),
+                Created = ReadCreated(key, keyName),
                 Kind = MenuEntryKind.Command
             };
 
@@ -529,6 +530,8 @@ namespace ShellEd
                 if (isNew)
                 {
                     key.SetValue(OwnedValue, 1, RegistryValueKind.DWord);
+                    if (entry.Created == null) key.DeleteValue(CreatedValue, false);
+                    else key.SetValue(CreatedValue, AddedEntry.FormatDate(entry.Created), RegistryValueKind.String);
                 }
                 if (nameChanged)
                 {

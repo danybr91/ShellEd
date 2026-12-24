@@ -63,6 +63,7 @@ namespace ShellEd
                 MenuEntryCopy copy = MenuEntryCopy.Create(entry, CurrentDestination with { Menu = menu });
                 if (copy.Error != null) throw new InvalidOperationException(copy.Error);
                 moved = copy.Entry;
+                moved.Created = entry.Created;
                 if (menu == null)
                 {
                     moved.NewEntryScope = GetScope(current);
@@ -86,7 +87,7 @@ namespace ShellEd
             {
                 RemoveEntryFromMenu(entry, null);
                 OpenLevel(menu);
-                InsertNewEntry(moved, null, () => InsertIntoLevel(moved, next, isBelow));
+                InsertNewEntry(moved, null, () => InsertIntoLevel(moved, next, isBelow), false);
             });
             LoadModernIcons(moved);
             StatusText = "«" + entry.Name + "» se ha movido en la simulación." + scopeNote + " Guarda el menú para aplicar el cambio.";
@@ -179,6 +180,7 @@ namespace ShellEd
                     return (null, "usa %1 o %l, que indican el archivo elegido, y en el fondo de una carpeta o en el Escritorio no hay ninguno.");
                 }
                 MenuEntryCopy copy = MenuEntryCopy.Create(source, destination);
+                if (copy.Entry != null) copy.Entry.Created = source.Created;
                 return (copy, copy.Error ?? GetCopyBlock(destination));
             }
             catch (Exception error)
@@ -201,7 +203,7 @@ namespace ShellEd
             // Si algo no cabe en este menú, la copia es lo único que lo conserva.
             bool isComplete = removed.IsModern == IsModernMenu && !removed.IsDisabled && (!removed.IsMachine || saveGlobally) && copy.Excluded.Count + copy.Notes.Count == 0;
             recoveredHere[entry] = (removed, isComplete);
-            InsertNewEntry(entry, Describe(entry) + " recuperado en este menú", () => InsertIntoLevel(entry));
+            InsertNewEntry(entry, Describe(entry) + " recuperado en este menú", () => InsertIntoLevel(entry), false);
             LoadModernIcons(entry);
             StatusText = "«" + entry.Name + "» se ha recuperado en este menú, sin guardar. Guarda el menú para aplicar el cambio."
                 + (isComplete ? null : " Su copia seguirá en «Entradas quitadas».") + string.Concat(copy.Excluded.Concat(copy.Notes).Select(note => "\n• " + note));
@@ -270,7 +272,7 @@ namespace ShellEd
         private void ReturnToMenu(MenuEntry entry, MenuEntry menu)
         {
             OpenLevel(menu);
-            InsertNewEntry(entry, Describe(entry) + " recuperado", () => InsertIntoLevel(entry));
+            InsertNewEntry(entry, Describe(entry) + " recuperado", () => InsertIntoLevel(entry), false);
             LoadModernIcons(entry);
             StatusText = "«" + entry.Name + "» vuelve al menú en la simulación. Guarda el menú para aplicar el cambio.";
         }
