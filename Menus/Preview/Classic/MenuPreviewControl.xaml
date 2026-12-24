@@ -106,6 +106,10 @@
                                        ToolTip="{Binding PendingNote}" AutomationProperties.Name="{Binding PendingNote}" />
                             <TextBlock x:Name="Badge" DockPanel.Dock="Right" Text="{Binding Badge}" FontSize="9" Foreground="{DynamicResource TagInk}" Margin="4,0,3,0" VerticalAlignment="Center"
                                        ToolTip="Nombre de esta entrada en la Configuración de Windows: «ShellEd · Menú» y su número" />
+                            <Border x:Name="ScopeTag" DockPanel.Dock="Right" BorderThickness="1" BorderBrush="{DynamicResource AccentLine}" CornerRadius="3" Padding="4,0" Margin="4,0,3,0" VerticalAlignment="Center"
+                                    ToolTip="{Binding ScopeTagNote}" AutomationProperties.Name="{Binding ScopeTagNote}">
+                                <TextBlock x:Name="ScopeTagText" Text="{Binding ScopeTag}" FontSize="9" Foreground="{DynamicResource Ink}" MaxWidth="90" TextTrimming="CharacterEllipsis" />
+                            </Border>
                             <TextBlock x:Name="Shortcut" DockPanel.Dock="Right" Text="{Binding ShortcutText}" Margin="12,0,7,0" Foreground="{DynamicResource Muted}" VerticalAlignment="Center" />
                             <TextBlock x:Name="Arrow" DockPanel.Dock="Right" Text="›" Margin="12,0,7,0" Foreground="{DynamicResource Muted}" FontSize="16" VerticalAlignment="Center">
                                 <TextBlock.Style>
@@ -131,6 +135,9 @@
                     <DataTemplate.Triggers>
                         <DataTrigger Binding="{Binding Badge}" Value="{x:Null}">
                             <Setter TargetName="Badge" Property="Visibility" Value="Collapsed" />
+                        </DataTrigger>
+                        <DataTrigger Binding="{Binding ScopeTag}" Value="{x:Null}">
+                            <Setter TargetName="ScopeTag" Property="Visibility" Value="Collapsed" />
                         </DataTrigger>
                         <DataTrigger Binding="{Binding IsPending}" Value="True">
                             <Setter TargetName="PendingMark" Property="Visibility" Value="Visible" />
@@ -209,6 +216,8 @@
                             <Setter TargetName="EmptyTag" Property="Foreground" Value="{DynamicResource {x:Static SystemColors.HighlightTextBrushKey}}" />
                             <Setter TargetName="PendingMark" Property="Foreground" Value="{DynamicResource {x:Static SystemColors.HighlightTextBrushKey}}" />
                             <Setter TargetName="Badge" Property="Foreground" Value="{DynamicResource {x:Static SystemColors.HighlightTextBrushKey}}" />
+                            <Setter TargetName="ScopeTagText" Property="Foreground" Value="{DynamicResource {x:Static SystemColors.HighlightTextBrushKey}}" />
+                            <Setter TargetName="ScopeTag" Property="BorderBrush" Value="{DynamicResource {x:Static SystemColors.HighlightTextBrushKey}}" />
                             <Setter TargetName="Shortcut" Property="Foreground" Value="{DynamicResource {x:Static SystemColors.HighlightTextBrushKey}}" />
                             <Setter TargetName="Arrow" Property="Foreground" Value="{DynamicResource {x:Static SystemColors.HighlightTextBrushKey}}" />
                             <Setter TargetName="HiddenTag" Property="Foreground" Value="{DynamicResource {x:Static SystemColors.HighlightTextBrushKey}}" />

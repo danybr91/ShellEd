@@ -22,6 +22,8 @@ namespace ShellEd
         private bool isPending;
         private bool isSubmenuOpen;
         private string saveError;
+        private string scopeTag;
+        private string scopeTagNote;
 
         public MenuEntry()
         {
@@ -128,6 +130,26 @@ namespace ShellEd
 
         /// <summary>Identificador que se muestra junto a la entrada, o null si no tiene.</summary>
         public virtual string Badge => null;
+
+        /// <summary>Extensión a la que se limita, para mostrarla junto a la entrada, o null si sale en todos los archivos.</summary>
+        public string ScopeTag
+        {
+            get { return scopeTag; }
+            private set { SetField(ref scopeTag, value); }
+        }
+
+        /// <summary>Lo que significa la extensión que se muestra, con todas si son varias.</summary>
+        public string ScopeTagNote
+        {
+            get { return scopeTagNote; }
+            private set { SetField(ref scopeTagNote, value); }
+        }
+
+        internal void SetScopeTag(string text, string note)
+        {
+            ScopeTag = text;
+            ScopeTagNote = note;
+        }
 
         /// <summary>Entrada de otra aplicación del menú moderno: solo se elige dónde sale.</summary>
         public virtual bool IsFromOtherApp => false;

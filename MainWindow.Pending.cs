@@ -73,6 +73,7 @@ namespace ShellEd
                 entry.IsPending = IsOtherAppPending(entry);
                 if (!entry.IsPending) entry.SaveError = null;
             }
+            UpdateScopeTags();
             foreach (ModernSampleEntry group in previewMenuEntries.OfType<ModernSampleEntry>()) group.IsPending = group.Children.Any(entry => entry.IsPending);
             pendingEntries = pending;
             reorderedMenus = reordered;

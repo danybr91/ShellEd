@@ -23,6 +23,32 @@ namespace ShellEd.Probe
             foreach (bool isModern in new[] { false, true }) RunNew(driver, isModern);
             foreach (bool isModern in new[] { false, true }) RunChange(driver, isModern);
             RunRegistry(driver);
+            RunTags(driver);
+        }
+
+        /// <summary>Etiquetas de lo que es de varias extensiones o de otras aplicaciones.</summary>
+        private static void RunTags(WindowDriver driver)
+        {
+            Go(driver, Json with { IsModern = true });
+            var own = (OwnModernMenuEntry)driver.Find("Suelta general");
+            own.Scope.Extensions = new() { ".txt", ".JSON", ".xml" };
+            var several = new[] { new ModernMenuEntry("App", "Abrir", ".txt", "{1}"), new ModernMenuEntry("App", "Abrir", ".json", "{1}"),
+                new ModernMenuEntry("Otra", "Ver", "*", "{2}"), new ModernMenuEntry("Otra", "Ver", ".json", "{2}") };
+            ModernMenuEntry.AssignExtensions(several);
+            driver.Call("FillPreview", several.Append<MenuEntry>(own));
+            driver.Call("UpdatePendingChanges");
+            Check("Con varias extensiones, primero la que se ve y el resto en la ayuda", own.ScopeTag == ".JSON +2" && own.ScopeTagNote == "Solo sale en los archivos .JSON, .txt, .xml");
+            Check("También en las de otras aplicaciones del moderno", several[1].ScopeTag == ".json +1" && several[3].ScopeTag == null);
+            own.Scope.Extensions = null;
+            driver.Call("UpdatePendingChanges");
+
+            Go(driver, Json);
+            var classic = new[] { @"*\shell\a", @"AllFileSystemObjects\shell\a", @"SystemFileAssociations\.json\shell\a", @"SystemFileAssociations\text\shell\a", @"jsonfile\shell\a" }
+                .Select(path => (MenuEntry)new ExternalCommandMenuEntry(new RegistryMenuEntry { Name = path }, new CommandVisibility(path, false, false, true, null))).ToList();
+            driver.Call("FillPreview", classic);
+            driver.Call("UpdatePendingChanges");
+            Check("Y en las del clásico, según de qué tipo sean", string.Join("|", classic.Select(entry => entry.ScopeTag)) == "||.json|.json…|.json…"
+                && classic[4].ScopeTagNote == "Sale en los archivos de tipo «jsonfile», como los .json");
         }
 
         /// <summary>Cambiar entre todos los archivos y los de la extensión que se ve.</summary>
@@ -43,7 +69,10 @@ namespace ShellEd.Probe
             Select(driver, "MenuGeneral");
             Check(type + "en una extensión sí, y dice cómo está", window.CanChangeScope && window.IsForAllFiles && !window.IsForExtension && window.ExtensionScopeText == "Solo archivos .json");
             string names = driver.Names();
+            Check(type + "solo lleva etiqueta lo que es de la extensión", driver.Find("MenuGeneral").ScopeTag == null && driver.Find("Suelta").ScopeTag == ".json"
+                && driver.Find("Suelta").ScopeTagNote == "Solo sale en los archivos .json");
             driver.Call("SetScope", ".json");
+            Check(type + "la etiqueta cambia al momento", driver.Selected.ScopeTag == ".json");
             driver.Show();
             Check(type + "el cambio queda pendiente, como un paso", window.IsForExtension && window.PendingCount == 1 && driver.History.Texts.Count == 1 && driver.Names() == names
                 && driver.History.Texts[0] == "Menú «MenuGeneral» limitado a los archivos .json");

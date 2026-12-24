@@ -76,6 +76,39 @@ namespace ShellEd
             }
         }
 
+        /// <summary>Señala en la vista previa lo que no sale en todos los archivos.</summary>
+        private void UpdateScopeTags()
+        {
+            foreach (MenuEntry entry in EditableRoots) SetTag(entry, GetExtensions(entry));
+            foreach (MenuEntry entry in ShownEntries.Where(entry => !entry.CanEdit))
+            {
+                if (entry is ModernMenuEntry modern) SetTag(entry, modern.Extensions);
+                else if (GetFileType(entry.VisibilitySetting?.Path) is { } type)
+                {
+                    if (type.StartsWith('.')) SetTag(entry, new[] { type });
+                    // Es de un tipo de archivo que pueden compartir varias extensiones.
+                    else entry.SetScopeTag(SpecificExtension + "…", $"Sale en los archivos de tipo «{type}», como los {SpecificExtension}");
+                }
+            }
+
+            void SetTag(MenuEntry entry, IReadOnlyList<string> extensions)
+            {
+                // La que se está viendo va primero.
+                var ordered = extensions.OrderByDescending(item => item.Equals(SpecificExtension, StringComparison.OrdinalIgnoreCase)).ToList();
+                entry.SetScopeTag(ordered.Count == 0 ? null : ordered[0] + (ordered.Count > 1 ? " +" + (ordered.Count - 1) : null),
+                    ordered.Count == 0 ? null : "Solo sale en los archivos " + string.Join(", ", ordered));
+            }
+        }
+
+        /// <summary>Extensión o tipo de archivo del que es un comando de otra aplicación, o null si no es de uno.</summary>
+        private string GetFileType(string path)
+        {
+            if (path == null || SpecificExtension == null) return null;
+            string[] parts = path.Split('\\');
+            if (parts[0].Equals("SystemFileAssociations", StringComparison.OrdinalIgnoreCase) || parts[0].Equals("Applications", StringComparison.OrdinalIgnoreCase)) return parts[1];
+            return new[] { "*", "AllFileSystemObjects" }.Contains(parts[0], StringComparer.OrdinalIgnoreCase) ? null : parts[0];
+        }
+
         private void NotifyScope()
         {
             OnPropertyChanged(nameof(SelectedEntryScope));

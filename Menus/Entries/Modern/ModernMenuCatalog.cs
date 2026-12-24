@@ -72,6 +72,7 @@ namespace ShellEd
                     unreadable++;
                 }
             }
+            ModernMenuEntry.AssignExtensions(entries);
             return (entries.OrderBy(entry => entry.Package).ThenBy(entry => entry.Name).ToList(), unreadable);
         }
     }
