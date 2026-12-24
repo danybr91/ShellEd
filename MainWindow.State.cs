@@ -223,9 +223,7 @@ namespace ShellEd
         private string GetModernPreviewExtension()
         {
             if (extendedBaseMode != MenuEditorMode.File) return null;
-            return previewFileByExtension
-                ? (TryNormalizePreviewExtension(PreviewExtension, out string extension) ? extension : null)
-                : Path.GetExtension(GetGeneralPreviewFile() ?? string.Empty);
+            return previewFileByExtension ? SpecificExtension : Path.GetExtension(GetGeneralPreviewFile() ?? string.Empty);
         }
 
         private async Task<(IList<ModernMenuEntry> Entries, int Unreadable)> GetModernCatalogAsync()
@@ -405,7 +403,7 @@ namespace ShellEd
                 OnPropertyChanged(nameof(CanEditSelection));
                 OnPropertyChanged(nameof(CanToggleExtendedEntry));
                 OnPropertyChanged(nameof(SelectionDescription));
-                OnPropertyChanged(nameof(SelectedEntryScope));
+                NotifyScope();
                 NotifyPlacement();
             }
         }
@@ -417,9 +415,9 @@ namespace ShellEd
             get
             {
                 MenuEntry root = navigationPath.Count > 0 ? navigationPath[0] : SelectedEntry;
-                if (root is OwnModernMenuEntry modern) return "Se aplica a: " + ModernMenuScope.Describe(modern.Scope);
-                string scope = root?.RegistryMetadata?.Locations.FirstOrDefault()?.ScopePath ?? root?.NewEntryScope;
-                return scope == null ? String.Empty : "Se aplica a: " + MenuScopeDescription.Describe(scope);
+                string text = root is OwnModernMenuEntry modern ? ModernMenuScope.Describe(modern.Scope)
+                    : root != null && GetScope(root) is { } scope ? MenuScopeDescription.Describe(scope) : null;
+                return text == null ? String.Empty : "Se aplica a: " + text + (navigationPath.Count > 0 ? " (como su menú)" : null);
             }
         }
 
@@ -1880,7 +1878,7 @@ namespace ShellEd
             OnPropertyChanged(nameof(IsFolderPreviewTarget));
             OnPropertyChanged(nameof(IsFolderContextPreviewTarget));
             OnPropertyChanged(nameof(Breadcrumb));
-            OnPropertyChanged(nameof(SelectedEntryScope));
+            NotifyScope();
         }
 
         /// <summary>Sale del submenú abierto si al deshacer o rehacer deja de existir.</summary>
@@ -1995,7 +1993,7 @@ namespace ShellEd
             List<ObservableCollection<MenuEntry>> targets = new List<ObservableCollection<MenuEntry>> { GetEditableEntries(source) };
             if (navigationPath.Count == 0)
             {
-                copy.NewEntryScope = source.RegistryMetadata?.Locations.FirstOrDefault()?.ScopePath ?? source.NewEntryScope;
+                copy.NewEntryScope = GetScope(source);
                 if (!copy.IsExtended)
                 {
                     // Una entrada de archivos y carpetas está en los dos menús.

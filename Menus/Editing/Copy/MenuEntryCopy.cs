@@ -66,7 +66,7 @@ namespace ShellEd
             OwnModernMenuEntry copy = CreateModernEntry(source);
             if (destination.Menu == null)
             {
-                ModernMenuScope.Assign(copy.Scope, destination.Mode, destination.IsDesktop, destination.Extension);
+                ModernMenuScope.Assign(copy.Scope, destination.Mode, destination.IsDesktop, destination.IsForAllFiles ? null : destination.Extension);
                 if (source is OwnModernMenuEntry original) copy.CopyPlacement(original);
                 else copy.SetDefaultPlacement();
             }

@@ -63,7 +63,7 @@ namespace ShellEd.Probe
             Check("Los comandos del submenú se ordenan", driver.Names() == "Dos,Uno");
             driver.Call("DuplicateSelectedEntry");
             Check("Un comando del submenú se duplica a su lado", driver.Names() == "Dos,Dos - copia,Uno");
-            Check("El ámbito es el del menú que lo contiene", window.SelectedEntryScope == "Se aplica a: Todos los archivos");
+            Check("El ámbito es el del menú que lo contiene", window.SelectedEntryScope == "Se aplica a: Todos los archivos (como su menú)");
             driver.Call("CloseSubmenu");
             driver.Show();
             Save(driver);

@@ -8,7 +8,7 @@ namespace ShellEd
     /// <summary>Copia entradas y menús completos a otro menú contextual.</summary>
     public partial class MainWindow
     {
-        private CopyDestination CurrentDestination => new(null, IsModernMenu, extendedBaseMode, isDesktopContext, GetCopyExtension(previewFileByExtension && extendedBaseMode == MenuEditorMode.File));
+        private CopyDestination CurrentDestination => new(null, IsModernMenu, extendedBaseMode, isDesktopContext, SpecificExtension);
 
         private string GetCopyExtension(bool byExtension) =>
             byExtension && TryNormalizePreviewExtension(PreviewExtension, out string extension) ? extension : null;
@@ -21,10 +21,13 @@ namespace ShellEd
             CopyToOtherType(SelectedEntry);
         }
 
-        /// <summary>Copia al mismo sitio del otro tipo de menú, dentro del submenú del mismo nombre si también lo tiene.</summary>
+        /// <summary>
+        /// Copia al mismo sitio del otro tipo de menú, dentro del submenú del mismo nombre si también lo tiene. Lo que sale
+        /// en todos los archivos sigue haciéndolo, aunque se copie viendo una extensión.
+        /// </summary>
         private bool CopyToOtherType(MenuEntry source)
         {
-            CopyDestination destination = CurrentDestination with { IsModern = !IsModernMenu };
+            CopyDestination destination = CurrentDestination with { IsModern = !IsModernMenu, IsForAllFiles = GetExtensions(GetMenu(source) ?? source).Count == 0 };
             string menu = GetMenu(source)?.Name;
             return CopyEntry(source, menu == null ? destination
                 : destination with { Menu = GetCopyMenus(destination).FirstOrDefault(entry => entry.Name == menu) });

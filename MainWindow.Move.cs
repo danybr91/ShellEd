@@ -53,6 +53,8 @@ namespace ShellEd
             }
             if (IsModernMenu && menu == null && (!EnsureModernSlot() || !EnsureModernCertificate())) return false;
 
+            string scopeNote = menu == null || GetExtensions(entry).SequenceEqual(GetExtensions(menu), StringComparer.OrdinalIgnoreCase) ? null
+                : GetExtensions(menu).Count == 0 ? " Como su menú, ahora sale en todos los archivos." : " Como su menú, ahora solo sale en los archivos " + string.Join(", ", GetExtensions(menu)) + ".";
             MenuEntry moved;
             try
             {
@@ -86,7 +88,7 @@ namespace ShellEd
                 InsertNewEntry(moved, null, () => InsertIntoLevel(moved, next, isBelow));
             });
             LoadModernIcons(moved);
-            StatusText = "«" + entry.Name + "» se ha movido en la simulación. Guarda el menú para aplicar el cambio.";
+            StatusText = "«" + entry.Name + "» se ha movido en la simulación." + scopeNote + " Guarda el menú para aplicar el cambio.";
             return true;
         }
 

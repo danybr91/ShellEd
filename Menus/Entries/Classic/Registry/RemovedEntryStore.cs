@@ -68,6 +68,16 @@ namespace ShellEd
             return entries.OrderByDescending(entry => entry.RemovedAt).ToList();
         }
 
+        /// <summary>Anota el sitio nuevo de un menú en las copias de lo que se quitó de él, para que se pueda recuperar.</summary>
+        public static void MoveMenu(string oldPath, string newPath)
+        {
+            foreach (RemovedMenuEntry entry in Load().Where(entry => entry.Path.StartsWith(oldPath + "\\", StringComparison.OrdinalIgnoreCase)))
+            {
+                using RegistryKey record = Registry.CurrentUser.OpenSubKey(StorePath + "\\" + entry.Id, true);
+                record.SetValue("Path", newPath + entry.Path.Substring(oldPath.Length), RegistryValueKind.String);
+            }
+        }
+
         public static void Restore(RemovedMenuEntry entry)
         {
             if (entry.IsDisabled)

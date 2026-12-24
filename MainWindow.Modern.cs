@@ -50,8 +50,7 @@ namespace ShellEd
         {
             var entry = new OwnModernMenuEntry { Name = name, Kind = kind, Executable = string.Empty };
             entry.SetDefaultPlacement();
-            string extension = extendedBaseMode == MenuEditorMode.File && previewFileByExtension ? GetModernPreviewExtension() : null;
-            if (navigationPath.Count == 0) ModernMenuScope.Assign(entry.Scope, extendedBaseMode, isDesktopContext, extension);
+            if (navigationPath.Count == 0) ModernMenuScope.Assign(entry.Scope, extendedBaseMode, isDesktopContext, SpecificExtension);
             return entry;
         }
 

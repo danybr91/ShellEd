@@ -8,11 +8,14 @@ namespace ShellEd
         /// <summary>Submenú de destino, o null para el primer nivel.</summary>
         public MenuEntry Menu { get; init; }
 
+        /// <summary>La copia sale en todos los archivos, aunque el menú que se ve sea el de una extensión.</summary>
+        public bool IsForAllFiles { get; init; }
+
         /// <summary>Ámbito del Registro en el menú clásico.</summary>
         public string ClassicScope => IsDesktop ? RegistryMenuEntry.DesktopScope
             : Mode == MenuEditorMode.Background ? @"Directory\Background\shell"
             : Mode == MenuEditorMode.Folder ? @"Directory\shell"
-            : Extension != null ? SpecificScope : @"*\shell";
+            : Extension != null && !IsForAllFiles ? SpecificScope : RegistryMenuEntry.AllFilesScope;
 
         /// <summary>Ámbito que se lee aparte de los generales, o null.</summary>
         public string SpecificScope => IsDesktop ? RegistryMenuEntry.DesktopScope

@@ -15,6 +15,9 @@ namespace ShellEd
         /// <summary>Datos guardados, sin los comandos que contenga, o null si es nueva.</summary>
         private ModernMenuNode saved;
 
+        /// <summary>Extensiones con las que está guardada, para saber si han cambiado.</summary>
+        internal string SavedExtensions => string.Join(",", saved?.Extensions ?? new());
+
         /// <summary>Número de comandos que tiene guardados. Cambia también cuando se guarda solo su contenido.</summary>
         private int savedChildCount;
 
@@ -55,7 +58,8 @@ namespace ShellEd
             saved != null && (!HasSameData(disk, saved) || (includesChildren && (disk.Children?.Count ?? 0) != savedChildCount));
 
         private static bool HasSameData(ModernMenuNode first, ModernMenuNode second) => first.Title == second.Title && first.Icon == second.Icon
-            && first.Executable == second.Executable && first.Parameters == second.Parameters;
+            && first.Executable == second.Executable && first.Parameters == second.Parameters
+            && (first.Extensions ?? new()).SequenceEqual(second.Extensions ?? new(), System.StringComparer.OrdinalIgnoreCase);
 
         /// <summary>Anota que todo está guardado como está ahora, también los comandos de este menú.</summary>
         internal void MarkAllSaved()

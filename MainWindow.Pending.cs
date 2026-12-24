@@ -98,13 +98,13 @@ namespace ShellEd
                 && (item.Value == null ? !roots.Contains(item.Key) : roots.Contains(item.Value) && !item.Value.Children.Contains(item.Key))).ToDictionary();
 
             // Las de otra extensión no están en el menú, pero tampoco se han quitado.
-            bool IsLoaded(MenuEntry root) => root is OwnModernMenuEntry || !IsSpecificScope(GetScope(root)) || RegistryMenuEntry.HasScope(root, specificScope);
+            bool IsLoaded(MenuEntry root) => root is OwnModernMenuEntry || !IsSpecificScope(RegistryMenuEntry.GetSavedScope(root)) || RegistryMenuEntry.HasScope(root, specificScope);
         }
 
         private static bool IsSpecificScope(string scope) => scope != null && (scope.Equals(RegistryMenuEntry.DesktopScope, StringComparison.OrdinalIgnoreCase)
             || scope.StartsWith(RegistryMenuEntry.ExtensionScopePrefix, StringComparison.OrdinalIgnoreCase));
 
-        private static string GetScope(MenuEntry entry) => entry.RegistryMetadata?.Locations.FirstOrDefault()?.ScopePath ?? entry.NewEntryScope;
+        private static string GetScope(MenuEntry entry) => RegistryMenuEntry.GetScope(entry);
 
         private static bool IsSaved(MenuEntry entry) => entry is OwnModernMenuEntry modern ? modern.Slot > 0 || modern.SavedIndex >= 0
             : entry.RegistryMetadata != null && !RegistryMenuEntry.IsRemoved(entry);
@@ -229,9 +229,10 @@ namespace ShellEd
         }
 
         /// <summary>Paquetes que Windows tiene del menú moderno y dónde salen, también los pendientes de otras aplicaciones.</summary>
-        private List<(string Family, ModernPlacement Placement)> GetSavedPlacements() => modernEntries.Concat(removedEntries.Keys)
-            .OfType<OwnModernMenuEntry>().Where(entry => entry.Slot > 0).Select(entry => ((IModernPlacement)entry).Family).Order()
-            .Concat(modernPlacements.Keys).Select(family => (family, ModernMenuPreferences.ReadPlacement(family))).ToList();
+        private List<(string Family, string Extensions, ModernPlacement Placement)> GetSavedPlacements() => modernEntries.Concat(removedEntries.Keys)
+            .OfType<OwnModernMenuEntry>().Where(entry => entry.Slot > 0).Select(entry => (((IModernPlacement)entry).Family, entry.SavedExtensions)).Order()
+            .Concat(modernPlacements.Keys.Select(family => (family, string.Empty)))
+            .Select(item => (item.Item1, item.Item2, ModernMenuPreferences.ReadPlacement(item.Item1))).ToList();
 
         private string GetSavedText()
         {
@@ -255,7 +256,11 @@ namespace ShellEd
             {
                 orderChanged = RegistryMenuEntry.Save(entriesByMode, elements, saveGlobally, errors);
             }
-            foreach (MenuEntry entry in later.Where(entry => !RegistryMenuEntry.IsRemoved(removedEntries[entry]))) Remove(entry);
+            foreach (MenuEntry entry in later.Where(entry => !RegistryMenuEntry.IsRemoved(removedEntries[entry])))
+            {
+                RegistryMenuEntry.FollowMenu(entry, removedEntries[entry]);
+                Remove(entry);
+            }
             return orderChanged;
 
             void Remove(MenuEntry entry)

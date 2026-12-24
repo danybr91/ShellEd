@@ -428,6 +428,12 @@ namespace ShellEd
             try
             {
                 if (IsRemoved(entry)) RestoreRemoved(location, saveGlobally);
+                if (location != null && entry is RegistryMenuEntry { PendingScope: not null } moved)
+                {
+                    moved.MoveToPendingScope();
+                    scope = location.ScopePath;
+                    keyName = location.KeyName;
+                }
                 WriteEntry(entry, location, scope, keyName, saveGlobally);
             }
             catch when (location == null)
@@ -755,7 +761,8 @@ namespace ShellEd
 
         private static bool HasEntryChanges(MenuEntry entry, MenuEntryRegistryLocation location)
         {
-            bool hasChanged = entry.IsExtended != location.IsExtended
+            bool hasChanged = (entry as RegistryMenuEntry)?.PendingScope != null
+                || entry.IsExtended != location.IsExtended
                 || entry.Kind != location.OriginalKind
                 || !String.Equals(entry.Name, location.ResolvedOriginalName, StringComparison.Ordinal)
                 || !HasSameText(entry.Icon, location.OriginalIcon);
