@@ -15,6 +15,9 @@ namespace ShellEd
         /// <summary>Datos guardados, sin los comandos que contenga, o null si es nueva.</summary>
         private ModernMenuNode saved;
 
+        /// <summary>Número de comandos que tiene guardados. Cambia también cuando se guarda solo su contenido.</summary>
+        private int savedChildCount;
+
         /// <summary>Anota que los datos de la entrada están guardados como están ahora.</summary>
         internal void MarkSaved(int savedIndex = -1)
         {
@@ -25,6 +28,8 @@ namespace ShellEd
         }
 
         internal void MarkMoved(int savedIndex) => SavedIndex = savedIndex;
+
+        internal void MarkContentSaved(int count) => savedChildCount = count;
 
         /// <summary>Copia que hay en «Entradas quitadas», que sobra si la entrada vuelve al menú.</summary>
         internal string RemovedCopy { get; set; }
@@ -47,7 +52,7 @@ namespace ShellEd
 
         /// <summary>Indica si sus datos guardados no son los que ShellEd leyó o guardó.</summary>
         internal bool HasExternalChanges(ModernMenuNode disk, bool includesChildren) =>
-            saved != null && (!HasSameData(disk, saved) || (includesChildren && (disk.Children?.Count ?? 0) != (saved.Children?.Count ?? 0)));
+            saved != null && (!HasSameData(disk, saved) || (includesChildren && (disk.Children?.Count ?? 0) != savedChildCount));
 
         private static bool HasSameData(ModernMenuNode first, ModernMenuNode second) => first.Title == second.Title && first.Icon == second.Icon
             && first.Executable == second.Executable && first.Parameters == second.Parameters;
@@ -56,6 +61,7 @@ namespace ShellEd
         internal void MarkAllSaved()
         {
             MarkSaved();
+            MarkContentSaved(Children.Count);
             for (int index = 0; index < Children.Count; index++) ((OwnModernMenuEntry)Children[index]).MarkSaved(index);
         }
 

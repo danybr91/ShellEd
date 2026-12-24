@@ -118,6 +118,7 @@ namespace ShellEd
                 if (saved.Contains(entry)) MarkSaved(entry);
                 if (children.TryGetValue(entry, out var content))
                 {
+                    entry.MarkContentSaved(content.Count);
                     for (int child = 0; child < content.Count; child++)
                     {
                         if (elements.Contains(content[child])) MarkSaved(content[child], child);

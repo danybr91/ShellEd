@@ -97,6 +97,7 @@ namespace ShellEd.Probe
             driver.Save();
             driver.ClearHistory();
 
+            RunFilledMenu(driver);
             RunFailures(driver);
             RunQuestions(driver);
             RunMoves(driver);
@@ -378,8 +379,39 @@ namespace ShellEd.Probe
             context.Storage.WriteText(1, data);
             Check("Si no, no pregunta", driver.Save() && driver.Question == null && Titles().StartsWith("1:A5,"));
 
+            RunFilledMenu(driver, context);
             RunSlots(driver, context);
             driver.ClearHistory();
+        }
+
+        /// <summary>Un menú que se guarda vacío y se llena después: al quitarlo, nada ha cambiado fuera de ShellEd.</summary>
+        private static void RunFilledMenu(WindowDriver driver, ModernServiceChecks.Context context = null)
+        {
+            driver.Close();
+            driver.Call("AddMenu_Click", null, null);
+            driver.Selected.Name = "Mi menú";
+            driver.Save();
+            foreach (string name in new[] { "Entrada 3", "Entrada 4" })
+            {
+                driver.Close();
+                driver.Open("Mi menú");
+                driver.AddCommand(name);
+                driver.Save();
+            }
+            driver.Remove("Entrada 4");
+            driver.Save();
+            driver.Close();
+            driver.Remove("Mi menú");
+            if (context != null)
+            {
+                var (slot, node) = context.Storage.Load(out _).Single(item => item.Node.Title == "Mi menú");
+                string text = context.Storage.ReadText(slot);
+                node.Children.Add(new ModernMenuNode { Title = "De otro", Executable = "notepad.exe" });
+                context.Storage.WriteText(slot, node.ToJson());
+                Check("Si otro programa le ha añadido algo, sí avisa", !driver.Save() && driver.Question.Contains("Mi menú"));
+                context.Storage.WriteText(slot, text);
+            }
+            Check($"Quitar un menú llenado después de guardarlo no avisa de cambios de fuera ({(context != null ? "moderno" : "clásico")})", driver.Save() && driver.Question == null);
         }
 
         private static void RunSlots(WindowDriver driver, ModernServiceChecks.Context context)
