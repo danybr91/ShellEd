@@ -4,23 +4,12 @@ using System.Linq;
 
 namespace ShellEd
 {
-    /// <summary>
-    /// Historial de cambios de un menú. Guardar no lo vacía: solo anota en qué punto está lo guardado, para poder deshacer
-    /// también después.
-    /// </summary>
+    /// <summary>Historial de cambios sin guardar de un menú.</summary>
     public sealed class UndoRedoService
     {
-        private const int Unknown = -1;
         private readonly List<HistoryAction> actions = new List<HistoryAction>();
         private List<HistoryAction> group;
         private bool canMergeLastAction;
-
-        /// <summary>
-        /// Si se deshace más allá de lo guardado y se cambia otra cosa, lo guardado deja de estar en el historial. Aquí
-        /// quedan los cambios que llevan a él desde <see cref="branchPosition"/>.
-        /// </summary>
-        private List<HistoryAction> savedBranch;
-        private int branchPosition;
 
         public event EventHandler StateChanged;
 
@@ -30,9 +19,6 @@ namespace ShellEd
 
         /// <summary>Número de cambios aplicados.</summary>
         public int Position { get; private set; }
-
-        /// <summary>Punto del historial que está guardado, o -1 si no está en él.</summary>
-        public int SavedPosition { get; private set; }
 
         /// <summary>Descripción de todos los cambios, del primero al último, también los deshechos.</summary>
         public IReadOnlyList<string> Texts => actions.Select(action => action.Text).ToList();
@@ -54,8 +40,7 @@ namespace ShellEd
                 return;
             }
 
-            // Lo que ya está guardado no se junta con lo que se cambie después.
-            HistoryAction last = canMergeLastAction && CanUndo && Position != SavedPosition ? actions[Position - 1] : null;
+            HistoryAction last = canMergeLastAction && CanUndo ? actions[Position - 1] : null;
             if (mergeKey != null && last?.MergeKey == mergeKey)
             {
                 last.Text = text;
@@ -64,7 +49,6 @@ namespace ShellEd
             }
             else
             {
-                KeepSavedBranch();
                 actions.RemoveRange(Position, actions.Count - Position);
                 actions.Add(action);
                 Position++;
@@ -128,54 +112,12 @@ namespace ShellEd
             return true;
         }
 
-        /// <summary>Vuelve a lo guardado. Devuelve falso si el historial no permite llegar a él.</summary>
-        public bool ReturnToSaved()
-        {
-            if (SavedPosition != Unknown) return Move(SavedPosition);
-            if (savedBranch == null) return false;
-            Move(branchPosition);
-            actions.RemoveRange(Position, actions.Count - Position);
-            actions.AddRange(savedBranch);
-            SavedPosition = actions.Count;
-            savedBranch = null;
-            return Move(SavedPosition);
-        }
-
-        /// <summary>Volver a lo guardado perdería los cambios de ahora, que no se podrían rehacer.</summary>
-        public bool LosesChangesOnReturn => SavedPosition == Unknown;
-
-        /// <param name="isComplete">Falso si algo no se ha podido guardar: lo guardado no es entonces ningún punto del historial.</param>
-        public void MarkSaved(bool isComplete = true)
-        {
-            SavedPosition = isComplete ? Position : Unknown;
-            savedBranch = null;
-            canMergeLastAction = false;
-            OnStateChanged();
-        }
-
         public void Clear()
         {
             actions.Clear();
             Position = 0;
-            MarkSaved();
-        }
-
-        private void KeepSavedBranch()
-        {
-            if (SavedPosition > Position)
-            {
-                savedBranch = actions.GetRange(Position, SavedPosition - Position);
-                SavedPosition = Unknown;
-            }
-            else if (savedBranch != null && branchPosition > Position)
-            {
-                savedBranch.InsertRange(0, actions.GetRange(Position, branchPosition - Position));
-            }
-            else
-            {
-                return;
-            }
-            branchPosition = Position;
+            canMergeLastAction = false;
+            OnStateChanged();
         }
 
         private void Run(Action action)

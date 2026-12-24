@@ -38,7 +38,7 @@ namespace ShellEd.Probe
             window.SelectedEntry.Executable = "notepad.exe";
             Check("Un programa válido no da avisos", CommandValidationService.GetWarning(window.SelectedEntry) == null);
             Check("Sin guardar no tiene identificador", window.SelectedEntry.Badge == null);
-            Check("Se guarda", Save(driver) && context.Titles() == "1:Bloc" && window.CanUndo);
+            Check("Se guarda", Save(driver) && context.Titles() == "1:Bloc" && !window.HasHistory);
             Check("Al guardar muestra el identificador de su hueco", driver.Find("Bloc").Badge == "Menú 001");
 
             driver.Call("AddMenu_Click", null, null);

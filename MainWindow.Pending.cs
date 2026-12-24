@@ -197,10 +197,11 @@ namespace ShellEd
                 otherErrors.Add(error.Message);
             }
 
+            bool hasRemoved = removedEntries.Count > 0;
             bool hasErrors = errors.Count + otherErrors.Count > 0;
             try
             {
-                FinishSaving(orderChanged, changed, !hasErrors, previousCount);
+                FinishSaving(orderChanged, changed, !hasErrors);
             }
             catch (Exception error)
             {
@@ -221,7 +222,7 @@ namespace ShellEd
             }
             else
             {
-                StatusText = GetSavedText();
+                StatusText = GetSavedText() + (hasRemoved ? " Lo que has quitado está en «Entradas quitadas»." : null);
             }
             if (needsExplorerRestart) OfferExplorerRestart();
             return !HasPendingChanges;
@@ -309,8 +310,8 @@ namespace ShellEd
             }
         }
 
-        /// <summary>Anota en el historial lo que está guardado y actualiza la vista previa.</summary>
-        private void FinishSaving(bool orderChanged, bool visibilityChanged, bool isComplete, int previousCount)
+        /// <summary>Si se ha guardado todo, el historial empieza de nuevo. Después actualiza la vista previa.</summary>
+        private void FinishSaving(bool orderChanged, bool visibilityChanged, bool isComplete)
         {
             if (IsClassicMenu)
             {
@@ -328,7 +329,16 @@ namespace ShellEd
             foreach (var item in knownEntries.Where(item => item.Value is OwnModernMenuEntry { Slot: 0 })) ((OwnModernMenuEntry)item.Key).ForgetRemovedMenu();
 
             UpdatePendingChanges();
-            if (!HasPendingChanges || PendingCount != previousCount) undoRedoService.MarkSaved(!HasPendingChanges);
+            if (!HasPendingChanges)
+            {
+                undoRedoService.Clear();
+                needsReload = false;
+                // Lo quitado ya solo se recupera de su copia.
+                foreach (MenuEntry entry in knownEntries.Keys.Where(entry => entry is OwnModernMenuEntry ? !IsSaved(entry) : RegistryMenuEntry.IsRemoved(entry)).ToList())
+                {
+                    knownEntries.Remove(entry);
+                }
+            }
             RefreshModeEntries();
             if (visibilityChanged || orderChanged || (saveGlobally && IsClassicMenu)) RefreshPreviewMenu();
             else RefreshPreviewLocally();
@@ -358,13 +368,16 @@ namespace ShellEd
             return result == MessageBoxResult.No;
         }
 
-        /// <summary>Vuelve a lo guardado. El historial se conserva, así que se puede rehacer.</summary>
+        /// <summary>
+        /// Vuelve a lo guardado y permite rehacerlo. Si antes se guardó solo una parte, el principio del historial no es lo
+        /// guardado y hay que volver a leerlo.
+        /// </summary>
         private void DiscardPendingChanges()
         {
             isDiscardingChanges = true;
             try
             {
-                undoRedoService.ReturnToSaved();
+                undoRedoService.Move(0);
             }
             finally
             {

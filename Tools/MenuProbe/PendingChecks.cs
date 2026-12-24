@@ -9,7 +9,7 @@ using static ShellEd.Probe.Program;
 
 namespace ShellEd.Probe
 {
-    /// <summary>Los cambios de un menú son temporales hasta guardarlo, y su historial sigue después.</summary>
+    /// <summary>Los cambios de un menú son temporales hasta guardarlo, y entonces su historial empieza de nuevo.</summary>
     internal static class PendingChecks
     {
         private const string Files = @"Software\Classes\*\shell\";
@@ -56,19 +56,20 @@ namespace ShellEd.Probe
             driver.Undo();
             Check("«Guardar menú» guarda todo a la vez", driver.Save() && ReadName("Primera") == "Primera B" && ReadName(@"Menu\shell\uno") == "uno B"
                 && !Exists("Tercera") && window.PendingCount == 0 && RemovedEntryStore.Load().Single().Name == "Tercera");
-            Check("Guardar no vacía el historial", driver.History.Position == 4 && driver.History.SavedPosition == 4 && window.CanRedo);
+            Check("Guardar vacía el historial, también lo que se podía rehacer", !window.HasHistory && driver.History.Texts.Count == 0
+                && window.StatusText.Contains("«Entradas quitadas»"));
             driver.Undo();
-            Check("Deshacer lo guardado deja un cambio pendiente", window.PendingCount == 1 && !Exists("Tercera") && driver.Entries.Any(entry => entry.Name == "Tercera"));
-            Check("Que se vuelve a guardar, con su contenido", driver.Save() && Exists(@"Tercera\command") && ReadName("Tercera") == "Tercera" && RemovedEntryStore.Load().Count == 0
-                && driver.History.SavedPosition == 3);
-            driver.Undo(3);
-            driver.Save();
-            Check("Al volver al principio y guardar, el Registro queda igual", WithoutOrder(SubmenuChecks.Dump(Files.TrimEnd('\\'))) == WithoutOrder(start) && window.PendingCount == 0);
+            Check("Después no se deshace nada", window.PendingCount == 0 && driver.Entries.Count == 3);
+            Recover(driver, RemovedEntryStore.Load().Single());
+            driver.Rename("Primera B", "Primera");
+            driver.Rename("Segunda B", "Segunda");
+            driver.Open("Menu");
+            driver.Rename("uno B", "uno");
+            driver.Close();
+            Check("Lo quitado se recupera de su copia, con su contenido", driver.Save() && Exists(@"Tercera\command") && ReadName("Tercera") == "Tercera" && RemovedEntryStore.Load().Count == 0);
+            Check("Al dejarlo todo como al principio y guardar, el Registro queda igual", WithoutOrder(SubmenuChecks.Dump(Files.TrimEnd('\\'))) == WithoutOrder(start) && window.PendingCount == 0);
 
-            // Quitar un menú guardado con contenido, guardar y deshacer.
-            driver.Call("GoToHistory", 0);
-            driver.Show();
-            string menu = SubmenuChecks.Dump(Files + "Menu"), order = driver.Names();
+            // Quitar un menú guardado con contenido y recuperarlo.
             driver.Open("Menu");
             driver.Selected = driver.Find("tres");
             driver.Call("MoveSelected", -1);
@@ -77,25 +78,25 @@ namespace ShellEd.Probe
             string inside = string.Join(",", driver.Find("Menu").Children.Select(entry => entry.Name));
             driver.Remove("Menu");
             Check("Un menú guardado se quita entero al guardar", driver.Save() && !Exists("Menu") && RemovedEntryStore.Load().Count == 1);
-            driver.Undo();
-            Check("Y al deshacer vuelve completo y en su orden", driver.Save() && string.Join(",", Load("Menu").Children.Select(entry => entry.Name)) == inside
-                && Loaded() == order && RemovedEntryStore.Load().Count == 0);
-            driver.Undo();
-            Check("El cambio anterior también se puede deshacer", driver.Save() && WithoutOrder(SubmenuChecks.Dump(Files + "Menu")) == WithoutOrder(menu));
+            Recover(driver, RemovedEntryStore.Load().Single());
+            Check("Y al recuperarlo vuelve completo y en su orden", driver.Save() && string.Join(",", Load("Menu").Children.Select(entry => entry.Name)) == inside
+                && RemovedEntryStore.Load().Count == 0);
             driver.Close();
             driver.Open("Menu");
             driver.Remove("uno");
             driver.Close();
             driver.Remove("Menu");
-            Check("De un menú quitado se guarda una sola copia, completa", driver.Save() && RemovedEntryStore.Load().Count == 1);
-            driver.Undo(2);
-            Check("Deshacer los dos lo devuelve entero", driver.Save() && Load("Menu").Children.Count == 3 && window.PendingCount == 0);
-            driver.Redo(1);
+            Check("De un menú quitado se guarda una sola copia", driver.Save() && RemovedEntryStore.Load().Count == 1);
+            Recover(driver, RemovedEntryStore.Load().Single());
+            Check("Que está completa, también con lo que se quitó antes", driver.Save() && Load("Menu").Children.Count == 3 && window.PendingCount == 0);
+            driver.Close();
+            driver.Open("Menu");
+            driver.Remove("uno");
             driver.Save();
             Check("Un comando de un submenú se quita al guardar", Load("Menu").Children.Count == 2 && !Exists(@"Menu\shell\uno"));
-            driver.Undo();
-            driver.Save();
-            driver.ClearHistory();
+            Recover(driver, RemovedEntryStore.Load().Single());
+            Check("Y se recupera dentro de él", driver.Save() && Load("Menu").Children.Count == 3 && window.OpenMenu?.Name == "Menu");
+            driver.Close();
 
             RunFilledMenu(driver);
             RunFailures(driver);
@@ -131,13 +132,19 @@ namespace ShellEd.Probe
             SetValue("Primera", "MUIVerb", "Primera C");
             Check("Si vuelve a estar igual, no pregunta", driver.Save() && !Exists("Primera") && driver.Question == null);
             AddCommand("Primera");
-            driver.Undo();
-            Check("No se recupera encima de otra nueva sin avisar", !driver.Save() && ReadName("Primera") == "Primera" && window.CanRedo);
+            var removed = RemovedEntryStore.Load().First(entry => entry.Name == "Primera C");
+            Check("No se recupera encima de otra nueva", !(bool)driver.Call("RecoverEntry", removed) && window.StatusText.Contains("Ya hay otra") && window.PendingCount == 0);
             Registry.CurrentUser.DeleteSubKeyTree(Files + "Primera");
+            Recover(driver, removed);
             Check("Y sin ella, sí", driver.Save() && ReadName("Primera") == "Primera C");
-            driver.Undo(1);
+            driver.Remove("Primera C");
             driver.Save();
-            driver.ClearHistory();
+        }
+
+        private static void Recover(WindowDriver driver, RemovedMenuEntry entry)
+        {
+            if (!(bool)driver.Call("RecoverEntry", entry)) throw new InvalidOperationException(driver.Window.StatusText);
+            driver.Show();
         }
 
         /// <summary>Al salir del menú se pregunta, y cada uno tiene su historial.</summary>
@@ -170,29 +177,32 @@ namespace ShellEd.Probe
             driver.Answer = null;
             Check("Lo deshecho al salir se puede rehacer al volver", window.CanRedo && !window.CanUndo);
             driver.Redo();
-            Check("Cada menú conserva su historial", driver.Names().Contains("Segunda D") && driver.Save());
+            Check("Cada menú tiene su historial", driver.Names().Contains("Segunda D") && driver.Save());
             GoTo(MenuEditorMode.Folder);
-            driver.Undo();
-            Check("También el de la carpeta, ya guardado", window.PendingCount == 1 && driver.Names().Split(',').Contains("Carpeta"));
-            driver.Redo();
+            Check("El de la carpeta se vació al guardarla", !window.HasHistory && driver.Names().Contains("Carpeta B"));
 
+            GoTo(MenuEditorMode.File);
+            driver.Rename("Todo", "Todo A");
+            driver.Undo();
+            GoTo(MenuEditorMode.Folder);
             driver.Rename("Todo", "Todo B");
             driver.Save();
             GoTo(MenuEditorMode.File);
-            Check("Una entrada de los dos menús cambia en los dos, y el historial del otro ya no vale", driver.Names().Contains("Todo B") && !window.HasHistory);
+            Check("Una entrada de los dos menús cambia en los dos, y lo que el otro podía rehacer ya no vale", driver.Names().Contains("Todo B") && !window.HasHistory);
 
             driver.Call("SwitchSpecificEntries", RegistryMenuEntry.ExtensionScopePrefix + @".txt\shell");
             driver.Show();
             driver.Rename("Texto", "Texto B");
-            driver.Remove("Texto B");
             driver.Save();
+            driver.Remove("Texto B");
+            driver.Undo();
             driver.Call("SwitchSpecificEntries", (string)null);
             driver.Show();
             Check("Al dejar la extensión no se da por quitado nada", window.PendingCount == 0 && !window.HasHistory && !driver.Names().Contains("Texto"));
             driver.Call("SwitchSpecificEntries", RegistryMenuEntry.ExtensionScopePrefix + @".txt\shell");
             driver.Show();
-            driver.Undo(2);
-            Check("Al volver sigue su historial", driver.Names().Contains("Texto") && driver.Save() && ReadValue(Texts + "ShellEd_1", "MUIVerb") is "Texto");
+            driver.Redo();
+            Check("Al volver sigue su historial", !driver.Names().Contains("Texto") && driver.Save() && ReadValue(Texts + "ShellEd_1", "MUIVerb") == null);
             driver.Call("SwitchSpecificEntries", (string)null);
             driver.Show();
 
@@ -208,8 +218,8 @@ namespace ShellEd.Probe
             driver.Redo();
             var menu = (ContextMenu)driver.Call("CreateHistoryMenu");
             var items = menu.Items.OfType<MenuItem>().ToList();
-            Check("El desplegable enseña el historial, dónde está y qué está guardado", string.Join("|", items.Select(item => (item.Header as TextBlock)?.Text + ":" + item.InputGestureText))
-                == "Al abrir el menú:Guardado|Nombre cambiado a «Tercera B»:Ahora|:" && items[^1].IsEnabled);
+            Check("El desplegable enseña el historial y dónde está", string.Join("|", items.Select(item => (item.Header as TextBlock)?.Text + ":" + item.InputGestureText))
+                == "Como está guardado:|Nombre cambiado a «Tercera B»:Ahora|:" && items[^1].IsEnabled);
             items[0].RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
             driver.Show();
             Check("Y vuelve al punto que se elija", window.PendingCount == 0 && window.CanRedo && driver.Names().Contains("Tercera"));
@@ -230,8 +240,9 @@ namespace ShellEd.Probe
             Check("Al guardar queda dentro del menú y no fuera", driver.Save() && Load("Menu").Children.Count == 4 && !Exists("Tercera") && window.PendingCount == 0);
             Check("También se saca de él", (bool)driver.Call("MoveEntryTo", menu.Children.Single(entry => entry.Name == "uno"), null, null, true) && window.OpenMenu == null && driver.Save()
                 && Load("Menu").Children.Count == 3 && Loaded().Split(',').Contains("uno"));
-            driver.Undo(2);
-            Check("Y se deshacen los dos movimientos ya guardados", driver.Save() && Load("Menu").Children.Count == 3 && Exists("Tercera") && Load("Menu").Children.Any(entry => entry.Name == "uno")
+            driver.Call("MoveEntryTo", driver.Find("uno"), menu, null, true);
+            driver.Call("MoveEntryTo", menu.Children.Single(entry => entry.Name == "Tercera"), null, null, true);
+            Check("Y se vuelven a mover los dos a la vez", driver.Save() && Load("Menu").Children.Count == 3 && Loaded().Split(',').Contains("Tercera") && Load("Menu").Children.Any(entry => entry.Name == "uno")
                 && !Loaded().Split(',').Contains("uno"));
             Check("Un menú no se mete en otro", !(bool)driver.Call("MoveEntryTo", menu, menu, null, true) && !window.CanUndo);
             driver.ClearHistory();
@@ -240,13 +251,13 @@ namespace ShellEd.Probe
             driver.Save();
             var removed = RemovedEntryStore.Load().First(entry => entry.Name == "Tercera");
             driver.ClearHistory();
-            Check("Recuperar es un cambio más, sin guardar", (bool)driver.Call("RecoverEntry", removed) && window.PendingCount == 1 && !Exists("Tercera")
+            Check("Recuperar es un cambio más, sin guardar", (bool)driver.Call("RecoverEntry", removed) && window.PendingCount == 1 && !Loaded().Split(',').Contains("Tercera")
                 && driver.History.Texts[^1] == "«Tercera» recuperado");
             Check("No se recupera dos veces", !(bool)driver.Call("RecoverEntry", removed) && window.StatusText.Contains("ya está"));
             driver.Undo();
             Check("Se puede deshacer", window.PendingCount == 0 && driver.Entries.All(entry => entry.Name != "Tercera"));
             driver.Redo();
-            Check("Y al guardar vuelve, y su copia desaparece", driver.Save() && Exists(@"Tercera\command") && RemovedEntryStore.Load().All(entry => entry.Id != removed.Id));
+            Check("Y al guardar vuelve, y su copia desaparece", driver.Save() && Loaded().Split(',').Contains("Tercera") && RemovedEntryStore.Load().All(entry => entry.Id != removed.Id));
 
             driver.Remove("Menu");
             driver.Save();
@@ -279,7 +290,7 @@ namespace ShellEd.Probe
             Check("Las nuevas se acumulan sin preguntar", window.PendingCount == 5 && Titles() == "");
             driver.Selected = driver.Find("A");
             driver.Call("SetPlacement", ModernPlacement.MainMenu);
-            Check("Se guardan juntas y en orden", driver.Save() && Titles() == "1:A,2:B,3:M" && Children(2) == "uno,dos" && window.CanUndo);
+            Check("Se guardan juntas y en orden", driver.Save() && Titles() == "1:A,2:B,3:M" && Children(2) == "uno,dos" && !window.HasHistory);
 
             // Lo que hizo el usuario: quitar dos entradas y un menú y mover la de otra aplicación a «Extensiones».
             const string family = ModernPreviewChecks.Family;
@@ -301,34 +312,34 @@ namespace ShellEd.Probe
             driver.Show();
             Check("Se rehacen de una vez y se guardan", window.PendingCount == 4 && driver.Save() && Titles() == "" && context.Registrar.Slots() == ""
                 && ModernMenuPreferences.ReadPlacement(family) == ModernPlacement.Extensions && context.Service.LoadRemoved().Count == 3);
-            driver.Undo(4);
-            Check("Después de guardar también se deshacen", window.PendingCount >= 4 && Titles() == "" && driver.Names() == "A,B,M");
-            Check("Vuelven con su contenido, orden y sitio", driver.Save() && Titles() == "1:A,2:B,3:M" && Children(2) == "uno,dos" && context.Service.LoadRemoved().Count == 0
+            foreach (var copy in context.Service.LoadRemoved().OrderBy(entry => entry.Name).ToList()) Recover(driver, copy);
+            Check("Lo quitado se recupera sin guardar", window.PendingCount >= 3 && Titles() == "" && driver.Names() == "A,B,M");
+            Check("Vuelve con su contenido y a donde salía", driver.Save() && Titles() == "1:A,2:B,3:M" && Children(2) == "uno,dos" && context.Service.LoadRemoved().Count == 0
                 && ModernMenuPreferences.ReadPlacement(ModernPackageBuilder.GetFamilyName(1)) == ModernPlacement.MainMenu
-                && ModernMenuPreferences.ReadPlacement(family) == ModernPlacement.MainMenu && window.PendingCount == 0);
+                && ModernMenuPreferences.ReadPlacement(ModernPackageBuilder.GetFamilyName(2)) == ModernPlacement.Extensions && window.PendingCount == 0);
 
             driver.Open("M");
             driver.Remove("uno");
             Check("Un comando de un submenú se quita al guardar, con copia", Children(2) == "uno,dos" && driver.Save() && Children(2) == "dos"
                 && context.Service.LoadRemoved().Single().Scope.Contains("Dentro de «M»"));
-            driver.Undo();
-            Check("Y vuelve a su sitio", driver.Save() && Children(2) == "uno,dos" && context.Service.LoadRemoved().Count == 0);
+            Recover(driver, context.Service.LoadRemoved().Single());
+            Check("Y se recupera dentro de él", driver.Save() && Children(2) == "dos,uno" && context.Service.LoadRemoved().Count == 0);
             driver.Remove("uno");
             driver.Close();
             driver.Remove("M");
             driver.Save();
-            driver.Undo(2);
-            Check("Un menú quitado después de su contenido vuelve entero", driver.Save() && Children(2) == "uno,dos" && window.PendingCount == 0);
+            Recover(driver, context.Service.LoadRemoved().Single());
+            Check("Un menú quitado después de su contenido se recupera entero", driver.Save() && Children(2) == "dos,uno" && window.PendingCount == 0);
 
             // Mover.
             driver.Close();
             driver.Call("MoveEntryTo", driver.Find("A"), driver.Find("M"), null, true);
-            Check("Una entrada se mueve a un submenú y libera su hueco", window.PendingCount == 1 && driver.Save() && Titles() == "2:B,3:M" && Children(1) == "uno,dos,A");
-            driver.Undo();
-            Check("Deshacerlo la devuelve al primer nivel", driver.Save() && Titles() == "1:A,2:B,3:M" && Children(2) == "uno,dos" && window.PendingCount == 0);
-            driver.Call("MoveEntryTo", driver.Find("M").Children[0], null, null, true);
+            Check("Una entrada se mueve a un submenú y libera su hueco", window.PendingCount == 1 && driver.Save() && Titles() == "2:B,3:M" && Children(1) == "dos,uno,A");
+            driver.Call("MoveEntryTo", driver.Find("A"), null, driver.Get<System.Collections.ObjectModel.ObservableCollection<MenuEntry>>("modernEntries")[0], false);
+            Check("Y se saca de él delante de otra", driver.Save() && Titles() == "1:A,2:B,3:M" && Children(2) == "dos,uno" && window.PendingCount == 0);
+            driver.Call("MoveEntryTo", driver.Find("M").Children[1], null, null, true);
             Check("Un comando sale de su submenú", driver.Save() && Titles() == "1:A,2:B,3:M,4:uno" && Children(2) == "dos");
-            driver.Undo();
+            driver.Remove("uno");
             driver.Save();
 
             // Recuperar.
@@ -355,7 +366,7 @@ namespace ShellEd.Probe
                 && window.PendingCount == 1 && driver.Entries.All(entry => entry.Name != "Falla"));
             context.Registrar.FailRemoval = false;
             driver.Undo(2);
-            Check("Y se puede deshacer", driver.Names().Contains("Falla") && driver.Save() && Titles().StartsWith("1:A3,"));
+            Check("Y se puede deshacer", driver.Names().Contains("Falla") && driver.Save() && Titles().StartsWith("1:A3,") && !window.HasHistory);
 
             // Otro menú del moderno, que comparte los huecos.
             driver.ClearHistory();
@@ -366,10 +377,10 @@ namespace ShellEd.Probe
             driver.Show();
             driver.AddCommand("Carpeta");
             driver.Selected = driver.Find("Carpeta");
-            Check("En otro menú el historial es otro", driver.Save() && !driver.History.Texts.Any(text => text.EndsWith("quitado")));
+            Check("Guardar en otro menú no toca lo de este", driver.Save() && Titles().Contains("Carpeta"));
             driver.Call("SetContextTarget", MenuEditorMode.File, false, false);
-            driver.Undo();
-            Check("Y al volver se deshace sin tocar lo del otro", driver.Save() && driver.Names() == files && Titles().Contains("Carpeta") && window.PendingCount == 0);
+            Recover(driver, context.Service.LoadRemoved().First());
+            Check("Y al volver se recupera sin tocar lo del otro", driver.Save() && driver.Names().Split(",").Order().SequenceEqual(files.Split(",").Order()) && Titles().Contains("Carpeta") && window.PendingCount == 0);
 
             // Cambios de fuera.
             driver.Rename("A3", "A5");
@@ -463,10 +474,10 @@ namespace ShellEd.Probe
 
             driver.Remove("R3");
             driver.Save();
+            Recover(driver, context.Service.LoadRemoved().First(entry => entry.Name == "R3"));
             context.Trust.Items.Clear();
-            driver.Undo();
             Check("Sin certificado no vuelve, se dice y no se pierde el historial", !driver.Save() && driver.Error.Contains("certificado") && window.PendingCount == 1
-                && window.CanRedo && window.CanUndo && context.Service.LoadRemoved().Any(entry => entry.Name == "R3"));
+                && window.CanUndo && context.Service.LoadRemoved().Any(entry => entry.Name == "R3"));
             context.Service.InstallCertificate(null, CancellationToken.None);
             Check("Con él, se guarda", driver.Save() && context.Titles().Contains("R3") && window.PendingCount == 0);
         }

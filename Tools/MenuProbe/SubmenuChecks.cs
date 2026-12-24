@@ -116,9 +116,10 @@ namespace ShellEd.Probe
             var removed = RemovedEntryStore.Load().Where(entry => entry.Name == "Con anidado").ToList();
             Check("Al quitar el menú, desaparece entero con una sola copia",
                 removed.Count == 1 && Registry.CurrentUser.OpenSubKey(Files + "Con anidado") == null);
-            driver.Undo();
+            driver.Call("RecoverEntry", removed[0]);
+            driver.Show();
             Save(driver);
-            Check("Al deshacerlo vuelve completo, con sus anidados", Dump(Files + "Con anidado") == whole && IsIntact());
+            Check("Al recuperarlo vuelve completo, con sus anidados", Dump(Files + "Con anidado") == whole && IsIntact());
             driver.ClearHistory();
         }
 

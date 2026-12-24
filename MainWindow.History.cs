@@ -8,7 +8,7 @@ using System.Windows.Controls.Primitives;
 
 namespace ShellEd
 {
-    /// <summary>Historial de cada menú. Dura mientras ShellEd está abierto, también después de guardar.</summary>
+    /// <summary>Historial de los cambios sin guardar de cada menú. Se vacía al guardar.</summary>
     public partial class MainWindow
     {
         private readonly record struct MenuKey(bool IsModern, MenuEditorMode Mode, bool IsDesktop, string Scope);
@@ -146,10 +146,10 @@ namespace ShellEd
         {
             UndoRedoService history = undoRedoService;
             var menu = new ContextMenu { Placement = PlacementMode.Bottom, MaxHeight = 420 };
-            foreach (var (text, index) in history.Texts.Prepend("Al abrir el menú").Select((text, index) => (text, index)))
+            foreach (var (text, index) in history.Texts.Prepend(needsReload ? "Antes de los cambios" : "Como está guardado").Select((text, index) => (text, index)))
             {
-                bool isCurrent = index == history.Position, isSaved = index == history.SavedPosition;
-                string mark = isCurrent ? isSaved ? "Ahora · Guardado" : "Ahora" : isSaved ? "Guardado" : null;
+                bool isCurrent = index == history.Position;
+                string mark = isCurrent ? "Ahora" : null;
                 var item = new MenuItem
                 {
                     Header = new TextBlock { Text = text, MaxWidth = 340, TextTrimming = TextTrimming.CharacterEllipsis },
@@ -172,8 +172,8 @@ namespace ShellEd
 
         private void DiscardFromMenu()
         {
-            // Si se cambió algo después de deshacer lo guardado, estos cambios no se podrían rehacer.
-            if (undoRedoService.LosesChangesOnReturn && MessageDialog.Show(this,
+            // Si solo se guardó una parte, hay que volver a leer el menú y el historial empieza de nuevo.
+            if (needsReload && MessageDialog.Show(this,
                 "Los cambios sin guardar de este menú se perderán y no se podrán rehacer. ¿Quieres continuar?",
                 "Deshacer cambios", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
             DiscardPendingChanges();

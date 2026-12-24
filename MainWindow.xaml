@@ -265,12 +265,16 @@
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                        <Button Click="Undo_Click" IsEnabled="{Binding CanUndo}" Height="28" Padding="8,0" Margin="0,0,4,0"
+                        <Button Click="Undo_Click" IsEnabled="{Binding CanUndo}" Height="28" Padding="8,0" Margin="0"
                                 ToolTip="Deshacer último cambio (Ctrl+Z)" AutomationProperties.Name="Deshacer">
                             <StackPanel Orientation="Horizontal">
                                 <TextBlock Text="&#xE7A7;" FontFamily="Segoe MDL2 Assets" FontSize="16" Margin="0,0,5,0" />
                                 <TextBlock Text="Deshacer" />
                             </StackPanel>
+                        </Button>
+                        <Button Click="History_Click" IsEnabled="{Binding HasHistory}" Height="28" Padding="5,0" Margin="-1,0,6,0"
+                                ToolTip="Ver el historial de este menú y volver a cualquier punto" AutomationProperties.Name="Historial">
+                            <TextBlock Text="&#xE70D;" FontFamily="Segoe MDL2 Assets" FontSize="10" />
                         </Button>
                         <Button Click="Redo_Click" IsEnabled="{Binding CanRedo}" Height="28" Padding="8,0" Margin="0,0,0,0"
                                 ToolTip="Rehacer último cambio (Ctrl+Y)" AutomationProperties.Name="Rehacer">
@@ -278,10 +282,6 @@
                                 <TextBlock Text="&#xE7A6;" FontFamily="Segoe MDL2 Assets" FontSize="16" Margin="0,0,5,0" />
                                 <TextBlock Text="Rehacer" />
                             </StackPanel>
-                        </Button>
-                        <Button Click="History_Click" IsEnabled="{Binding HasHistory}" Height="28" Padding="6,0" Margin="4,0,0,0"
-                                ToolTip="Ver el historial de este menú y volver a cualquier punto" AutomationProperties.Name="Historial">
-                            <TextBlock Text="&#xE70D;" FontFamily="Segoe MDL2 Assets" FontSize="10" />
                         </Button>
                     </StackPanel>
                     <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">

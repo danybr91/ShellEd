@@ -157,7 +157,7 @@ namespace ShellEd
             var result = new ModernSaveResult(slots);
             try
             {
-                foreach (int slot in reused) result.Removed[slot] = RemovedModernEntryStore.Add(storage, loaded[slot]);
+                foreach (int slot in reused) result.Removed[slot] = AddRemoved(slot, loaded[slot]);
                 foreach (ModernMenuNode child in removedChildren ?? Array.Empty<ModernMenuNode>()) result.Copies.Add(RemovedModernEntryStore.Add(storage, child));
                 if (added.Count > 0) DeployComponent();
                 foreach (var (slot, text) in texts.Where(item => item.Text != previous[item.Slot])) storage.WriteText(slot, text);
@@ -208,10 +208,17 @@ namespace ShellEd
             if (Directory.Exists(storage.Component)) DeployComponent();
         }
 
+        private string AddRemoved(int slot, ModernMenuNode node)
+        {
+            ModernPlacement placement = ModernMenuPreferences.ReadPlacement(ModernPackageBuilder.GetFamilyName(slot));
+            if (placement != ModernPlacement.Unknown) node.InMainMenu = placement == ModernPlacement.MainMenu;
+            return RemovedModernEntryStore.Add(storage, node);
+        }
+
         /// <summary>Devuelve el identificador de la copia que conserva.</summary>
         private string RemoveEntry(int slot, ModernMenuNode node)
         {
-            string id = RemovedModernEntryStore.Add(storage, node);
+            string id = AddRemoved(slot, node);
             try
             {
                 registrar.Unregister(new[] { slot });

@@ -166,6 +166,10 @@ namespace ShellEd
                 entry = OwnModernMenuEntry.FromNode(node);
                 entry.RemovedCopy = removed.Id;
                 entry.SetDefaultPlacement();
+                if (node.InMainMenu is { } isMain && ModernMenuPreferences.IsSupported)
+                {
+                    ((IModernPlacement)entry).Placement = isMain ? ModernPlacement.MainMenu : ModernPlacement.Extensions;
+                }
             }
             // Si su menú ya no existe, vuelve al primer nivel de los mismos sitios.
             entry.Scope.Places = menu == null ? node.Places?.ToList() : null;

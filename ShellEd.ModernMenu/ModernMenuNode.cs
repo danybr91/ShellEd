@@ -25,6 +25,9 @@ namespace ShellEd
         /// <summary>Título del menú del que se quitó. Solo lo tienen las copias de los comandos de un submenú.</summary>
         public string Menu { get; set; }
 
+        /// <summary>Indica si salía en el menú principal. Solo lo tienen las copias de las entradas quitadas.</summary>
+        public bool? InMainMenu { get; set; }
+
         [JsonIgnore]
         public bool IsMenu => Children?.Count > 0;
 
@@ -63,6 +66,7 @@ namespace ShellEd
                     case "parameters": node.Parameters = value.GetString(); break;
                     case "places": node.Places = ReadTexts(value); break;
                     case "menu": node.Menu = value.GetString(); break;
+                    case "inMainMenu": node.InMainMenu = value.GetBoolean(); break;
                     case "extensions": node.Extensions = ReadTexts(value); break;
                     case "children":
                         node.Children = new List<ModernMenuNode>();
