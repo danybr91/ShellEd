@@ -2,7 +2,6 @@ using Microsoft.Win32;
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Runtime.InteropServices;
 using System.Text.RegularExpressions;
 
 namespace ShellEd
@@ -42,9 +41,6 @@ namespace ShellEd
             private readonly Dictionary<string, bool> pending = new(StringComparer.OrdinalIgnoreCase);
             private readonly Dictionary<string, string> names = new(StringComparer.OrdinalIgnoreCase);
             private readonly Dictionary<string, MenuEntry> menuItems = new(StringComparer.OrdinalIgnoreCase);
-
-            [DllImport("shell32.dll")]
-            private static extern void SHChangeNotify(int eventId, uint flags, IntPtr item1, IntPtr item2);
 
             /// <summary>Avisa de que ha cambiado lo que se mostrará en la vista previa.</summary>
             public event Action Changed;
@@ -322,8 +318,7 @@ namespace ShellEd
                     pending.Remove(target);
                 }
 
-                const int ShcneAssocChanged = 0x08000000;
-                SHChangeNotify(ShcneAssocChanged, 0, IntPtr.Zero, IntPtr.Zero);
+                ExplorerMenus.NotifyChanged();
                 return true;
             }
 

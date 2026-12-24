@@ -24,6 +24,10 @@ namespace ShellEd.Probe
         public string Question { get; private set; }
         public string Error { get; private set; }
 
+        /// <summary>Lo que Windows tenía cada vez que se avisó al Explorador.</summary>
+        public List<string> Notices { get; } = new List<string>();
+        public Func<string> DescribeWindows { get; set; } = () => null;
+
         public WindowDriver()
         {
             Set("showSaveErrors", (Action<string>)(text => Error = text));
@@ -32,6 +36,7 @@ namespace ShellEd.Probe
                 Question = text;
                 return Answer ?? throw new InvalidOperationException("Pregunta inesperada: " + text);
             }));
+            Set("notifyExplorer", (Action)(() => Notices.Add(DescribeWindows())));
             Set("confirmOverwrite", (Func<string, bool>)(text =>
             {
                 Question = text;

@@ -380,6 +380,7 @@ namespace ShellEd.Probe
             Check("Si no, no pregunta", driver.Save() && driver.Question == null && Titles().StartsWith("1:A5,"));
 
             RunFilledMenu(driver, context);
+            RunNotices(driver, context);
             RunSlots(driver, context);
             driver.ClearHistory();
         }
@@ -412,6 +413,30 @@ namespace ShellEd.Probe
                 context.Storage.WriteText(slot, text);
             }
             Check($"Quitar un menú llenado después de guardarlo no avisa de cambios de fuera ({(context != null ? "moderno" : "clásico")})", driver.Save() && driver.Question == null);
+        }
+
+        /// <summary>El Explorador se entera de los paquetes que cambian, cuando ya está escrito dónde salen.</summary>
+        private static void RunNotices(WindowDriver driver, ModernServiceChecks.Context context)
+        {
+            driver.Close();
+            driver.DescribeWindows = () => string.Join(",", context.Registrar.Packages.Keys.Order().Select(slot =>
+                slot + ":" + ModernMenuPreferences.ReadPlacement(ModernPackageBuilder.GetFamilyName(slot))));
+            driver.AddCommand("Aviso");
+            driver.Call("SetPlacement", ModernPlacement.MainMenu);
+            driver.Notices.Clear();
+            driver.Save();
+            Check("Al añadir una entrada se avisa una vez, con su paquete y su sitio ya guardados",
+                driver.Notices.Count == 1 && driver.Notices[0].EndsWith(((OwnModernMenuEntry)driver.Find("Aviso")).Slot + ":MainMenu"));
+            driver.Rename("Aviso", "Aviso B");
+            driver.Save();
+            Check("Cambiar solo el nombre no avisa, porque el componente lo lee cada vez", driver.Notices.Count == 1);
+            driver.Selected = driver.Find("Aviso B");
+            driver.Call("SetPlacement", ModernPlacement.Extensions);
+            driver.Save();
+            Check("Cambiar dónde sale avisa", driver.Notices.Count == 2 && driver.Notices[1].EndsWith(":Extensions"));
+            driver.Remove("Aviso B");
+            driver.Save();
+            Check("Quitarla también", driver.Notices.Count == 3 && driver.Notices[2] != driver.Notices[1]);
         }
 
         private static void RunSlots(WindowDriver driver, ModernServiceChecks.Context context)

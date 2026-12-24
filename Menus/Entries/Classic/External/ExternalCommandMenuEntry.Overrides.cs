@@ -19,9 +19,6 @@ namespace ShellEd
         private static extern int AssocQueryString(uint flags, uint query, string association,
             string? extra, StringBuilder result, ref uint length);
 
-        [DllImport("shell32.dll")]
-        private static extern void SHChangeNotify(int eventId, uint flags, IntPtr item1, IntPtr item2);
-
         private static IEnumerable<string> GetMenuScopes(MenuEditorMode mode, bool desktop, string? extension)
         {
             if (mode == MenuEditorMode.Background)
@@ -321,7 +318,7 @@ namespace ShellEd
                 }
                 if (changed)
                 {
-                    SHChangeNotify(0x08000000, 0, IntPtr.Zero, IntPtr.Zero);
+                    ExplorerMenus.NotifyChanged();
                 }
                 return changed;
             }

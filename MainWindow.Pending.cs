@@ -31,6 +31,7 @@ namespace ShellEd
         private Action<string> showSaveErrors;
         private Func<string, MessageBoxResult> askPendingChanges;
         private Func<string, bool> confirmOverwrite;
+        private Action notifyExplorer = ExplorerMenus.NotifyChanged;
 
         public int PendingCount { get; private set; }
         public bool HasPendingChanges => PendingCount > 0;
@@ -139,6 +140,7 @@ namespace ShellEd
                 elements.Remove(child);
             }
 
+            var placements = GetSavedPlacements();
             bool changed = false, orderChanged = false, needsExplorerRestart = false;
             try
             {
@@ -174,6 +176,9 @@ namespace ShellEd
                     otherErrors.Add(error.Message);
                 }
             }
+
+            // Va al final: el Explorador tiene que encontrar ya los paquetes y dónde sale cada uno.
+            if (!placements.SequenceEqual(GetSavedPlacements())) notifyExplorer();
 
             var settingErrors = new Dictionary<CommandVisibility, string>();
             changed |= externalCommands.Save(externalCommands.Pending, settingErrors);
@@ -221,6 +226,11 @@ namespace ShellEd
             if (needsExplorerRestart) OfferExplorerRestart();
             return !HasPendingChanges;
         }
+
+        /// <summary>Paquetes que Windows tiene del menú moderno y dónde salen, también los pendientes de otras aplicaciones.</summary>
+        private List<(string Family, ModernPlacement Placement)> GetSavedPlacements() => modernEntries.Concat(removedEntries.Keys)
+            .OfType<OwnModernMenuEntry>().Where(entry => entry.Slot > 0).Select(entry => ((IModernPlacement)entry).Family).Order()
+            .Concat(modernPlacements.Keys).Select(family => (family, ModernMenuPreferences.ReadPlacement(family))).ToList();
 
         private string GetSavedText()
         {
