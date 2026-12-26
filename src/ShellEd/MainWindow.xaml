@@ -83,7 +83,7 @@
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
-        <Grid Grid.Row="0" Margin="0,0,0,16">
+        <StackPanel Grid.Row="0" Margin="0,0,0,16">
             <Grid>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
@@ -122,7 +122,8 @@
                     <Button Content="Acerca de" Click="About_Click" />
                 </StackPanel>
             </Grid>
-        </Grid>
+            <local:RenewalNotice x:Name="RenewalNotice" IsBar="True" Renew="RenewalNotice_Renew" Visibility="Collapsed" Margin="0,16,0,0" />
+        </StackPanel>
 
         <Grid Grid.Row="1" Grid.IsSharedSizeScope="True">
             <Grid.ColumnDefinitions>

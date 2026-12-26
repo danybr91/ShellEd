@@ -1,6 +1,8 @@
+using Microsoft.Win32;
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.IO.Compression;
 using System.Linq;
 using System.Security.Cryptography.X509Certificates;
 using System.Threading;
@@ -225,6 +227,211 @@ namespace ShellEd.Probe
             Check("Y con él se llega justo al máximo", service.GetUsedCount() == ModernMenuSlots.Count);
         }
 
+        /// <summary>Reservas firmadas por la 1.0.0, cuyos paquetes cargan el componente con su nombre anterior.</summary>
+        public static void RunOldComponent()
+        {
+            using (var folder = new TestFolder())
+            {
+                var context = new Context(folder.Path);
+                ModernMenuService service = context.Service;
+                service.InstallCertificate(null, CancellationToken.None);
+                string first = service.FindCertificate().Thumbprint;
+                Check("Con la reserva actual no se pide nada", service.GetCertificateState() == ModernCertificateState.Valid
+                    && Describe(service) == $"Certificado instalado. Caduca el {service.FindCertificate().NotAfter:dd/MM/yyyy}.|");
+
+                MakeOld(context, first);
+                Check("Una reserva con el componente anterior no sirve", service.GetCertificateState() == ModernCertificateState.Missing && service.HasAnyCertificate());
+                Check("Configuración lo avisa en el recuadro, sin repetir el texto ni el botón", Describe(service) == "aviso");
+                Check("No se agregan entradas con ella ni se escribe nada", Fails(() => service.Save(New("Uno")))
+                    && context.Storage.GetUsedSlots().Count == 0 && context.Registrar.Packages.Count == 0);
+
+                context.Trust.Calls = 0;
+                service.InstallCertificate(null, CancellationToken.None);
+                Check("Sin entradas, renovar pide un solo permiso y cambia la reserva", context.Trust.Calls == 1 && context.Trust.Items.Count == 1
+                    && context.ReserveCount == 1 && service.GetCertificateState() == ModernCertificateState.Valid && service.FindCertificate().Thumbprint != first);
+                service.Save(New("Uno"));
+                Check("Y las nuevas usan el componente actual", context.Titles() == "1:Uno" && UsesComponent(context, 1, "ExplorerExtension"));
+            }
+
+            using (var folder = new TestFolder())
+            {
+                var context = new Context(folder.Path);
+                ModernMenuService service = context.Service;
+                service.InstallCertificate(null, CancellationToken.None);
+                service.Save(New("Uno", "Dos"));
+                MakeOld(context, service.FindCertificate().Thumbprint);
+                Check("Las entradas de la 1.0.0 usan el componente anterior", UsesComponent(context, 1, "ModernMenu") && UsesComponent(context, 2, "ModernMenu"));
+
+                var entries = service.Load(out _).ToList();
+                entries[0].Node.Title = "Uno cambiada";
+                context.Registrar.Log.Clear();
+                service.Save(entries);
+                Check("Antes de renovar se pueden editar", context.Titles() == "1:Uno cambiada,2:Dos" && context.Registrar.Log.Count == 0);
+                Check("Pero no agregar otras", Fails(() => service.Save(service.Load(out _).Append((0, new ModernMenuNode { Title = "Tres" })).ToList()))
+                    && context.Titles() == "1:Uno cambiada,2:Dos");
+
+                string data = context.Storage.ReadText(1) + context.Storage.ReadText(2);
+                context.Trust.Calls = 0;
+                context.Registrar.Log.Clear();
+                IList<string> errors = service.InstallCertificate(null, CancellationToken.None);
+                Check("Al renovar pasan a los paquetes nuevos sin perder sus datos", errors.Count == 0 && context.Trust.Calls == 1
+                    && string.Join(",", context.Registrar.Log) == "actualizar 1,2" && data == context.Storage.ReadText(1) + context.Storage.ReadText(2)
+                    && UsesComponent(context, 1, "ExplorerExtension") && UsesComponent(context, 2, "ExplorerExtension"));
+                Check("Después ya no se pide nada", service.GetCertificateState() == ModernCertificateState.Valid);
+            }
+        }
+
+        /// <summary>El certificado ya ha cambiado, pero alguna entrada sigue con su paquete anterior.</summary>
+        public static void RunPendingRenewal()
+        {
+            using (var folder = new TestFolder())
+            {
+                var context = new Context(folder.Path);
+                ModernMenuService service = context.Service;
+                service.InstallCertificate(null, CancellationToken.None);
+                service.Save(New("Uno", "Dos", "Tres"));
+                string first = service.FindCertificate().Thumbprint;
+                context.Storage.WriteText(120, new ModernMenuNode { Title = "Antigua" }.ToJson());
+                context.Registrar.Packages[120] = "antiguo";
+                MakeOld(context, first);
+                string data = context.Data();
+
+                context.Trust.Interrupt = true;
+                context.Registrar.Log.Clear();
+                Check("La renovación se interrumpe con el certificado ya cambiado", Fails(() => service.InstallCertificate(null, CancellationToken.None))
+                    && context.Trust.Items.Count == 1 && service.FindCertificate().Thumbprint != first && context.Registrar.Log.Count == 0);
+                service = context.CreateService();
+                string second = service.FindCertificate().Thumbprint;
+                Check("Al volver a abrir ShellEd se detecta que quedan entradas", service.GetCertificateState() == ModernCertificateState.Valid
+                    && service.GetRenewal() == ModernRenewal.Entries && data == context.Data());
+                Check("Configuración lo avisa y sigue mostrando el estado del certificado", Describe(service) == "entradas");
+
+                context.Trust.Calls = 0;
+                context.Registrar.FailOn = 2;
+                IList<string> errors = service.UpdatePendingEntries();
+                Check("Al reintentar, si falla una se actualizan las demás", errors.Count == 1 && context.Updates() == "actualizar 1,2,3"
+                    && context.Registrar.Packages[1].Contains(second) && context.Registrar.Packages[2].Contains(first) && context.Registrar.Packages[3].Contains(second));
+                Check("Y se sigue avisando de la que falta", service.GetRenewal() == ModernRenewal.Entries && Describe(service) == "entradas");
+
+                context.Registrar.FailOn = 0;
+                context.Registrar.Log.Clear();
+                Check("El siguiente intento solo actualiza la que falta", service.UpdatePendingEntries().Count == 0 && context.Updates() == "actualizar 2"
+                    && context.Registrar.Packages[2].Contains(second));
+                Check("Reintentar no pide permiso ni crea otro certificado", context.Trust.Calls == 0 && context.ReserveCount == 1
+                    && service.FindCertificate().Thumbprint == second && data == context.Data());
+                Check("El hueco 120 no se puede actualizar y no deja el aviso puesto", context.Registrar.Packages[120] == "antiguo"
+                    && service.GetRenewal() == ModernRenewal.None && Describe(service).StartsWith("Certificado instalado."));
+                context.Registrar.Log.Clear();
+                Check("Sin nada pendiente, reintentar no hace nada", service.UpdatePendingEntries().Count == 0 && context.Registrar.Log.Count == 0);
+                context.Registrar.Packages.Remove(1);
+                Check("Una que Windows ya no tiene no cuenta como pendiente", service.GetRenewal() == ModernRenewal.None);
+
+                MakeOld(context, second);
+                context.Registrar.FailOn = 3;
+                errors = service.InstallCertificate(null, CancellationToken.None);
+                Check("Si falla una al renovar, también queda pendiente", errors.Count == 1 && service.GetRenewal() == ModernRenewal.Entries);
+                context.Registrar.FailOn = 0;
+                context.Registrar.Log.Clear();
+                Check("Y se puede terminar", service.UpdatePendingEntries().Count == 0 && context.Updates() == "actualizar 3" && service.GetRenewal() == ModernRenewal.None);
+            }
+
+            var versions = ModernPackageRegistrar.ReadVersions(new[] { "ShellEd.Menu.001_1.355.1100.0_x64__t9ga3bpkcrfzr", "ShellEd.Menu.001_1.359.1143.0_x64__t9ga3bpkcrfzr",
+                "ShellEd.Menu.002_rara", "ShellEd.Menu.003", "Otra_9.0.0.0_x64__abc" });
+            Check("Se lee la versión de cada paquete registrado", versions.Count == 3 && versions["ShellEd.Menu.001"] == new Version(1, 359, 1143, 0)
+                && versions["ShellEd.Menu.002"] == null && versions["ShellEd.Menu.003"] == null);
+            RunKeptData();
+        }
+
+        /// <summary>Submenús, iconos, límites y sitio, antes y después de renovar, también si se termina en un segundo intento.</summary>
+        private static void RunKeptData()
+        {
+            using var registry = new TestRegistry();
+            using var folder = new TestFolder();
+            var context = new Context(folder.Path);
+            ModernMenuService service = context.Service;
+            const string Preferences = @"Software\Microsoft\Windows\CurrentVersion\Explorer\ContextMenu\Preferences\ShowExtensions";
+            using (RegistryKey key = Registry.CurrentUser.CreateSubKey(Preferences)) key.SetValue("Enabled", 1);
+            service.InstallCertificate(null, CancellationToken.None);
+            service.Save(new[]
+            {
+                (0, new ModernMenuNode { Title = "Limitada", Icon = "shell32.dll,3", Executable = "notepad.exe", Parameters = "\"%1\"",
+                    Places = new List<string> { ModernMenuPlaces.File }, Extensions = new List<string> { ".txt", ".md" } }),
+                (0, new ModernMenuNode { Title = "Submenú", Icon = "shell32.dll,4", Places = new List<string> { ModernMenuPlaces.Folder, ModernMenuPlaces.Background },
+                    Children = new List<ModernMenuNode>
+                    {
+                        new() { Title = "Primero", Icon = "shell32.dll,5", Executable = "calc.exe" },
+                        new() { Title = "Segundo", Icon = "shell32.dll,6", Executable = "cmd.exe", Parameters = "/k" }
+                    } })
+            });
+            ModernMenuPreferences.WritePlacement(ModernPackageBuilder.GetFamilyName(1), ModernPlacement.Extensions);
+            ModernMenuPreferences.WritePlacement(ModernPackageBuilder.GetFamilyName(2), ModernPlacement.MainMenu);
+
+            bool IsKept()
+            {
+                var entries = service.Load(out int unreadable);
+                if (unreadable > 0 || entries.Count != 2) return false;
+                ModernMenuNode limited = entries[0].Node, menu = entries[1].Node;
+                return limited.Title == "Limitada" && limited.Icon == "shell32.dll,3" && limited.Parameters == "\"%1\""
+                    && limited.Places.SequenceEqual(new[] { "file" }) && limited.Extensions.SequenceEqual(new[] { ".txt", ".md" })
+                    && menu.Title == "Submenú" && menu.Icon == "shell32.dll,4" && menu.Places.SequenceEqual(new[] { "folder", "background" })
+                    && string.Join(";", menu.Children.Select(child => $"{child.Title}|{child.Icon}|{child.Executable}|{child.Parameters}"))
+                        == "Primero|shell32.dll,5|calc.exe|;Segundo|shell32.dll,6|cmd.exe|/k"
+                    && ModernMenuPreferences.ReadPlacement(ModernPackageBuilder.GetFamilyName(1)) == ModernPlacement.Extensions
+                    && ModernMenuPreferences.ReadPlacement(ModernPackageBuilder.GetFamilyName(2)) == ModernPlacement.MainMenu;
+            }
+
+            MakeOld(context, service.FindCertificate().Thumbprint);
+            string data = context.Data();
+            Check("Antes de renovar están completas", IsKept());
+            Check("Al renovar conservan submenús, iconos, extensiones, orden y sitio", service.InstallCertificate(null, CancellationToken.None).Count == 0
+                && service.GetRenewal() == ModernRenewal.None && data == context.Data() && IsKept());
+
+            MakeOld(context, service.FindCertificate().Thumbprint);
+            context.Trust.Interrupt = true;
+            Check("Si se interrumpe, también", Fails(() => service.InstallCertificate(null, CancellationToken.None)) && data == context.Data() && IsKept());
+            Check("Y al terminarla", service.UpdatePendingEntries().Count == 0 && service.GetRenewal() == ModernRenewal.None && data == context.Data() && IsKept());
+        }
+
+        /// <summary>Lo que muestra «Configuración», sin abrirla: el recuadro, o el estado y, si se ve, el botón.</summary>
+        private static string Describe(ModernMenuService service)
+        {
+            var dialog = new SettingsDialog(false, service, null);
+            var button = (System.Windows.Controls.Button)dialog.FindName("InstallCertificateButton");
+            var status = (System.Windows.Controls.TextBlock)dialog.FindName("CertificateStatus");
+            var notice = (RenewalNotice)dialog.FindName("RenewalNotice");
+            if (notice.Visibility == System.Windows.Visibility.Visible)
+            {
+                if (notice.Renewal == ModernRenewal.Entries && button.Visibility != System.Windows.Visibility.Visible
+                    && status.Visibility == System.Windows.Visibility.Visible && status.Text.StartsWith("Certificado instalado.")) return "entradas";
+                return status.Visibility == System.Windows.Visibility.Visible || button.Visibility == System.Windows.Visibility.Visible ? "repetido" : "aviso";
+            }
+            return status.Text + "|"
+                + (button.Visibility == System.Windows.Visibility.Visible ? button.Content : "");
+        }
+
+        internal static void MakeOld(Context context, string thumbprint)
+        {
+            foreach (string package in Directory.GetFiles(Path.Combine(context.Storage.Reserves, thumbprint), "*.msix"))
+            {
+                string manifest = ReadManifest(package).Replace("ShellEd.ExplorerExtension.comhost.dll", "ShellEd.ModernMenu.comhost.dll");
+                using ZipArchive archive = ZipFile.Open(package, ZipArchiveMode.Update);
+                archive.GetEntry("AppxManifest.xml").Delete();
+                using var writer = new StreamWriter(archive.CreateEntry("AppxManifest.xml").Open());
+                writer.Write(manifest);
+            }
+            foreach (int slot in context.Registrar.Packages.Keys) context.Registrar.Versions[slot] = new Version(1, 0, 0, 0);
+        }
+
+        private static bool UsesComponent(Context context, int slot, string name) =>
+            ReadManifest(context.Registrar.Packages[slot]).Contains($"Path=\"componente\\ShellEd.{name}.comhost.dll\"");
+
+        internal static string ReadManifest(string package)
+        {
+            using ZipArchive archive = ZipFile.OpenRead(package);
+            using var reader = new StreamReader(archive.GetEntry("AppxManifest.xml").Open());
+            return reader.ReadToEnd();
+        }
+
         public static void RunStorage()
         {
             using var folder = new TestFolder();
@@ -271,7 +478,7 @@ namespace ShellEd.Probe
                 && !ModernMenuScope.Matches(node, MenuEditorMode.File, false, ".png") && ModernMenuScope.Describe(node) == "Archivos .txt");
         }
 
-        private static (int, ModernMenuNode)[] New(params string[] titles) =>
+        internal static (int, ModernMenuNode)[] New(params string[] titles) =>
             titles.Select(title => (0, new ModernMenuNode { Title = title, Executable = "notepad.exe" })).ToArray();
 
         internal sealed class Context
@@ -282,8 +489,11 @@ namespace ShellEd.Probe
                 Directory.CreateDirectory(Source);
                 File.WriteAllText(Path.Combine(Source, "componente.dll"), "versión");
                 Storage = new ModernMenuStorage(Path.Combine(root, "menu"));
-                Service = new ModernMenuService(Storage, Trust, Registrar, new ModernPackageReserve(Storage, 3), Source);
+                Service = CreateService();
             }
+
+            /// <summary>Otra instancia sobre lo mismo, como al volver a abrir ShellEd.</summary>
+            public ModernMenuService CreateService() => new(Storage, Trust, Registrar, new ModernPackageReserve(Storage, 3), Source);
 
             public string Source { get; }
             public ModernMenuStorage Storage { get; }
@@ -291,6 +501,10 @@ namespace ShellEd.Probe
             public FakeRegistrar Registrar { get; } = new();
             public ModernMenuService Service { get; }
             public int ReserveCount => Directory.Exists(Storage.Reserves) ? Directory.GetDirectories(Storage.Reserves).Length : 0;
+
+            public string Data() => string.Join("\n", Storage.GetUsedSlots().Select(slot => slot + Storage.ReadText(slot)));
+
+            public string Updates() => string.Join(";", Registrar.Log.Where(line => line.StartsWith("actualizar")));
 
             public string Titles() => string.Join(",", Storage.Load(out _).Select(entry => $"{entry.Slot}:{entry.Node.Title}"));
         }
@@ -301,6 +515,9 @@ namespace ShellEd.Probe
             public bool Reject { get; set; }
             public int Calls { get; set; }
 
+            /// <summary>Se corta una vez, justo después de cambiar el certificado.</summary>
+            public bool Interrupt { get; set; }
+
             public IList<X509Certificate2> Find() => Items.ToList();
 
             public void Replace(X509Certificate2 certificate, IList<string> previous)
@@ -309,12 +526,16 @@ namespace ShellEd.Probe
                 if (Reject) throw new OperationCanceledException();
                 Items.RemoveAll(item => previous.Contains(item.Thumbprint));
                 if (certificate != null) Items.Add(X509CertificateLoader.LoadCertificate(certificate.RawData));
+                if (!Interrupt) return;
+                Interrupt = false;
+                throw new IOException("Interrupción provocada.");
             }
         }
 
         internal sealed class FakeRegistrar : IModernPackageRegistrar
         {
             public SortedDictionary<int, string> Packages { get; } = new();
+            public Dictionary<int, Version> Versions { get; } = new();
             public List<string> Log { get; } = new();
             public int FailOn { get; set; }
             public bool FailRemoval { get; set; }
@@ -328,14 +549,14 @@ namespace ShellEd.Probe
                 foreach (var (slot, package) in packages.OrderBy(item => item.Key))
                 {
                     if (slot == FailOn) throw new IOException("Fallo provocado.");
-                    Packages[slot] = package;
+                    Set(slot, package);
                 }
             }
 
             public IList<string> Update(IReadOnlyDictionary<int, string> packages)
             {
                 Log.Add("actualizar " + string.Join(",", packages.Keys.Order()));
-                foreach (var (slot, package) in packages.Where(item => item.Key != FailOn)) Packages[slot] = package;
+                foreach (var (slot, package) in packages.Where(item => item.Key != FailOn)) Set(slot, package);
                 return packages.Keys.Where(slot => slot == FailOn).Select(slot => $"Menú {slot:D3}: fallo provocado.").ToList();
             }
 
@@ -345,7 +566,18 @@ namespace ShellEd.Probe
                 foreach (int slot in slots) Packages.Remove(slot);
             }
 
-            public IReadOnlyCollection<string> GetRegistered() => Packages.Keys.Select(ModernPackageBuilder.GetPackageName).ToList();
+            public IReadOnlyDictionary<string, Version> GetRegistered() => Packages.Keys.ToDictionary(ModernPackageBuilder.GetPackageName,
+                slot => Versions.GetValueOrDefault(slot, new Version(1, 0, 0, 0)));
+
+            /// <summary>
+            /// La versión se lee al registrar: la reserva se borra al renovar. Las de prueba solo tienen tres paquetes; los
+            /// demás no existen y se quedan con una versión cualquiera.
+            /// </summary>
+            private void Set(int slot, string package)
+            {
+                Packages[slot] = package;
+                Versions[slot] = !File.Exists(package) ? new Version(1, 0, 0, 0) : Version.Parse(System.Xml.Linq.XDocument.Parse(ReadManifest(package)).Root.Elements().First(item => item.Name.LocalName == "Identity").Attribute("Version").Value);
+            }
 
             public void CloseComponent() => Log.Add("cerrar");
         }

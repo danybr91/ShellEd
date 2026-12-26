@@ -680,7 +680,9 @@ namespace ShellEd
         private void Settings_Click(object sender, RoutedEventArgs e)
         {
             SettingsDialog dialog = new SettingsDialog(ShowPreviewIcons, SupportsModernMenu ? modernMenu : null, ShowAdded) { Owner = this };
-            if (dialog.ShowDialog() != true)
+            bool accepted = dialog.ShowDialog() == true;
+            UpdateRenewalNotice();
+            if (!accepted)
             {
                 return;
             }

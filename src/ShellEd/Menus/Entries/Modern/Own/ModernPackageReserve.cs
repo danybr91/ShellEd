@@ -1,9 +1,12 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.IO.Compression;
 using System.Linq;
 using System.Security.Cryptography.X509Certificates;
 using System.Threading;
+using System.Xml;
+using System.Xml.Linq;
 
 namespace ShellEd
 {
@@ -23,9 +26,60 @@ namespace ShellEd
             this.count = count;
         }
 
+        /// <summary>Indica si la reserva está completa y sus paquetes usan el componente de esta versión de ShellEd.</summary>
         public bool Exists(string thumbprint)
         {
+            return IsComplete(thumbprint) && UsesCurrentComponent(GetPackage(thumbprint, 1));
+        }
+
+        /// <summary>Indica si está completa, pero la firmó una versión de ShellEd con otro componente.</summary>
+        public bool IsOutdated(string thumbprint)
+        {
+            return IsComplete(thumbprint) && !UsesCurrentComponent(GetPackage(thumbprint, 1));
+        }
+
+        private bool IsComplete(string thumbprint)
+        {
             return Directory.Exists(GetFolder(thumbprint)) && Enumerable.Range(1, count).All(slot => File.Exists(GetPackage(thumbprint, slot)));
+        }
+
+        /// <summary>Versión de sus paquetes, o null si no se puede leer.</summary>
+        public Version GetVersion(string thumbprint)
+        {
+            try
+            {
+                XElement package = XDocument.Parse(ReadManifest(GetPackage(thumbprint, 1))).Root;
+                return Version.TryParse((string)package.Element(package.Name.Namespace + "Identity")?.Attribute("Version"), out Version version) ? version : null;
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException or XmlException)
+            {
+                return null;
+            }
+        }
+
+        private static string ReadManifest(string package)
+        {
+            using ZipArchive archive = ZipFile.OpenRead(package);
+            using var reader = new StreamReader(archive.GetEntry("AppxManifest.xml")?.Open() ?? Stream.Null);
+            return reader.ReadToEnd();
+        }
+
+        /// <summary>Todos los paquetes de una reserva se firman a la vez, así que basta con mirar uno.</summary>
+        private static bool UsesCurrentComponent(string package)
+        {
+            try
+            {
+                return ReadManifest(package).Contains($"Path=\"{ModernPackageBuilder.ComponentPath}\"", StringComparison.OrdinalIgnoreCase);
+            }
+            catch (InvalidDataException)
+            {
+                return false;
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+            {
+                // Otro programa lo tiene abierto: no es motivo para pedir que se renueve el certificado.
+                return true;
+            }
         }
 
         public string GetPackage(string thumbprint, int slot)

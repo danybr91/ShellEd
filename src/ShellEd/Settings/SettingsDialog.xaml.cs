@@ -62,7 +62,11 @@ namespace ShellEd
                     + "Las que ya tienes siguen funcionando sin él, y puedes editarlas, ordenarlas o quitarlas."
             };
             InstallCertificateButton.Content = hasCertificate ? "Renovar certificado" : "Instalar certificado…";
-            InstallCertificateButton.Visibility = state == ModernCertificateState.Valid ? Visibility.Collapsed : Visibility.Visible;
+            ModernRenewal renewal = modernMenu.GetRenewal();
+            bool needsRenewal = renewal == ModernRenewal.Certificate;
+            RenewalNotice.Show(renewal);
+            CertificateStatus.Visibility = needsRenewal ? Visibility.Collapsed : Visibility.Visible;
+            InstallCertificateButton.Visibility = needsRenewal || state == ModernCertificateState.Valid ? Visibility.Collapsed : Visibility.Visible;
             RemoveCertificateButton.Visibility = hasCertificate ? Visibility.Visible : Visibility.Collapsed;
         }
 
@@ -70,6 +74,12 @@ namespace ShellEd
         {
             if (modernMenu.HasAnyCertificate()) ModernCertificateDialog.Install(this, modernMenu);
             else ModernCertificateDialog.Ensure(this, modernMenu);
+            UpdateCertificate();
+        }
+
+        private void RenewalNotice_Renew(object sender, EventArgs e)
+        {
+            ModernCertificateDialog.Renew(this, modernMenu);
             UpdateCertificate();
         }
 

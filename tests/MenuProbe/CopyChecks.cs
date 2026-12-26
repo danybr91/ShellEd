@@ -79,7 +79,7 @@ namespace ShellEd.Probe
 
             // De clásico a moderno.
             Go(driver, Files);
-            Check("Sin certificado no se copia al moderno", !Copy(driver, driver.Find("Suelta"), ModernFiles) && window.StatusText.Contains("certificado") && window.IsClassicMenu);
+            Check("Sin certificado no se copia al moderno", !Copy(driver, driver.Find("Suelta"), ModernFiles) && window.StatusText.Contains("Para copiar al menú moderno, instala o renueva el certificado de ShellEd desde «Configuración».") && window.IsClassicMenu);
             context.Service.InstallCertificate(null, CancellationToken.None);
             Check("Un .cmd tampoco", !Copy(driver, driver.Find("Lote"), ModernFiles) && window.StatusText.Contains(".cmd") && window.IsClassicMenu && window.PendingCount == 0);
             plan = MenuEntryCopy.Create(driver.Find("Suelta"), ModernFolders);

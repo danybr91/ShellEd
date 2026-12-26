@@ -8,9 +8,9 @@ Editor del menú contextual de Windows (el del botón derecho), tanto del clási
 | Área | Desarrollador | Claude Opus 5.6 |
 |------|-----:|-----:|
 | Requisitos e ideas de producto | 80 % | 20 % |
-| Diagnóstico de problemas | 25 % | 75 % |
+| Diagnóstico de problemas | 24 % | 76 % |
 | Decisiones de diseño | 45 % | 55 % |
-| Código escrito | 30 % | 70 % |
+| Código escrito | 28 % | 72 % |
 | Pruebas y detección de fallos | 45 % | 55 % |
 | Control del proceso (plan, commits, alcance) | 55 % | 45 % |
 

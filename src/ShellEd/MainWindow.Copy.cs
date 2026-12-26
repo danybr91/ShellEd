@@ -76,7 +76,7 @@ namespace ShellEd
             if (!destination.IsModern || destination.Menu != null) return null;
             if (!HasFreeModernSlot) return NoSlotMessage;
             return modernMenu.GetCertificateState() == ModernCertificateState.Missing
-                ? "Falta el certificado de ShellEd. Instálalo desde «Configuración»." : null;
+                ? "Para copiar al menú moderno, instala o renueva el certificado de ShellEd desde «Configuración»." : null;
         }
 
         /// <summary>Va al menú de destino y deja allí la copia, elegida y sin guardar.</summary>

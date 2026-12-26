@@ -15,6 +15,9 @@ namespace ShellEd
     {
         private const string NamePrefix = "ShellEd.Menu.";
         internal const string LogoName = "logo.png";
+
+        /// <summary>DLL que carga Windows. Si cambia, las reservas firmadas con la anterior dejan de servir.</summary>
+        internal const string ComponentPath = @"componente\ShellEd.ExplorerExtension.comhost.dll";
         private const uint StreamCreate = 0x1001;
         private const uint FileAttributeNormal = 0x80;
 
@@ -46,7 +49,7 @@ namespace ShellEd
                   <Applications><Application Id="App" Executable="componente\ShellEd.exe" uap10:TrustLevel="mediumIL" uap10:RuntimeBehavior="win32App">
                     <uap:VisualElements AppListEntry="none" DisplayName="ShellEd · Menú {slot:D3}" Description="Entrada del menú contextual creada con ShellEd" BackgroundColor="transparent" Square150x150Logo="{LogoName}" Square44x44Logo="{LogoName}" />
                     <Extensions>
-                      <com:Extension Category="windows.comServer"><com:ComServer><com:SurrogateServer DisplayName="ShellEd"><com:Class Id="{classId}" Path="componente\ShellEd.ExplorerExtension.comhost.dll" ThreadingModel="STA" /></com:SurrogateServer></com:ComServer></com:Extension>
+                      <com:Extension Category="windows.comServer"><com:ComServer><com:SurrogateServer DisplayName="ShellEd"><com:Class Id="{classId}" Path="{ComponentPath}" ThreadingModel="STA" /></com:SurrogateServer></com:ComServer></com:Extension>
                       <desktop4:Extension Category="windows.fileExplorerContextMenus"><desktop4:FileExplorerContextMenus>
                         <desktop4:ItemType Type="*"><desktop4:{verb} /></desktop4:ItemType>
                         <desktop5:ItemType Type="Directory"><desktop5:{verb} /></desktop5:ItemType>

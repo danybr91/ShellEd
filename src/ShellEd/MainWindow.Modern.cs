@@ -181,12 +181,35 @@ namespace ShellEd
 
         private bool EnsureModernCertificate()
         {
-            if (ModernCertificateDialog.Ensure(this, modernMenu)) return true;
+            if (ModernCertificateDialog.Ensure(this, modernMenu))
+            {
+                UpdateRenewalNotice();
+                return true;
+            }
             StatusText = "Para añadir entradas al menú moderno hace falta el certificado de ShellEd.";
             return false;
         }
 
-        /// <summary>Al abrir ShellEd: actualiza el componente si hace falta y propone el certificado, una sola vez.</summary>
+        private void RenewalNotice_Renew(object sender, EventArgs e)
+        {
+            ModernCertificateDialog.Renew(this, modernMenu);
+            UpdateRenewalNotice();
+        }
+
+        /// <summary>
+        /// El certificado también se puede renovar desde «Configuración» o al añadir una entrada. Si se cerró el aviso, solo
+        /// vuelve a salir si lo que falta ha cambiado.
+        /// </summary>
+        private void UpdateRenewalNotice()
+        {
+            ModernRenewal renewal = modernMenu.GetRenewal();
+            if (renewal != RenewalNotice.Renewal) RenewalNotice.Show(renewal);
+        }
+
+        /// <summary>
+        /// Al abrir ShellEd: actualiza el componente si hace falta y propone el certificado, una sola vez. Si es de una versión
+        /// anterior, o quedan entradas por actualizar, lo avisa.
+        /// </summary>
         private async void StartModernMenu()
         {
             if (!SupportsModernMenu) return;
@@ -198,6 +221,7 @@ namespace ShellEd
                     AppSettingsStore.SaveModernCertificateOffered();
                     if (IsLoaded) ModernCertificateDialog.Ensure(this, modernMenu);
                 }
+                RenewalNotice.Show(await Task.Run(modernMenu.GetRenewal));
                 await Task.Run(modernMenu.UpdateComponent);
             }
             catch (Exception error)

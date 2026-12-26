@@ -23,8 +23,8 @@ namespace ShellEd
         /// <summary>Quita los paquetes de los huecos indicados. No falla si alguno no está registrado.</summary>
         void Unregister(IReadOnlyCollection<int> slots);
 
-        /// <summary>Nombres de los paquetes que Windows tiene para este usuario, o null si no se puede saber.</summary>
-        IReadOnlyCollection<string> GetRegistered();
+        /// <summary>Nombre y versión de los paquetes que Windows tiene para este usuario, o null si no se puede saber.</summary>
+        IReadOnlyDictionary<string, Version> GetRegistered();
 
         /// <summary>Cierra los procesos del componente, para poder sustituir sus archivos.</summary>
         void CloseComponent();
@@ -83,11 +83,19 @@ namespace ShellEd
                 """, new { Names = slots.Select(ModernPackageBuilder.GetPackageName).ToArray(), Publisher = ModernCertificate.Subject });
         }
 
-        public IReadOnlyCollection<string> GetRegistered()
+        public IReadOnlyDictionary<string, Version> GetRegistered()
         {
             using RegistryKey packages = Registry.CurrentUser.OpenSubKey(PackageChangeWatcher.PackagesPath);
             // La clave se llama como el paquete completo: nombre_versión_arquitectura__editor.
-            return packages?.GetSubKeyNames().Where(ModernPackageBuilder.IsOwnPackage).Select(name => name.Split('_')[0]).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            return packages == null ? null : ReadVersions(packages.GetSubKeyNames());
+        }
+
+        /// <summary>La versión es null si no se entiende. Si hay varias del mismo paquete, vale la mayor.</summary>
+        internal static IReadOnlyDictionary<string, Version> ReadVersions(IEnumerable<string> fullNames)
+        {
+            return fullNames.Where(ModernPackageBuilder.IsOwnPackage).Select(name => name.Split('_'))
+                .GroupBy(parts => parts[0], parts => Version.TryParse(parts.ElementAtOrDefault(1), out Version version) ? version : null, StringComparer.OrdinalIgnoreCase)
+                .ToDictionary(group => group.Key, group => group.Max(), StringComparer.OrdinalIgnoreCase);
         }
 
         public void CloseComponent() => ModernComponentHosts.Close(storage.Component);

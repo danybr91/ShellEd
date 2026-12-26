@@ -14,6 +14,18 @@ namespace ShellEd
         NearExpiry
     }
 
+    /// <summary>Lo que falta para que el menú moderno use los paquetes de esta versión de ShellEd.</summary>
+    internal enum ModernRenewal
+    {
+        None,
+
+        /// <summary>El certificado y su reserva son de una versión anterior.</summary>
+        Certificate,
+
+        /// <summary>El certificado ya es el actual, pero alguna entrada sigue con un paquete anterior.</summary>
+        Entries
+    }
+
     /// <summary>Crea, guarda y quita las entradas propias del menú moderno, y gestiona el certificado que necesitan.</summary>
     internal sealed class ModernMenuService
     {
@@ -60,6 +72,14 @@ namespace ShellEd
             return certificate.NotAfter < DateTime.Now.AddDays(RenewalDays) ? ModernCertificateState.NearExpiry : ModernCertificateState.Valid;
         }
 
+        /// <summary>Las entradas quedan pendientes si la renovación se interrumpió o Windows no pudo actualizarlas.</summary>
+        public ModernRenewal GetRenewal()
+        {
+            X509Certificate2 certificate = FindCertificate();
+            if (certificate != null) return FindPending(certificate.Thumbprint).Count > 0 ? ModernRenewal.Entries : ModernRenewal.None;
+            return trust.Find().Any(item => reserve.IsOutdated(item.Thumbprint)) ? ModernRenewal.Certificate : ModernRenewal.None;
+        }
+
         /// <summary>Indica si queda en el equipo algún certificado de ShellEd, aunque ya no sirva.</summary>
         public bool HasAnyCertificate() => trust.Find().Count > 0;
 
@@ -81,15 +101,37 @@ namespace ShellEd
             {
                 DeleteUnusedReserves();
             }
-            return UpdatePackages(certificate.Thumbprint);
+            return UpdatePackages(FindPackages(certificate.Thumbprint));
+        }
+
+        /// <summary>Termina de actualizar las entradas pendientes con la reserva que ya hay, sin cambiar el certificado.</summary>
+        public IList<string> UpdatePendingEntries()
+        {
+            using var _ = sync.EnterScope();
+            X509Certificate2 certificate = FindCertificate();
+            return certificate == null ? Array.Empty<string>() : UpdatePackages(FindPending(certificate.Thumbprint));
+        }
+
+        /// <summary>Paquetes de la reserva para los huecos ocupados.</summary>
+        private Dictionary<int, string> FindPackages(string thumbprint)
+        {
+            // Un hueco de una reserva mayor que la de ahora no tiene paquete nuevo y sigue con el suyo.
+            return storage.GetUsedSlots().ToDictionary(slot => slot, slot => reserve.GetPackage(thumbprint, slot))
+                .Where(item => File.Exists(item.Value)).ToDictionary();
+        }
+
+        /// <summary>Solo los de las entradas que Windows tiene registradas con una versión anterior a la de la reserva.</summary>
+        private Dictionary<int, string> FindPending(string thumbprint)
+        {
+            Version current = reserve.GetVersion(thumbprint);
+            IReadOnlyDictionary<string, Version> registered = registrar.GetRegistered();
+            return FindPackages(thumbprint).Where(item => registered != null && registered.TryGetValue(ModernPackageBuilder.GetPackageName(item.Key), out Version version)
+                && version != null && version < current).ToDictionary();
         }
 
         /// <summary>Solo cambia los paquetes: los datos de las entradas no se tocan.</summary>
-        private IList<string> UpdatePackages(string thumbprint)
+        private IList<string> UpdatePackages(Dictionary<int, string> packages)
         {
-            // Un hueco de una reserva mayor que la de ahora no tiene paquete nuevo y sigue con el suyo.
-            var packages = storage.GetUsedSlots().ToDictionary(slot => slot, slot => reserve.GetPackage(thumbprint, slot))
-                .Where(item => File.Exists(item.Value)).ToDictionary();
             if (packages.Count == 0) return Array.Empty<string>();
             try
             {
@@ -188,10 +230,10 @@ namespace ShellEd
         public IList<AddedEntry> FindAdded()
         {
             using var _ = sync.EnterScope();
-            IReadOnlyCollection<string> packages = registrar.GetRegistered();
+            IReadOnlyDictionary<string, Version> packages = registrar.GetRegistered();
             var loaded = storage.Load(out int _);
             return loaded.Select(item => AddedEntry.FromNode(item.Node, item.Slot,
-                    packages?.Contains(ModernPackageBuilder.GetPackageName(item.Slot)) == false ? AddedEntryState.NoPackage : AddedEntryState.Present))
+                    packages?.ContainsKey(ModernPackageBuilder.GetPackageName(item.Slot)) == false ? AddedEntryState.NoPackage : AddedEntryState.Present))
                 .Concat(storage.GetUsedSlots().Except(loaded.Select(item => item.Slot)).Select(AddedEntry.FromDamagedSlot)).ToList();
         }
 
