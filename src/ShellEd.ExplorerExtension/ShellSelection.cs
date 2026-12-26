@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
 
-namespace ShellEd.ModernMenu
+namespace ShellEd.ExplorerExtension
 {
     /// <summary>Elementos sobre los que se ha abierto el menú.</summary>
     internal static class ShellSelection

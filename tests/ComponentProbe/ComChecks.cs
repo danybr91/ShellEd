@@ -1,5 +1,5 @@
 using Microsoft.Win32;
-using ShellEd.ModernMenu;
+using ShellEd.ExplorerExtension;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -76,7 +76,7 @@ namespace ShellEd.Probe
                     using var type = Registry.CurrentUser.CreateSubKey(Classes + @"CLSID\" + id);
                     type.SetValue("AppID", id);
                     using var server = type.CreateSubKey("InprocServer32");
-                    server.SetValue("", Path.Combine(component, "ShellEd.ModernMenu.comhost.dll"));
+                    server.SetValue("", Path.Combine(component, "ShellEd.ExplorerExtension.comhost.dll"));
                     server.SetValue("ThreadingModel", "Apartment");
                 }
 

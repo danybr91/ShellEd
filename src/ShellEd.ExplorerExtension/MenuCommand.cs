@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Runtime.InteropServices;
 
-namespace ShellEd.ModernMenu
+namespace ShellEd.ExplorerExtension
 {
     /// <summary>Entrada del menú moderno. Lee su contenido en cada consulta, así que editarla no exige reiniciar nada.</summary>
     public abstract class MenuCommand : IExplorerCommand, IObjectWithSite

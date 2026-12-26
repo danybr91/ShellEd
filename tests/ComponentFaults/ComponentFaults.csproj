@@ -11,6 +11,6 @@
     <AppendRuntimeIdentifierToOutputPath>false</AppendRuntimeIdentifierToOutputPath>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="..\..\src\ShellEd.ModernMenu\*.cs" LinkBase="Componente" />
+    <Compile Include="..\..\src\ShellEd.ExplorerExtension\*.cs" LinkBase="Componente" />
   </ItemGroup>
 </Project>

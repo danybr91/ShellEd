@@ -4,7 +4,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 
-namespace ShellEd.ModernMenu
+namespace ShellEd.ExplorerExtension
 {
     /// <summary>Decide si una entrada del primer nivel aparece en el menú que se está abriendo.</summary>
     internal static class MenuVisibility

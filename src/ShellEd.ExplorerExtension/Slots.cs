@@ -1,6 +1,6 @@
 using System.Runtime.InteropServices;
 
-namespace ShellEd.ModernMenu
+namespace ShellEd.ExplorerExtension
 {
     // Una clase por hueco: .NET necesita conocer al compilar todos los identificadores COM.
     [ComVisible(true), ClassInterface(ClassInterfaceType.None), Guid(ModernMenuSlots.ClassPrefix + "000000000001")] public sealed class Slot001 : SlotCommand { }

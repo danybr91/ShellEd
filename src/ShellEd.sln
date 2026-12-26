@@ -5,7 +5,7 @@ VisualStudioVersion = 18.12.12412.261
 MinimumVisualStudioVersion = 10.0.40219.1
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ShellEd", "ShellEd\ShellEd.csproj", "{C324EAF3-CD84-4BB1-9A16-54F41C65E7BA}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ShellEd.ModernMenu", "ShellEd.ModernMenu\ShellEd.ModernMenu.csproj", "{33F6A4F2-BCDD-4770-BAFA-FD12B86D7E52}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ShellEd.ExplorerExtension", "ShellEd.ExplorerExtension\ShellEd.ExplorerExtension.csproj", "{33F6A4F2-BCDD-4770-BAFA-FD12B86D7E52}"
 EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution

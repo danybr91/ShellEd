@@ -3,7 +3,7 @@ using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
 
-namespace ShellEd.ModernMenu
+namespace ShellEd.ExplorerExtension
 {
     /// <summary>
     /// Decide cuándo puede cerrarse este proceso. Windows lo cierra a los 5 s de no usarse; aquí se conserva unos minutos

@@ -4,7 +4,7 @@ using System.IO;
 using System.Runtime.InteropServices;
 using System.Threading;
 
-namespace ShellEd.ModernMenu
+namespace ShellEd.ExplorerExtension
 {
     /// <summary>Entrada que falla al leer su contenido, dentro de la misma protección que las reales.</summary>
     [ComVisible(true), ClassInterface(ClassInterfaceType.None), Guid(ClassId)]

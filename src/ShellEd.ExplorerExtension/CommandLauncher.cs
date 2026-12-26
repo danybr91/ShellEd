@@ -6,7 +6,7 @@ using System.IO;
 using System.Runtime.InteropServices;
 using System.Threading;
 
-namespace ShellEd.ModernMenu
+namespace ShellEd.ExplorerExtension
 {
     /// <summary>Abre el programa de una entrada directamente, sin pasar por el intérprete de comandos.</summary>
     internal static class CommandLauncher

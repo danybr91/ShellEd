@@ -1,7 +1,7 @@
 using System;
 using System.Runtime.InteropServices;
 
-namespace ShellEd.ModernMenu
+namespace ShellEd.ExplorerExtension
 {
     /// <summary>Datos del menú que se está abriendo, según el objeto con el que Windows llama al componente.</summary>
     internal sealed unsafe class MenuSite

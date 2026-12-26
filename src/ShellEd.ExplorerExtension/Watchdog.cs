@@ -2,7 +2,7 @@ using System;
 using System.Diagnostics;
 using System.Threading;
 
-namespace ShellEd.ModernMenu
+namespace ShellEd.ExplorerExtension
 {
     /// <summary>
     /// Protege al Explorador, que espera cada respuesta del componente. Los errores se devuelven como código, y si

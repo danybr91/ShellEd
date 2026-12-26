@@ -1,5 +1,5 @@
 using Microsoft.Win32;
-using ShellEd.ModernMenu;
+using ShellEd.ExplorerExtension;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -28,7 +28,7 @@ namespace ShellEd.Probe
                 var hosts = variants.Prepend(string.Empty).Select(variant => (Name: variant, Host: Create(1, false), Times: new List<double>())).ToList();
                 foreach (var (name, host, _) in hosts)
                 {
-                    string path = Path.Combine(host.Component, "ShellEd.ModernMenu.runtimeconfig.json");
+                    string path = Path.Combine(host.Component, "ShellEd.ExplorerExtension.runtimeconfig.json");
                     var json = JsonNode.Parse(File.ReadAllText(path));
                     var settings = json["runtimeOptions"]["configProperties"] ??= new JsonObject();
                     foreach (string[] setting in name.Split(',', StringSplitOptions.RemoveEmptyEntries).Select(text => text.Split('=')))
@@ -80,7 +80,7 @@ namespace ShellEd.Probe
         private static ComHost Create(int count, bool shared)
         {
             var slots = Enumerable.Range(0, count).Select(GetSlot).ToList();
-            var host = new ComHost("ComponentFolder", "ShellEd.ModernMenu.comhost.dll", slots.Select(ModernMenuSlots.GetClassId), shared);
+            var host = new ComHost("ComponentFolder", "ShellEd.ExplorerExtension.comhost.dll", slots.Select(ModernMenuSlots.GetClassId), shared);
             string json = new ModernMenuNode { Title = "Entrada", Icon = @"%SystemRoot%\System32\shell32.dll,-16" }.ToJson();
             foreach (int slot in slots) File.WriteAllText(Path.Combine(host.Data, ModernMenuSlots.GetDataFileName(slot)), json);
             return host;

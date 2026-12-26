@@ -1,6 +1,6 @@
 using System.Runtime.InteropServices;
 
-namespace ShellEd.ModernMenu
+namespace ShellEd.ExplorerExtension
 {
     /// <summary>
     /// Evita que, tras un fallo grave, Windows retenga este proceso mientras prepara su informe. Tarda varios segundos,
