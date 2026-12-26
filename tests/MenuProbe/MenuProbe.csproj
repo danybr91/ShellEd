@@ -5,6 +5,6 @@
     <UseWPF>true</UseWPF>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="../../ShellEd.csproj" />
+    <ProjectReference Include="../../src/ShellEd/ShellEd.csproj" />
   </ItemGroup>
 </Project>

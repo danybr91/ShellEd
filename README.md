@@ -52,7 +52,7 @@ Otras opciones:
 Hace falta el [SDK de .NET 10](https://dotnet.microsoft.com/download) en Windows.
 
 ```powershell
-dotnet build ShellEd.csproj -c Release
+dotnet build src\ShellEd.sln -c Release
 ```
 
-El programa queda en `bin\Release\net10.0-windows\ShellEd.exe` y necesita el resto de esa carpeta, incluida `componente`, para el menú moderno.
+El programa queda en `src\ShellEd\bin\Release\net10.0-windows\ShellEd.exe` y necesita el resto de esa carpeta, incluida `componente`, para el menú moderno.

@@ -18,8 +18,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <Compile Remove="Tools\**\*.cs;ShellEd.ModernMenu\**\*.cs" />
-    <Compile Include="ShellEd.ModernMenu\ModernMenuNode.cs;ShellEd.ModernMenu\ModernMenuSlots.cs;ShellEd.ModernMenu\CommandArguments.cs" />
+    <Compile Include="..\ShellEd.ModernMenu\ModernMenuNode.cs;..\ShellEd.ModernMenu\ModernMenuSlots.cs;..\ShellEd.ModernMenu\CommandArguments.cs" LinkBase="ShellEd.ModernMenu" />
     <Resource Include="Assets\ShellEd.ico" />
     <EmbeddedResource Include="Assets\MenuLogo.png" LogicalName="ShellEd.MenuLogo.png" />
     <InternalsVisibleTo Include="MenuProbe" />
@@ -27,7 +26,7 @@
 
   <!-- El componente del menú moderno se compila aparte y se copia en «componente». -->
   <ItemGroup>
-    <ProjectReference Include="ShellEd.ModernMenu\ShellEd.ModernMenu.csproj" ReferenceOutputAssembly="false" Private="false"
+    <ProjectReference Include="..\ShellEd.ModernMenu\ShellEd.ModernMenu.csproj" ReferenceOutputAssembly="false" Private="false"
                       OutputItemType="ModernMenuComponent" SkipGetTargetFrameworkProperties="true"
                       GlobalPropertiesToRemove="RuntimeIdentifier;SelfContained;PublishSingleFile" />
   </ItemGroup>
